@@ -155,6 +155,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 140 | ✅ *Create Port* to Horizon parity: port security, MAC address, VNIC type, device ID and owner ([#23], [#26]) | — | S | 44 |
 | 141 | ✅ Network detail › *Ports*: row checkboxes and a *Delete Ports* button, as Horizon ([#27]) | — | S | 137 |
 | 142 | ✅ Load balancer detail: row checkboxes and bulk delete on *Listeners*, *Pools*, *Members*, *Health Monitors* and *L7 Policies*, as Horizon ([#28]) | — | M | 54 |
+| 143 | 🚧 Mística branding (Telefónica design system) with a Cloud Portal layout: blue top bar, left sidebar | P3 | L | 18 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -9281,6 +9282,132 @@ row's *Delete* in its menu. Add the same bulk delete to each tab, as items 136, 
   policies may be refused: keep the per-item error in the result dialog (`ItemResult`).
 - Browser check on the test cloud (writes on): a throwaway load balancer with two listeners
   and two pools, delete both of each at once, then the load balancer.
+
+## 143. Mística branding, with a Cloud Portal layout
+
+> 🚧 **In progress.** Branch `mistica-branding`. Mockup: `new-branding/mockup/index.html`
+> (static HTML; light and dark, collapsible sidebar, *Instances*, *Overview*, a dialog), approved
+> with the changes under **Decisions**. Built so far:
+>
+> - `style/main.css`: `@font-face` for Telefonica Sans (`public/fonts/`, 300 to 700); the
+>   `:root` tokens are the Mística palette as `light-dark()` pairs (same variable names, plus
+>   `--topbar`, `--hover`, `--r-pill`, `--r-input`, `--sidebar-w`); the top bar, the sidebar
+>   (`.sidebar`, `.dash-switch`, `.side-item`, `.side-group`, `.side-panels`, `.side-rail`), the
+>   rail when `<html data-sidebar="collapsed">`, and a drawer below 900px (`.shell.nav-open`);
+>   pill buttons, tags and status pills, Cloud Portal alerts, 16px cards, uppercase table heads.
+> - `src/components/layout.rs`: `Layout` renders `header.topbar` (`NavToggle`, `BrandMark`,
+>   *Telefónica Cloud Compute*, `ProjectMenu`, `WriteBadge`, `RegionMenu`, `UserMenu` as an icon)
+>   and `.shell` with `Sidebar` and the page. `Sidebar` reads `nav.rs` (`groups_of`, the
+>   `Group::visible` gating as before): the first group flat under *General*, the others as
+>   `<details>` under *Infrastructure*, open on the active group. `MobileBar`, `NavSheet` and
+>   `PrimaryNav` are gone. The ☰ collapses the sidebar (cookie `ml_sidebar`, rendered by
+>   `app::shell` as `data-sidebar`, read by `initial_sidebar_collapsed`) or, narrow, opens the
+>   drawer, which any navigation closes. Tests: `every_sidebar_entry_has_its_own_icon`,
+>   `groups_of_matches_the_dashboard_of_its_paths`. `BrandMark` is one `<path>`: five
+>   `<circle>`s failed to hydrate.
+> - Login card and `<title>`: *Telefónica Cloud Compute*. i18n: `K::General`,
+>   `K::Infrastructure`.
+> - Clippy (ssr and hydrate) clean, 676 tests pass. Login page checked in the browser.
+>
+> Second round (user's review):
+>
+> - The project menu sits left of the region, on the right of the top bar.
+> - A rail icon of the collapsed sidebar is a button: it expands the sidebar (`set_collapsed`,
+>   also used by the ☰) and opens that group (`opened` signal in `Sidebar`).
+> - Controls follow Mística as measured on its Storybook (skin `telefonica`): the *Mística
+>   controls* block at the end of `style/main.css`. Pill buttons with the skin's hover/pressed
+>   colours (secondary fills `#E5F0FF`, danger `#C82C1E`, 0.1s ease); checkboxes fill by an inset
+>   shadow (0.3s) with a springy tick, radios scale their dot (0.2s), both native inputs; 12px
+>   text fields and selects with a blue focus ring; menus and the dropdown open by fading and
+>   growing (0.12s) with 8px items; tooltips fade and lift; dialogs grow from 0.8 (0.3s). Tables
+>   stay at 14px; the sidebar is 256px.
+> - Fix: *Show deleted* hid every live instance not changed in the window for non-admins
+>   (`changes-since` alone). `fetch::servers_with_deleted` now lists as usual plus the
+>   `DELETED` servers of the window (`with_deleted`, test
+>   `show_deleted_keeps_the_live_servers_and_adds_the_deleted_ones`); the paged list adds them
+>   to its first page. Checked on the test cloud: 4 live instances stay listed.
+> - Mockup of the *Launch Instance* wizard with Mística's Stepper:
+>   `new-branding/mockup/launch-wizard.html` (the 9 steps of `ops::instances`, the stepper's
+>   animations: the bar fills over 1s, the current circle fills, a finished one shows a tick;
+>   panes slide by direction; floating labels, select popups, chips, a loading button and a
+>   snackbar). To view it with the fonts, copy it to `target/site/mockup/` and open
+>   `http://localhost:3000/mockup/launch-wizard.html`.
+> - Clippy (ssr and hydrate) clean, 677 tests pass.
+>
+> Third round: every wizard (`Dialog::wizard`, `components/dialog.rs`) shows Mística's Stepper
+> instead of the left step list: `nav.stepper` with one `li.step` per step (classes `current`,
+> `passed`, `done`, `bad`, `off`), a circle (number, tick, `!`) and a bar to the next step.
+> Everything the list did stays: the required `*`, a click on any enabled step, `bad`/`done`
+> only after a step was left (`attempted`), switched-off steps (`enabled_if`) faded and not
+> clickable, Back / Next skipping them, submit only once valid. The pane gets the step's title
+> (`h3.step-title`) over its help, slides in, and starts at its top (`pane_ref`). Pane controls
+> restyled: transfer pickers (`.pick*`: filter field with a search icon, boxed tables, count
+> badge), checkbox lists (`.multi`), Yes / No as two pills, date picker, key/value rows, file
+> loader. Checked in the browser (dry run, nothing submitted): *Launch Instance* (states, a
+> picker's filter 18 → 1 rows, jump to step 6) and *Create Network* (*Create Subnet* off fades
+> the two subnet steps).
+>
+> Parity check against the previous build (the test cloud's deployment, same project):
+> the controls of 54 Project, Admin and Identity pages, fetched as the server renders them (headings,
+> buttons, inputs, selects, tabs, `<details>`, alerts outside table rows), are the same in
+> both; the only difference was a session alert (SSO vs Keystone sign-in). The header menus
+> hold the same items (*Help* and *Change password* come from `[ui] help_url` /
+> `change_password_url`, empty in the local `moonlight.conf`). The one control lost was the
+> dashboard switch when the sidebar is collapsed: it now stays as a column of icons
+> (`dashboard_icon`, test `each_dashboard_has_its_own_icon`). The phone bar's *Group › Panel*
+> line is gone; the breadcrumb says the same on every page.
+>
+> Left: a pass over pages with their own colours (topology, Heat graph, jobs tray); dark theme
+> and phone width checks. Help texts and the version line still say *Moonlight*.
+
+**Goal.** Moonlight looks like a Telefónica product: Mística, the Telefónica design system
+(`mistica-web`, skin `telefonica`), as documented in `new-branding/` (`Template.pdf` /
+`Template.svg`: blue cover header with the Telefónica mark, bold section headers over a grey
+rule; `container.pdf`), and a layout that resembles the Telefónica Cloud Portal:
+
+- A 56 px top bar in Telefónica blue `#0066FF`: menu button, the Telefónica mark and
+  *Moonlight*, a divider, the current project as a dropdown; on the right the dry-run /
+  read-only badge, region, jobs, help and the user menu as white icons.
+- A 320 px left sidebar instead of today's utility, primary and secondary bars: a head block
+  (large mark, cloud name, project) with a round blue collapse button on its edge, a
+  *Project · Admin · Identity* switch, uppercase section labels (*General*, *Infrastructure*,
+  *Related*), 40 px items with a blue icon and a chevron that open the panel group in place;
+  the active item filled with `#0356C9` and white text. Collapsed, only the icons remain.
+- Content: breadcrumb, uppercase pretitle, a 40 px regular-weight title, Mística pill buttons
+  (radius 32 px, medium weight; primary fills blue, hover `#0356C9`), 48 px inputs with a 12 px
+  radius, status tags as 24 px pills (turquoise ok, yellow warning, coral error, orchid
+  building), alerts as the Cloud Portal boxes (blue 10 % fill with a blue border; yellow for
+  warnings), cards with a 20 px radius.
+- Dark theme from Mística's dark skin (`#000522` background, `#00182F` containers, `#227AFF`
+  links), keeping today's `system | light | dark` switch (item 18).
+
+**Implementation.**
+
+- Tokens: replace the `:root` palette of `style/main.css` with the Mística values (from
+  `mistica-web` `src/skins/telefonica.tsx`: `telefonicaBlue` `#0066FF`, `Blue70` `#0356C9`,
+  `Blue10` `#E5F0FF`, greys `#F7F7FF` … `#031A34`, coral, turquoise, yellow, orchid), still as
+  `light-dark()` pairs so the rest of the CSS keeps its variable names (`--primary`,
+  `--accent`, `--ok`, `--err`, …). New tokens for the radii (`--r-button`, `--r-input`,
+  `--r-container`, `--r-tag`). The mockup's `<style>` is the reference for every value.
+- Layout: `src/components/layout.rs` `Layout` builds a top bar and an `aside` instead of
+  `utility-bar` + `PrimaryNav` (`primary-bar`, `secondary-bar`). The sidebar reads the same
+  `nav.rs` tables (dashboards, groups and panels, `Requires` gating), so nothing changes in
+  routing or gating. The open group and the collapsed state live in a cookie or `prefs.rs`
+  so SSR renders them without a flash. `MobileBar` becomes the menu button that opens the
+  sidebar as a drawer below 900 px.
+- Mark: the five-dot Telefónica mark (from `Template.svg`) replaces `MoonMark` in the header,
+  the login page and `public/favicon.svg`.
+- Font: `--font` already starts with `"Telefonica Sans"`; bundle it as `@font-face` rules
+  over `public/fonts/Telefonica_Sans_{Light,Regular,Medium,Bold}.woff2` (300 to 700).
+- Check every page in both themes and at phone width, and the contrast of `#0066FF` text on
+  white (4.6:1) and `#227AFF` on `#000522`.
+
+**Decisions** (user, 2026-12-01): a hard replace of the current look, no selectable brand (one
+stylesheet, one layout); the top bar reads *Telefónica* (medium) *Cloud Compute* (light); the
+Telefonica Sans files ship in `public/fonts/` (from `mistica-web` `assets/fonts`, MIT); the
+sidebar has no head block (no mark, no cloud name, no round collapse button): the top bar's
+menu button collapses it; no dry-run banner on the pages, the top bar pill is enough; the
+login background images stay for now.
 
 ## Also pending (from the PoC)
 

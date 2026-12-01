@@ -1508,6 +1508,8 @@ translations! {
     ComputingLayout => "Computing layout…", "Calculando la disposición…";
     ShowAsList => "Show as list", "Ver como lista";
     Navigation => "Navigation", "Navegación";
+    General => "General", "General";
+    Infrastructure => "Infrastructure", "Infraestructura";
     Account => "Account", "Cuenta";
     TopologyEmpty => "This project has no networks, routers or instances.", "Este proyecto no tiene redes, routers ni instancias.";
     TopologyHint => "Drag to pan, scroll to zoom. Click a node to open it.", "Arrastra para desplazar y usa la rueda para ampliar. Haz clic en un nodo para abrirlo.";

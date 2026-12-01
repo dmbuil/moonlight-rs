@@ -42,9 +42,10 @@ use crate::theme::{ThemeCtx, initial_theme};
 pub fn shell(options: LeptosOptions) -> impl IntoView {
     let lang = initial_lang();
     let theme = initial_theme();
+    let sidebar = crate::components::layout::initial_sidebar_collapsed().then_some("collapsed");
     view! {
         <!DOCTYPE html>
-        <html lang=lang.tag() data-theme=theme.attr()>
+        <html lang=lang.tag() data-theme=theme.attr() data-sidebar=sidebar>
             <head>
                 <meta charset="utf-8"/>
                 <meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -74,7 +75,7 @@ pub fn App() -> impl IntoView {
 
     view! {
         <Stylesheet id="leptos" href="/pkg/moonlight.css"/>
-        <Title formatter=|text: String| if text.is_empty() { "Moonlight".to_string() } else { format!("{text} · Moonlight") }/>
+        <Title formatter=|text: String| if text.is_empty() { "Telefónica Cloud Compute".to_string() } else { format!("{text} · Telefónica Cloud Compute") }/>
         <Router>
             <Routes fallback=NotFound>
                 <Route path=path!("/login") view=LoginPage ssr=ssr.clone()/>

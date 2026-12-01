@@ -1,5 +1,6 @@
-//! Header bars (utility, primary, secondary) in the style of the corporate
-//! Horizon theme, plus the routed page below them.
+//! The frame of a signed-in page in the Mística / Cloud Portal layout: a blue top bar (menu
+//! button, brand, project, write badge, region, user menu), a left sidebar with the dashboards'
+//! panel groups, and the routed page beside it.
 
 use leptos::html::Details;
 use leptos::prelude::*;
@@ -9,7 +10,7 @@ use leptos_router::hooks::use_location;
 
 use super::nav;
 use crate::api::{Logout, get_session_info, switch_project, switch_region};
-use crate::components::dialog::{DialogHost, Dialogs, focus_summary, install_menu_dismissal};
+use crate::components::dialog::{DialogHost, Dialogs, install_menu_dismissal};
 use crate::components::widgets::{ErrorBox, ErrorPage, RegionMenuRef};
 use crate::i18n::{K, Lang, use_i18n};
 use crate::model::{AppError, ErrorKind, SessionInfo, WriteMode, needs};
@@ -50,7 +51,7 @@ fn close(r: NodeRef<Details>) {
 }
 
 /// The frame of every signed-in page, the parent route of the three dashboards (`app.rs`):
-/// header with dashboards, write badge, region, project and user menus, the panel nav, the
+/// top bar with the project, write badge, region and user menus, the sidebar, the
 /// session alerts (password expiry, region fallback), and the outlet. It provides the
 /// [`Dialogs`], [`Jobs`](crate::components::jobs::Jobs) and table-state contexts, and gates the
 /// outlet on the session's capabilities and roles, read from the session info so
@@ -78,47 +79,38 @@ pub fn Layout() -> impl IntoView {
             other_regions.set(s.regions.iter().filter(|r| **r != s.region).cloned().collect());
         }
     });
-    let dash = move || nav::dashboard(&location.pathname.get()).0;
+    // The sidebar: collapsed to a rail (wide screens, remembered in a cookie), or open as a
+    // drawer (narrow screens, closed by any navigation).
+    let collapsed = RwSignal::new(initial_sidebar_collapsed());
+    let nav_open = RwSignal::new(false);
+    Effect::new(move |_| {
+        location.pathname.track();
+        nav_open.set(false);
+    });
 
     view! {
         <a class="skip-link" href="#main">"Skip to content"</a>
-        <header class="header">
-            <MobileBar info=info/>
-            <div class="utility-bar">
-                <a class="brand" href="/project">
-                    <MoonMark/>
-                    <span class="brand-name">"Moonlight"</span>
-                </a>
-                <nav class="dashboards" aria-label="Dashboards">
-                    <A href="/project" attr:class=move || if dash() == K::Project { "active" } else { "" }>{move || i18n.t(K::Project)}</A>
-                    // Horizon shows the Admin dashboard to admins only.
-                    // From `info`, not
-                    // `dialogs.caps`: those were the fail-open defaults during SSR, so a
-                    // non-admin saw *Admin* until hydration (after a project switch).
-                    <Transition fallback=|| ()>
-                        {move || info.get().and_then(Result::ok).filter(|s| needs::ADMIN.met(&s.capabilities)).map(|_| view! {
-                            <A href="/admin" attr:class=move || if dash() == K::Admin { "active" } else { "" }>{move || i18n.t(K::Admin)}</A>
-                        })}
-                    </Transition>
-                    <A href="/identity/projects" attr:class=move || if dash() == K::Identity { "active" } else { "" }>{move || i18n.t(K::Identity)}</A>
-                </nav>
-                <span class="spacer"></span>
-                <Transition fallback=|| ()>
-                    {move || info.get().and_then(Result::ok).map(|s| view! { <WriteBadge mode=s.write_mode/> })}
-                </Transition>
-                <Transition fallback=|| ()>
-                    {move || info.get().and_then(Result::ok).map(|s| view! {
-                        <RegionMenu info=s.clone() details=region_menu/>
-                        <ProjectMenu info=s.clone()/>
-                    })}
-                </Transition>
-                <Transition fallback=|| ()>
-                    {move || info.get().and_then(Result::ok).map(|s| view! { <UserMenu info=s/> })}
-                </Transition>
-            </div>
-            <PrimaryNav info=info/>
+        <header class="topbar">
+            <NavToggle collapsed=collapsed open=nav_open/>
+            <a class="brand" href="/project">
+                <BrandMark/>
+                <span class="brand-name">"Telefónica"</span>
+                <span class="brand-product">"Cloud Compute"</span>
+            </a>
+            <span class="spacer"></span>
+            <Transition fallback=|| ()>
+                {move || info.get().and_then(Result::ok).map(|s| view! {
+                    <WriteBadge mode=s.write_mode/>
+                    <ProjectMenu info=s.clone()/>
+                    <RegionMenu info=s.clone() details=region_menu/>
+                    <UserMenu info=s/>
+                })}
+            </Transition>
         </header>
-        <main id="main" class="content">
+        <div class="shell" class:nav-open=move || nav_open.get()>
+        <Sidebar info=info collapsed=collapsed/>
+        <div class="nav-scrim" on:click=move |_| nav_open.set(false)></div>
+        <main id="main" class="content main-col">
             <Transition fallback=|| ()>
                 {move || info.get().map(|r| match r {
                     Ok(s) => {
@@ -173,6 +165,7 @@ pub fn Layout() -> impl IntoView {
                 </Transition>
             </ErrorBoundary>
         </main>
+        </div>
         <DialogHost/>
         <crate::components::jobs::JobsTray/>
     }
@@ -202,238 +195,288 @@ fn WriteBadge(mode: WriteMode) -> impl IntoView {
     }
 }
 
-/// Where a path is, for the phone bar: the group and panel labels
-/// (`Compute › Instances`, also on a detail page), or just the dashboard on a
-/// page no panel owns.
-fn place(path: &str) -> (K, Option<K>) {
-    match nav::active(path) {
-        Some((g, p)) => (g.label, Some(p.label)),
-        None => (nav::dashboard(path).0, None),
+/// Name of the cookie that remembers a collapsed sidebar.
+pub const SIDEBAR_COOKIE: &str = "ml_sidebar";
+
+/// Whether the sidebar starts collapsed: the `ml_sidebar` cookie on the server (rendered as
+/// `<html data-sidebar="collapsed">` by `app::shell`, so there is no flash), what the server put
+/// on `<html>` in the browser.
+pub fn initial_sidebar_collapsed() -> bool {
+    #[cfg(feature = "ssr")]
+    {
+        use_context::<http::request::Parts>().is_some_and(|parts| {
+            parts
+                .headers
+                .get_all(http::header::COOKIE)
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .find_map(|c| crate::i18n::cookie_value(c, SIDEBAR_COOKIE))
+                .is_some_and(|v| v == "collapsed")
+        })
+    }
+    #[cfg(all(feature = "hydrate", not(feature = "ssr")))]
+    {
+        document()
+            .document_element()
+            .and_then(|e| e.get_attribute("data-sidebar"))
+            .is_some_and(|v| v == "collapsed")
+    }
+    #[cfg(not(any(feature = "ssr", feature = "hydrate")))]
+    {
+        false
     }
 }
 
-/// The header at phone width: one slim bar with ☰ *Navigation*
-/// (dashboards, then the current one's groups and panels), the project and the
-/// current place, the write badge's eye, and *Account* (region, project, the
-/// user menu). Always rendered, shown instead of the three bars by the
-/// stylesheet's 720px media query: a width signal would render one header on
-/// the server and another after hydration. The sheets are `<details class=
-/// "menu">`, so they work before hydration and close on outside clicks and
-/// Escape; picking a panel (any navigation) closes them.
-#[component]
-fn MobileBar(info: Resource<Result<SessionInfo, AppError>>) -> impl IntoView {
-    let i18n = use_i18n();
-    let location = use_location();
-    let nav_sheet = NodeRef::<Details>::new();
-    let account = NodeRef::<Details>::new();
-    // Any navigation (a panel picked here, a link in the page) closes both.
-    Effect::new(move |_| {
-        location.pathname.track();
-        close(nav_sheet);
-        close(account);
-    });
-    let session = move || info.get().and_then(Result::ok);
-    // Escape closes a sheet and gives focus back to its button (the header's
-    // desktop menus close only on outside clicks).
-    let escape = |sheet: NodeRef<Details>| {
-        move |ev: leptos::ev::KeyboardEvent| {
-            if ev.key() == "Escape"
-                && let Some(d) = sheet.get_untracked()
-            {
-                d.set_open(false);
-                focus_summary(&d);
-            }
+/// Whether the window is narrow enough for the sidebar to be a drawer (the stylesheet's 900px).
+fn narrow() -> bool {
+    #[cfg(feature = "hydrate")]
+    {
+        window()
+            .inner_width()
+            .ok()
+            .and_then(|w| w.as_f64())
+            .is_some_and(|w| w <= 900.0)
+    }
+    #[cfg(not(feature = "hydrate"))]
+    false
+}
+
+/// Collapses or expands the sidebar, on `<html data-sidebar>` and in the `ml_sidebar` cookie.
+fn set_collapsed(collapsed: RwSignal<bool>, c: bool) {
+    collapsed.set(c);
+    #[cfg(feature = "hydrate")]
+    {
+        use wasm_bindgen::JsCast;
+        let doc = document();
+        if let Some(html) = doc.document_element() {
+            let _ = if c {
+                html.set_attribute("data-sidebar", "collapsed")
+            } else {
+                html.remove_attribute("data-sidebar")
+            };
         }
-    };
-    view! {
-        <div class="mobile-bar">
-            <details class="menu mobile-sheet" node_ref=nav_sheet on:keydown=escape(nav_sheet)>
-                <summary aria-label=move || i18n.t(K::Navigation) title=move || i18n.t(K::Navigation)>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-                        stroke-width="2" stroke-linecap="round">
-                        <path d="M4 6h16M4 12h16M4 18h16"></path>
-                    </svg>
-                </summary>
-                <div class="menu-list sheet">
-                    <Transition fallback=|| ()>
-                        {move || session().map(|s| view! { <NavSheet caps=s.capabilities/> })}
-                    </Transition>
-                </div>
-            </details>
-            <a class="brand" href="/project" aria-label="Moonlight"><MoonMark/></a>
-            <div class="mobile-place">
-                <Transition fallback=|| ()>
-                    {move || session().map(|s| view! { <span class="mobile-project">{s.project.name}</span> })}
-                </Transition>
-                <span class="mobile-panel">
-                    {move || {
-                        let (group, panel) = place(&location.pathname.get());
-                        match panel {
-                            Some(p) => format!("{} › {}", i18n.t(group), i18n.t(p)),
-                            None => i18n.t(group).to_string(),
-                        }
-                    }}
-                </span>
-            </div>
-            <Transition fallback=|| ()>
-                {move || session().map(|s| view! { <WriteBadge mode=s.write_mode/> })}
-            </Transition>
-            <details class="menu mobile-sheet" node_ref=account on:keydown=escape(account)>
-                <summary aria-label=move || i18n.t(K::Account) title=move || i18n.t(K::Account)>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-                        <circle cx="12" cy="8" r="4"></circle>
-                        <path d="M4 21a8 8 0 0 1 16 0Z"></path>
-                    </svg>
-                </summary>
-                <div class="menu-list sheet" role="menu">
-                    <Transition fallback=|| ()>
-                        {move || session().map(|s| view! {
-                            <div class="menu-meta">
-                                <strong class="sheet-user">{s.user.clone()}</strong>
-                                {move || i18n.t(K::Domain)}": "{s.domain.clone()}
-                            </div>
-                            {(s.regions.len() > 1).then(|| view! {
-                                <div class="menu-heading">{move || i18n.t(K::Region)}</div>
-                                <ul><RegionChoices info=s.clone() on_pick=move || close(account)/></ul>
-                            })}
-                            <div class="menu-heading">{move || i18n.t(K::Project)}</div>
-                            <ProjectChoices info=s.clone() on_pick=move || close(account)/>
-                            <div class="menu-sep" role="separator"></div>
-                            <UserItems info=s id="account-sheet-theme"/>
-                        })}
-                    </Transition>
-                </div>
-            </details>
-        </div>
+        if let Ok(d) = doc.dyn_into::<web_sys::HtmlDocument>() {
+            let v = if c { "collapsed" } else { "expanded" };
+            let _ = d.set_cookie(&format!("{SIDEBAR_COOKIE}={v}; Path=/; Max-Age=31536000; SameSite=Lax"));
+        }
     }
 }
 
-/// The ☰ sheet's body: the dashboards as tabs, then the current dashboard's
-/// groups (headings) and panels (links), as [`PrimaryNav`] and the secondary
-/// bar show them, from the same `nav` data and this session's capabilities.
+/// The top bar's ☰: on a wide screen it collapses the sidebar to a rail of icons and back
+/// (remembered in the `ml_sidebar` cookie); on a narrow one it opens the sidebar as a drawer.
 #[component]
-fn NavSheet(caps: crate::model::Capabilities) -> impl IntoView {
+fn NavToggle(collapsed: RwSignal<bool>, open: RwSignal<bool>) -> impl IntoView {
+    let i18n = use_i18n();
+    let expanded = RwSignal::new(!collapsed.get_untracked());
+    let toggle = move |_| {
+        if narrow() {
+            open.update(|o| *o = !*o);
+            expanded.set(open.get_untracked());
+            return;
+        }
+        set_collapsed(collapsed, !collapsed.get_untracked());
+    };
+    // A drawer closed by navigation reads as collapsed again; on a wide screen `expanded`
+    // follows `collapsed`, also when the rail (`Sidebar`) expands it.
+    Effect::new(move |_| {
+        if !open.get() && narrow() {
+            expanded.set(false);
+        }
+    });
+    Effect::new(move |_| {
+        let c = collapsed.get();
+        if !narrow() {
+            expanded.set(!c);
+        }
+    });
+    view! {
+        <button type="button" class="nav-toggle" aria-controls="sidebar"
+            aria-expanded=move || expanded.get().to_string()
+            aria-label=move || i18n.t(K::Navigation) title=move || i18n.t(K::Navigation)
+            on:click=toggle>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round">
+                <path d="M4 6h16M4 12h16M4 18h16"></path>
+            </svg>
+        </button>
+    }
+}
+
+/// The menu of a dashboard by its name.
+fn groups_of(dashboard: K) -> &'static [nav::Group] {
+    match dashboard {
+        K::Admin => nav::ADMIN_NAV,
+        K::Identity => nav::IDENTITY_NAV,
+        _ => nav::PROJECT_NAV,
+    }
+}
+
+/// The left sidebar (Cloud Portal's menu): the dashboards as a switch (*Admin* for admins only),
+/// then the current dashboard's first group as flat items under *General* and the other groups
+/// under *Infrastructure*, each a `<details>` that opens in place (open on the active group, so
+/// it works before hydration). Collapsed, each group is one icon: a click expands the sidebar
+/// with that group open.
+/// From the session's capabilities, in a transition, so the server renders this session's menu.
+#[component]
+fn Sidebar(info: Resource<Result<SessionInfo, AppError>>, collapsed: RwSignal<bool>) -> impl IntoView {
     let i18n = use_i18n();
     let location = use_location();
-    let admin = needs::ADMIN.met(&caps);
-    let dash = move || nav::dashboard(&location.pathname.get()).0;
-    let active_panel = move || nav::active(&location.pathname.get()).map(|(_, p)| p.href);
-    let dashboards = [
-        (K::Project, "/project", true),
-        (K::Admin, "/admin", admin),
-        (K::Identity, "/identity/projects", true),
-    ];
-    let caps = StoredValue::new(caps);
+    let dash = Memo::new(move |_| nav::dashboard(&location.pathname.get()).0);
+    let active = Memo::new(move |_| nav::active(&location.pathname.get()).map(|(g, p)| (g.label, p.href)));
+    let active_group = move || active.get().map(|a| a.0);
+    let active_panel = move || active.get().map(|a| a.1);
+    // The group last opened from the rail.
+    let opened = RwSignal::new(None::<K>);
     view! {
-        <nav class="sheet-dashboards" aria-label="Dashboards">
-            {dashboards.into_iter().filter(|d| d.2).map(|(label, href, _)| view! {
-                <A href=href attr:class=move || if dash() == label { "active" } else { "" }>{move || i18n.t(label)}</A>
-            }).collect_view()}
-        </nav>
-        <nav aria-label="Panels">
-            {move || {
-                caps.with_value(|c| nav::dashboard(&location.pathname.get())
-                    .1
-                    .iter()
-                    .filter_map(|g| g.visible(c).map(|panels| (g.label, panels)))
-                    .map(|(group, panels)| view! {
-                        <div class="menu-heading">{move || i18n.t(group)}</div>
-                        <ul>
-                            {panels.into_iter().map(|p| {
-                                let (href, label) = (p.href, p.label);
-                                view! {
-                                    <li>
-                                        <A href=href
-                                            attr:class=move || if active_panel() == Some(href) { "menu-item selected" } else { "menu-item" }
-                                            attr:aria-current=move || (active_panel() == Some(href)).then_some("page")>
-                                            {move || i18n.t(label)}
-                                        </A>
-                                    </li>
-                                }
+        <aside class="sidebar" id="sidebar" aria-label=move || i18n.t(K::Navigation)>
+            <Transition fallback=|| ()>
+                {move || info.get().and_then(Result::ok).map(|s| {
+                    let caps = StoredValue::new(s.capabilities);
+                    let admin = caps.with_value(|c| needs::ADMIN.met(c));
+                    let dashboards = [
+                        (K::Project, "/project", true),
+                        (K::Admin, "/admin", admin),
+                        (K::Identity, "/identity/projects", true),
+                    ];
+                    view! {
+                        <nav class="dash-switch" aria-label="Dashboards">
+                            // Collapsed, the switch stays as a column of icons (the label is the tooltip).
+                            {dashboards.into_iter().filter(|d| d.2).map(|(label, href, _)| view! {
+                                <A href=href attr:class=move || if dash.get() == label { "active" } else { "" }
+                                    attr:title=move || i18n.t(label)>
+                                    <NavIcon d=dashboard_icon(label)/>
+                                    <span>{move || i18n.t(label)}</span>
+                                </A>
                             }).collect_view()}
-                        </ul>
-                    })
-                    .collect_view())
-            }}
-        </nav>
+                        </nav>
+                        <nav class="side-nav" aria-label="Panels">
+                            {move || caps.with_value(|c| {
+                                let groups: Vec<_> = groups_of(dash.get())
+                                    .iter()
+                                    .filter_map(|g| g.visible(c).map(|panels| (g.label, panels)))
+                                    .collect();
+                                groups.into_iter().enumerate().map(|(i, (group, panels))| {
+                                    let heading = match i {
+                                        0 => Some(K::General),
+                                        1 => Some(K::Infrastructure),
+                                        _ => None,
+                                    }
+                                    .map(|h| view! { <div class="side-heading">{move || i18n.t(h)}</div> });
+                                    let body = if i == 0 {
+                                        panels.into_iter().map(|p| {
+                                            let (href, label) = (p.href, p.label);
+                                            view! {
+                                                <A href=href
+                                                    attr:class=move || if active_panel() == Some(href) { "side-item active" } else { "side-item" }
+                                                    attr:aria-current=move || (active_panel() == Some(href)).then_some("page")
+                                                    attr:title=move || i18n.t(label)>
+                                                    <NavIcon d=panel_icon(href)/>
+                                                    <span>{move || i18n.t(label)}</span>
+                                                </A>
+                                            }
+                                        }).collect_view().into_any()
+                                    } else {
+                                        let is_active = move || active_group() == Some(group);
+                                        view! {
+                                            <details class="side-group" open=move || is_active() || opened.get() == Some(group)>
+                                                <summary class=move || if is_active() { "side-item current" } else { "side-item" }>
+                                                    <NavIcon d=group_icon(group)/>
+                                                    <span>{move || i18n.t(group)}</span>
+                                                    <svg class="chev" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none"
+                                                        stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"></path></svg>
+                                                </summary>
+                                                <ul class="side-panels">
+                                                    {panels.into_iter().map(|p| {
+                                                        let (href, label) = (p.href, p.label);
+                                                        view! {
+                                                            <li>
+                                                                <A href=href
+                                                                    attr:class=move || if active_panel() == Some(href) { "active" } else { "" }
+                                                                    attr:aria-current=move || (active_panel() == Some(href)).then_some("page")>
+                                                                    {move || i18n.t(label)}
+                                                                </A>
+                                                            </li>
+                                                        }
+                                                    }).collect_view()}
+                                                </ul>
+                                            </details>
+                                            <button type="button"
+                                                class=move || if is_active() { "side-item side-rail active" } else { "side-item side-rail" }
+                                                title=move || i18n.t(group) aria-controls="sidebar"
+                                                on:click=move |_| { opened.set(Some(group)); set_collapsed(collapsed, false); }>
+                                                <NavIcon d=group_icon(group)/>
+                                                <span>{move || i18n.t(group)}</span>
+                                            </button>
+                                        }.into_any()
+                                    };
+                                    view! { {heading} {body} }
+                                }).collect_view()
+                            })}
+                        </nav>
+                    }
+                })}
+            </Transition>
+        </aside>
     }
 }
 
-/// The panel groups of the current dashboard (Horizon's left menu, here a bar of drop-downs),
-/// those the session's capabilities hide left out, with the active group and panel marked.
+/// A 24px line icon of the sidebar, drawn from one path.
 #[component]
-fn PrimaryNav(info: Resource<Result<SessionInfo, AppError>>) -> impl IntoView {
-    let i18n = use_i18n();
-    let location = use_location();
-    // From `info`, in a transition, so the server renders the menu of this
-    // session's cloud and roles (see `Layout`'s gate).
-    let caps = move || {
-        info.get()
-            .and_then(Result::ok)
-            .map(|s| s.capabilities)
-            .unwrap_or_default()
-    };
-    let active_group = move || nav::active(&location.pathname.get()).map(|(g, _)| g.label);
-    let active_panel = move || nav::active(&location.pathname.get()).map(|(_, p)| p.href);
-
+fn NavIcon(d: &'static str) -> impl IntoView {
     view! {
-        <nav class="primary-bar" aria-label="Panel groups">
-            <Transition fallback=|| ()>
-            {move || {
-                let c = caps();
-                nav::dashboard(&location.pathname.get())
-                    .1
-                    .iter()
-                    .filter_map(|g| g.visible(&c).map(|panels| (g.label, panels.first().map(|p| p.href))))
-                    .map(|(label, first)| match first {
-                        Some(href) => view! {
-                            <A href=href attr:class=move || {
-                                if active_group() == Some(label) { "group active" } else { "group" }
-                            }>
-                                {move || i18n.t(label)}
-                            </A>
-                        }
-                        .into_any(),
-                        None => view! {
-                            <span class="group disabled" title=move || i18n.t(K::ComingSoon)>
-                                {move || i18n.t(label)}
-                            </span>
-                        }
-                        .into_any(),
-                    })
-                    .collect_view()
-            }}
-            </Transition>
-        </nav>
-        <nav class="secondary-bar" aria-label="Panels">
-            <Transition fallback=|| ()>
-            {move || {
-                let group = active_group();
-                let c = caps();
-                nav::dashboard(&location.pathname.get())
-                    .1
-                    .iter()
-                    .find(|g| Some(g.label) == group)
-                    .and_then(|g| g.visible(&c))
-                    .map(|panels| {
-                        panels
-                            .into_iter()
-                            .map(|p| {
-                                let href = p.href;
-                                let label = p.label;
-                                view! {
-                                    <A href=href attr:class=move || {
-                                        if active_panel() == Some(href) { "panel active" } else { "panel" }
-                                    }>
-                                        {move || i18n.t(label)}
-                                    </A>
-                                }
-                            })
-                            .collect_view()
-                    })
-            }}
-            </Transition>
-        </nav>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+            stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d=d></path>
+        </svg>
+    }
+}
+
+const ICON_DOT: &str = "M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z";
+const ICON_GRID: &str = "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z";
+const ICON_KEY: &str = "M11.5 12.5a4 4 0 1 1-5.66 5.66 4 4 0 0 1 5.66-5.66ZM11.5 12.5 20 4M17 7l3 3M15 9l2 2";
+const ICON_PEOPLE: &str = "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.6c2 .6 3.2 2.4 3.5 5.4";
+
+/// The icon of a dashboard in the sidebar's switch.
+fn dashboard_icon(label: K) -> &'static str {
+    match label {
+        K::Admin => "M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6ZM9 12l2 2 4-4",
+        K::Identity => "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0",
+        _ => "M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+    }
+}
+
+/// The icon of a panel shown as a flat sidebar item (each dashboard's first group).
+fn panel_icon(href: &str) -> &'static str {
+    match href {
+        "/project" | "/admin" => ICON_GRID,
+        "/project/quotas" => "M4 20V10M10 20V4M16 20v-7M2 20h20",
+        "/project/api_access" | "/identity/application_credentials" => ICON_KEY,
+        "/identity/domains" => {
+            "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"
+        }
+        "/identity/projects" => "M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+        "/identity/users" => "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0",
+        "/identity/groups" => ICON_PEOPLE,
+        "/identity/roles" => "M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6Z",
+        _ => ICON_DOT,
+    }
+}
+
+/// The icon of a panel group of the sidebar.
+fn group_icon(label: K) -> &'static str {
+    match label {
+        K::Compute => "M6 6h12v12H6zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4",
+        K::VolumesGroup | K::VolumeAdminGroup => {
+            "M4 5.5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3ZM4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"
+        }
+        K::NetworkGroup => {
+            "M12 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM5 21.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM19 21.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM12 7.5v4M12 11.5 6.5 17M12 11.5l5.5 5.5"
+        }
+        K::KeyManager => "M4 10h16v11H4zM8 10V7a4 4 0 0 1 8 0v3",
+        K::Orchestration => "m12 3 9 5-9 5-9-5 9-5ZM3 13l9 5 9-5",
+        K::Monitoring => "M3 4h18v16H3zM6 15l3-4 3 2 3-5 3 4",
+        K::System => "M4 6h10M18 6h2M16 4v4M4 12h2M10 12h10M8 10v4M4 18h12M20 18h0M18 16v4",
+        _ => ICON_DOT,
     }
 }
 
@@ -444,8 +487,12 @@ fn RegionMenu(info: SessionInfo, details: NodeRef<Details>) -> impl IntoView {
     let i18n = use_i18n();
     let current = info.region.clone();
     view! {
-        <details class="menu" node_ref=details>
+        <details class="menu region-menu" node_ref=details>
             <summary>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9S14.5 18.3 12 21c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"></path>
+                </svg>
                 <span class="menu-label">{move || i18n.t(K::Region)}":"</span>
                 <strong>{if current.is_empty() { "-".to_string() } else { current.clone() }}</strong>
                 <Caret/>
@@ -495,11 +542,8 @@ fn ProjectMenu(info: SessionInfo) -> impl IntoView {
     let i18n = use_i18n();
     let details = NodeRef::<Details>::new();
     view! {
-        <details class="menu" node_ref=details>
-            <summary>
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-                    <path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path>
-                </svg>
+        <details class="menu project-menu" node_ref=details>
+            <summary title=move || i18n.t(K::SwitchProject)>
                 <span class="sr-only">{move || i18n.t(K::SwitchProject)}</span>
                 <span class="project-name">{info.project.name.clone()}</span>
                 <Caret/>
@@ -687,22 +731,24 @@ pub fn ThemeMenu() -> impl IntoView {
     }
 }
 
-/// The header's user menu: the user name, their domain, then [`UserItems`].
+/// The top bar's user menu: an icon; inside, the user name, their domain, then [`UserItems`].
 #[component]
 fn UserMenu(info: SessionInfo) -> impl IntoView {
     let i18n = use_i18n();
     view! {
-        <details class="menu">
-            <summary>
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-                    <circle cx="12" cy="8" r="4"></circle>
-                    <path d="M4 21a8 8 0 0 1 16 0Z"></path>
+        <details class="menu user-menu">
+            <summary title=info.user.clone()>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+                    <circle cx="12" cy="7.5" r="4.5"></circle>
+                    <path d="M3 21c.8-4.6 4.4-7 9-7s8.2 2.4 9 7Z"></path>
                 </svg>
-                {info.user.clone()}
-                <Caret/>
+                <span class="sr-only">{info.user.clone()}</span>
             </summary>
             <div class="menu-list" role="menu">
-                <div class="menu-meta">{move || i18n.t(K::Domain)}": "{info.domain.clone()}</div>
+                <div class="menu-meta">
+                    <strong class="menu-user">{info.user.clone()}</strong>
+                    {move || i18n.t(K::Domain)}": "{info.domain.clone()}
+                </div>
                 <UserItems info id="user-menu-theme"/>
             </div>
         </details>
@@ -760,13 +806,13 @@ fn Caret() -> impl IntoView {
     }
 }
 
-/// Crescent-moon logo mark.
+/// The Telefónica mark: five dots, three across and two down (from `new-branding/Template.svg`),
+/// in `currentColor`.
 #[component]
-pub fn MoonMark() -> impl IntoView {
+pub fn BrandMark() -> impl IntoView {
     view! {
-        <svg class="moon" aria-hidden="true" viewBox="0 0 32 32" width="22" height="22">
-            <circle cx="16" cy="16" r="15" fill="#0066ff"></circle>
-            <path d="M20.5 7.5a9.5 9.5 0 1 0 4 14.6A8 8 0 1 1 20.5 7.5Z" fill="#fff"></path>
+        <svg class="brand-mark" aria-hidden="true" viewBox="40 40 26 25" width="24" height="24" fill="currentColor">
+            <path d="M40.04 43.73a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0ZM49.07 43.73a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0ZM58.10 43.73a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0ZM49.07 52.5a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0ZM49.07 61.27a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0Z"></path>
         </svg>
     }
 }
@@ -787,13 +833,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn place_names_group_and_panel_also_on_detail_pages() {
-        assert_eq!(place("/project/instances"), (K::Compute, Some(K::Instances)));
-        assert_eq!(
-            place("/project/instances/abc"),
-            (K::Compute, Some(K::Instances)),
-            "a detail page keeps its panel"
-        );
-        assert_eq!(place("/nowhere").1, None, "no panel: the dashboard alone");
+    fn every_sidebar_entry_has_its_own_icon() {
+        for groups in [nav::PROJECT_NAV, nav::ADMIN_NAV, nav::IDENTITY_NAV] {
+            for p in groups[0].panels {
+                assert_ne!(panel_icon(p.href), ICON_DOT, "flat item {}", p.href);
+            }
+            for g in &groups[1..] {
+                assert_ne!(group_icon(g.label), ICON_DOT, "group {:?}", g.label);
+            }
+        }
+    }
+
+    #[test]
+    fn each_dashboard_has_its_own_icon() {
+        let icons = [K::Project, K::Admin, K::Identity].map(dashboard_icon);
+        assert!(icons[0] != icons[1] && icons[1] != icons[2] && icons[0] != icons[2]);
+    }
+
+    #[test]
+    fn groups_of_matches_the_dashboard_of_its_paths() {
+        for (path, label) in [("/project/instances", K::Project), ("/admin/flavors", K::Admin), ("/identity/users", K::Identity)] {
+            let (dash, groups) = nav::dashboard(path);
+            assert_eq!(dash, label);
+            assert_eq!(groups_of(dash), groups);
+        }
     }
 }

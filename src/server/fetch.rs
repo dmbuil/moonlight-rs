@@ -314,6 +314,41 @@ async fn servers_since(os: &AsyncOpenStack, since: Option<&str>) -> R<Vec<Value>
     )
     .await
 }
+/// The servers of Compute › Instances with *Show deleted* on (`since`, [`deleted_since`]). From
+/// the epoch (admins) `changes-since` already lists every server, live and deleted. A shorter
+/// window (everyone else) lists only the servers that changed in it, so alone it would drop
+/// every live server left untouched: the usual list instead, plus the deleted servers of the
+/// window ([`with_deleted`]).
+async fn servers_with_deleted(os: &AsyncOpenStack, since: Option<&str>) -> R<Vec<Value>> {
+    match since {
+        Some(s) if s != super::paging::SINCE_EVER => {
+            let (live, changed) = tokio::join!(servers(os), servers_since(os, Some(s)));
+            Ok(with_deleted(live?, changed?))
+        }
+        since => servers_since(os, since).await,
+    }
+}
+
+/// Whether Nova says a server is deleted (`status` `DELETED`; a `SOFT_DELETED` one is still
+/// listed as usual).
+fn is_deleted_server(v: &Value) -> bool {
+    v.get("status").and_then(Value::as_str) == Some("DELETED")
+}
+
+/// `live` plus the deleted servers of `changed` it lacks, newest first as Nova lists them.
+fn with_deleted(mut live: Vec<Value>, changed: Vec<Value>) -> Vec<Value> {
+    let id = |v: &Value| v.get("id").and_then(Value::as_str).map(str::to_owned);
+    let known: std::collections::HashSet<String> = live.iter().filter_map(id).collect();
+    live.extend(
+        changed
+            .into_iter()
+            .filter(|v| is_deleted_server(v) && id(v).is_some_and(|i| !known.contains(&i))),
+    );
+    let created = |v: &Value| v.get("created").and_then(Value::as_str).unwrap_or("").to_owned();
+    live.sort_by_key(|v| std::cmp::Reverse(created(v)));
+    live
+}
+
 /// `GET servers` (ID and name only): for pages that only name instances.
 async fn servers_brief(os: &AsyncOpenStack) -> R<Vec<Value>> {
     list_all!(os, openstack_sdk::api::compute::v2::server::list_21, "servers").await
@@ -425,7 +460,7 @@ fn soft(r: R<Vec<Value>>) -> Vec<Value> {
 pub async fn instances(os: &AsyncOpenStack, since: Option<&str>) -> R<Timed<Vec<Instance>>> {
     let t = Instant::now();
     let (sv, fl, im, vo) = tokio::join!(
-        servers_since(os, since),
+        servers_with_deleted(os, since),
         lookup("flavors", flavors(os)),
         lookup("images", images_raw(os)),
         lookup("volumes", volumes_raw(os))
@@ -3238,8 +3273,21 @@ pub async fn instances_page(
     page_size: u32,
 ) -> R<Timed<Page<Instance>>> {
     let t = Instant::now();
-    let RawPage { rows: sv, next, .. } =
-        page_raw(os, PagedList::Instances, Some(project_id), q, page_size, None).await?;
+    // *Show deleted* with a window shorter than ever (see [`servers_with_deleted`]): the usual
+    // page, and on the first one the deleted servers of the window that match the filter.
+    let windowed = deleted_since(os, PagedList::Instances, q).filter(|s| s != super::paging::SINCE_EVER);
+    let RawPage { rows: mut sv, next, .. } = match windowed {
+        Some(_) => {
+            let live = ListQuery { deleted: false, ..q.clone() };
+            page_raw(os, PagedList::Instances, Some(project_id), &live, page_size, None).await?
+        }
+        None => page_raw(os, PagedList::Instances, Some(project_id), q, page_size, None).await?,
+    };
+    if windowed.is_some() && q.marker.is_none() {
+        let first = ListQuery { marker: None, ..q.clone() };
+        let changed = page_raw(os, PagedList::Instances, Some(project_id), &first, 1000, None).await?;
+        sv = with_deleted(sv, changed.rows);
+    }
     let im = images_by_ids(os, mapping::image_ids(&sv)).await;
     Ok(timed(
         t,
@@ -4946,5 +4994,19 @@ mod tests {
         ]);
         assert_eq!(out.len(), 3);
         assert_eq!(out[0]["src"], 1);
+    }
+
+    #[test]
+    fn show_deleted_keeps_the_live_servers_and_adds_the_deleted_ones() {
+        let s = |id: &str, status: &str, created: &str| json!({"id": id, "status": status, "created": created});
+        let live = vec![s("b", "ACTIVE", "2026-11-02T00:00:00Z"), s("a", "SHUTOFF", "2026-01-01T00:00:00Z")];
+        // `changes-since` of the window: a live server that changed, and two deleted ones.
+        let changed = vec![
+            s("b", "ACTIVE", "2026-11-02T00:00:00Z"),
+            s("c", "DELETED", "2026-11-03T00:00:00Z"),
+            s("d", "DELETED", "2026-06-01T00:00:00Z"),
+        ];
+        let ids: Vec<_> = with_deleted(live, changed).iter().map(|v| v["id"].as_str().unwrap().to_owned()).collect();
+        assert_eq!(ids, ["c", "b", "d", "a"], "every live server stays, newest first");
     }
 }
