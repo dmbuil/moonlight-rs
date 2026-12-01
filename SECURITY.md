@@ -120,8 +120,9 @@ Code: `src/api.rs` (`login`, `logout`), `src/server/os.rs`, `src/server/throttle
 | --- | --- |
 | Keystone does the protocol | Moonlight never sees OIDC or SAML material, only the unscoped token Keystone posts back, which it validates by authenticating with it (`v3token`). |
 | Fixed redirect targets | The start URL is built on the server from the settings; the browser's input only picks a configured choice ID. Unknown choices get `400`. |
+| Start is a same-origin POST | The login form posts the choice to `POST /auth/websso/start`, which `same_origin_only` covers. Another site cannot start a sign-in in the victim's browser, so it cannot plant a nonce there (a cross-site `GET` in a hidden frame would have set the cookie even though `X-Frame-Options` blocks the frame). |
 | Nonce cookie | `__Host-ml_sso`: encrypted, `HttpOnly`, `Secure`, `SameSite=None` (it must come back on Keystone's cross-site POST), ten minutes, one use (`websso_used` cache, atomic insert). The callback refuses a token without a valid, unused nonce. |
-| Origin check | The callback accepts `Origin` absent, `null` or exactly Keystone's origin. See [known limitations](#known-limitations-and-accepted-risks) for why this is weak and what roadmap 102 does about it. |
+| Origin check | The callback accepts `Origin` absent, `null` or exactly Keystone's origin; with `[websso] strict_origin`, Keystone's origin only. Any page can send `null`, so the default check adds little; the `origin` of each WebSSO sign-in is logged so operators can see whether their Keystone sends its own before turning the setting on. |
 | Single exemption from the CSRF check | `same_origin_only` lets through exactly `POST /auth/websso`, and only with `[websso] enabled`. |
 | Logout | A WebSSO session's logout can redirect to `[websso] logout_url` so the identity provider's session ends too. |
 
@@ -261,7 +262,7 @@ it, and the decision taken.
 
 | # | Limitation | Decision |
 | --- | --- | --- |
-| 1 | **WebSSO login CSRF.** The callback's origin check accepts `null`, which any hostile page can send, and the nonce can be planted in a victim's browser through a cross-site `GET` to the start route. An attacker can sign a victim into the attacker's account. | **Fix planned: roadmap 102.** The start route becomes a same-origin POST so the nonce cannot be planted; an optional strict origin check follows. A race against a user who is at the identity provider at that moment remains possible by design. |
+| 1 | **WebSSO login CSRF race.** While a user is at the identity provider, their browser holds a valid nonce; a hostile page they open then can post the attacker's token to the callback with `Origin: null` and sign them into the attacker's account. Planting a nonce from another site is no longer possible: the start route is a same-origin POST. | Fixed in part (roadmap 102). The remaining race needs the victim mid-sign-in and is inherent: Keystone's POST carries only `token`. `[websso] strict_origin` closes it when Keystone sends its own `Origin`. |
 | 2 | **Logout revokes the token only with `[writes] mode = on`.** In the default `dry-run`, a copied cookie stops working on the replica that served the logout, but stays valid on other replicas and after a restart until the token expires. | Accepted. Session lifetime is bounded by `timeout_minutes`; a single-replica deployment is covered until restart. |
 | 3 | **Username lockout.** Anyone who knows a username can keep that user out for `lockout_seconds` at a time, unauthenticated, because the throttle blocks per username. | Accepted, as Keystone's own `lockout_failure_attempts` does. Operators who want a softer policy can raise `max_failures` or set it to `0` and rely on Keystone. |
 | 4 | **No connection or header timeouts in the server.** Slow clients can hold worker tasks; authenticated users can hold half-open uploads. OpenStack calls are bounded, client connections are not. | Accepted; the reverse proxy provides them (see the checklist). |
@@ -280,4 +281,4 @@ it, and the decision taken.
 
 | Date | Scope | Outcome |
 | --- | --- | --- |
-| 2026-11-11 | Whole code base: session, authentication, CSRF, headers, request building, authorization, secrets, logging, uploads, WebSSO, configuration, container | Five findings and nine smaller points, listed above. One fix planned (roadmap 102); the rest accepted or operational. |
+| 2026-11-11 | Whole code base: session, authentication, CSRF, headers, request building, authorization, secrets, logging, uploads, WebSSO, configuration, container | Five findings and nine smaller points, listed above. One fixed (roadmap 102, WebSSO login CSRF, down to a race); the rest accepted or operational. |

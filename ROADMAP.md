@@ -114,7 +114,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 99 | ✅ 🐞 FIX: the VNC console doesn't fit its frame; the last lines are cut off | — | S | 31 |
 | 100 | ✅ Network Topology: a note instead of the drawing when the project sees too many networks | — | S | 20, 29 |
 | 101 | ✅ Phone view: fold the header's bars and menus into one or two buttons | — | M | 39, 96 |
-| 102 | 🔒 WebSSO login CSRF: the start route becomes a same-origin POST; optional strict origin | P1 | S | 80 |
+| 102 | ✅ 🔒 WebSSO login CSRF: the start route becomes a same-origin POST; optional strict origin | — | S | 80 |
 | 103 | 🚧 Tables keep filter, sort and drawers across refetches; keyed rows; debounced search | P2 | M | 46, 88 |
 | 104 | ✅ Full lists send a page size of 1000; lookup-cache misses coalesce | — | S | 66 |
 | 105 | ✅ rustfmt in the workflow, and a CI workflow that runs the AGENTS.md checks | — | S | — |
@@ -190,7 +190,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 53, 55, 54, 56, 57, 60, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 78, 80, 81, 82, 83, 84,
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
-138, 141, 140, 139, 142**.
+138, 141, 140, 139, 142, 102**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -6624,6 +6624,27 @@ the fold at the existing 720px breakpoint, and the slim bar shows the project na
 the current place.
 
 ## 102. WebSSO login CSRF: the start route becomes a same-origin POST; optional strict origin
+
+> ✅ **Done.** `websso::start` is now `POST /auth/websso/start` (`main.rs`, form field `choice`),
+> covered by `same_origin_only`; its logic is the pure `websso::start_target` (`404` WebSSO off,
+> `400` unknown or missing choice). The login page keeps its layout: the federated *Sign In* is a
+> `<button form="websso-start">` that submits a hidden plain `<form method="post">` rendered
+> after the `ActionForm`, whose hidden `choice` input follows the select. `[websso]
+> strict_origin` (default `false`; `settings.rs`, `WebSso::strict_origin`) makes
+> `origin_allowed` refuse `null` and a missing `Origin`; every successful WebSSO login now logs
+> `origin=…` at `info`. Docs: `websso.rs` header (what the nonce guards, the residual race),
+> `CONFIGURATION.md`, `moonlight.conf.example`, `ARCHITECTURE.md` (sequence diagram, design
+> points, *Web security* table), `SECURITY.md` (new *Start is a same-origin POST* row, limitation
+> 1 reworded to the race). Tests: `the_start_route_redirects_a_configured_choice_only`,
+> `origin_allowed` strict on and off, `is_callback` does not exempt `START`, a cross-site
+> `iframe` row in `writes_must_come_from_the_same_origin`, the setting's default and parsing;
+> 675 tests pass, both clippy variants clean. Measured on the dev server (dry-run, test cloud):
+> `GET` start answers `405`; `POST` with `Sec-Fetch-Site: cross-site` answers `403`; same-origin
+> `POST` answers `303` to Keystone with the nonce cookie; in Brave, the choice select switches the
+> button between the two forms, the federated button reached the identity provider's sign-in
+> page, and a hand-made form and a `fetch` from `http://localhost:3000` (another site) both got
+> `403`. Not verified: a full federated round trip and a password sign-in, which need the user's
+> credentials.
 
 **Goal.** Found by the 2026-11-11 security review. The WebSSO callback (`POST /auth/websso`,
 item 80) is the one cross-site POST `same_origin_only` lets through, guarded by the

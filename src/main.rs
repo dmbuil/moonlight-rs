@@ -80,10 +80,12 @@ async fn serve() {
     let routes = generate_route_list(App);
 
     let app = Router::new()
-        // WebSSO: plain redirects outside Leptos, so they answer 303.
+        // WebSSO: plain redirects outside Leptos, so they answer 303. The start
+        // route is a POST so `same_origin_only` keeps other sites from planting
+        // its nonce cookie.
         .route(
             moonlight::server::websso::START,
-            axum::routing::get(moonlight::server::websso::start),
+            axum::routing::post(moonlight::server::websso::start),
         )
         .route(
             moonlight::server::websso::CALLBACK,

@@ -5,10 +5,22 @@
 //! back to [`CALLBACK`], which signs in with it like a password login.
 //!
 //! That POST is cross-site, so `same_origin_only` lets it through and the
-//! callback guards against login CSRF (an attacker posting their own token)
-//! itself: [`start`] sets an encrypted, one-use [`NONCE_COOKIE`] and the
-//! callback accepts a token only from a browser that has it. Keystone checks
-//! `origin` by exact string, so the nonce can't travel in the URL.
+//! callback guards against login CSRF (an attacker posting their own token,
+//! signing the victim into the attacker's account) itself: [`start`] sets an
+//! encrypted, one-use [`NONCE_COOKIE`] and the callback accepts a token only
+//! from a browser that has it. Keystone checks `origin` by exact string, so the
+//! nonce can't travel in the URL.
+//!
+//! The nonce only proves something if another site can't plant it, so
+//! [`start`] is a `POST` that `same_origin_only` covers: only Moonlight's own
+//! login form can start a sign-in. A `GET` would set the cookie even from a
+//! hidden cross-site iframe, whose frame `X-Frame-Options` blocks but whose
+//! `Set-Cookie` still lands. `Origin` is checked too ([`origin_allowed`]), but
+//! by default it accepts `null`, which Keystone's page may send and so may any
+//! hostile page; `[websso] strict_origin` refuses it. What remains is a race
+//! against a user who is at the identity provider at that moment: an attacker
+//! page posting its own token while the victim's nonce is live. Keystone's
+//! POST carries only `token`, so nothing ties it to the nonce more closely.
 //!
 //! The session cookie is set in the answer to that cross-site POST, as Horizon
 //! does: browsers keep `SameSite=Lax` cookies from a top-level navigation's
@@ -24,7 +36,7 @@ use cookie::{Cookie, CookieJar, Key, SameSite};
 /// `[federation] trusted_dashboard`.
 pub const CALLBACK: &str = "/auth/websso";
 
-/// The login page's link for a federated choice: `?choice=<id>`.
+/// Where the login page's form posts a federated choice (form field `choice`).
 pub const START: &str = crate::prefs::WEBSSO_START;
 
 /// The nonce cookie. `SameSite=None` so it comes back on Keystone's
@@ -84,6 +96,9 @@ pub struct WebSso {
     /// `[websso] logout_url`: where logout sends a WebSSO session's browser
     /// (`api::logout`), to end the identity provider's session too.
     pub logout_url: Option<String>,
+    /// `[websso] strict_origin`: the callback accepts only Keystone's own
+    /// `Origin`, not `null` nor a missing header ([`origin_allowed`]).
+    pub strict_origin: bool,
 }
 
 impl WebSso {
@@ -108,6 +123,7 @@ impl WebSso {
             protocols,
             idp_mapping,
             logout_url,
+            strict_origin: false,
         })
     }
 
@@ -155,7 +171,7 @@ impl WebSso {
     }
 
     /// Keystone's origin, the only `Origin` the callback's POST may carry
-    /// besides `null`.
+    /// besides `null` (and, with `strict_origin`, the only one at all).
     pub fn keystone_origin(&self) -> String {
         self.keystone.origin().ascii_serialization()
     }
@@ -210,34 +226,50 @@ pub fn valid_nonce(cookie_header: &str, key: &Key, now: DateTime<Utc>) -> Option
 }
 
 /// Keystone's auto-submitting form sends `Origin: <keystone>`, or `null` when
-/// its page has `Referrer-Policy: no-referrer`; anything else is another site.
-/// No header at all: an old browser, left to the nonce.
-pub fn origin_allowed(headers: &http::HeaderMap, keystone_origin: &str) -> bool {
+/// its page has `Referrer-Policy: no-referrer` (seen on the test cloud);
+/// anything else is another site. No header at all: an old browser, left to
+/// the nonce. Any page can send `null` too, so `strict` (`[websso]
+/// strict_origin`) accepts Keystone's origin only, for a Keystone known to
+/// send it (the callback logs what it receives).
+pub fn origin_allowed(headers: &http::HeaderMap, keystone_origin: &str, strict: bool) -> bool {
     match headers
         .get(http::header::ORIGIN)
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
     {
-        None => true,
-        Some(o) => o.eq_ignore_ascii_case("null") || o.eq_ignore_ascii_case(keystone_origin),
+        None => !strict,
+        Some(o) if o.eq_ignore_ascii_case("null") => !strict,
+        Some(o) => o.eq_ignore_ascii_case(keystone_origin),
     }
 }
 
-/// `GET /auth/websso/start?choice=<id>`: sets the nonce cookie and answers
-/// `303` to Keystone's WebSSO URL for that choice; `404` with WebSSO off,
-/// `400` for a choice that is not a configured federation protocol.
+/// Where [`start`] sends the browser for the posted `choice`: Keystone's
+/// WebSSO URL, or `404` with WebSSO off and `400` for a choice that is not a
+/// configured federation protocol.
+pub fn start_target(ws: Option<&WebSso>, choice: &str) -> Result<String, http::StatusCode> {
+    let ws = ws.ok_or(http::StatusCode::NOT_FOUND)?;
+    ws.start_url(choice).ok_or(http::StatusCode::BAD_REQUEST)
+}
+
+/// `POST /auth/websso/start`, form field `choice`, from the login page: sets
+/// the nonce cookie and answers `303` to Keystone's WebSSO URL for that
+/// choice ([`start_target`] gives the refusals). A `POST`, so
+/// `same_origin_only` refuses it from another site, which could otherwise
+/// plant a nonce in the victim's browser.
 pub async fn start(
     headers: http::HeaderMap,
-    axum::extract::Query(q): axum::extract::Query<BTreeMap<String, String>>,
+    form: Result<axum::Form<BTreeMap<String, String>>, axum::extract::rejection::FormRejection>,
 ) -> axum::response::Response {
     use axum::response::{IntoResponse, Redirect};
     let st = super::config::state();
-    let Some(ws) = &st.config.websso else {
-        return http::StatusCode::NOT_FOUND.into_response();
-    };
-    let choice = q.get("choice").map(String::as_str).unwrap_or("");
-    match ws.start_url(choice) {
-        Some(url) => {
+    let choice = form
+        .as_ref()
+        .ok()
+        .and_then(|f| f.get("choice"))
+        .map(String::as_str)
+        .unwrap_or("");
+    match start_target(st.config.websso.as_ref(), choice) {
+        Ok(url) => {
             let client = st
                 .config
                 .client_ip_header
@@ -254,7 +286,8 @@ pub async fn start(
             )
                 .into_response()
         }
-        None => (http::StatusCode::BAD_REQUEST, "unknown sign-in choice").into_response(),
+        Err(http::StatusCode::BAD_REQUEST) => (http::StatusCode::BAD_REQUEST, "unknown sign-in choice").into_response(),
+        Err(status) => status.into_response(),
     }
 }
 
@@ -309,11 +342,14 @@ pub async fn callback(
     // The choice comes from our own encrypted cookie; a choice since removed
     // from the settings counts as no nonce.
     let via = nonce.as_ref().and_then(|(_, choice)| ws.via(choice));
-    let Some(via) = via.filter(|_| fresh && origin_allowed(&headers, &ws.keystone_origin())) else {
-        let origin = headers
-            .get(http::header::ORIGIN)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("-");
+    // Keystone's `Origin` is not secret; it is logged so an operator can see
+    // whether their Keystone sends it before turning `strict_origin` on.
+    let origin = headers
+        .get(http::header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("-")
+        .to_string();
+    let Some(via) = via.filter(|_| fresh && origin_allowed(&headers, &ws.keystone_origin(), ws.strict_origin)) else {
         tracing::warn!(%client, %origin, "websso callback refused: no valid nonce or foreign origin");
         return back(Refusal::NotStarted);
     };
@@ -355,7 +391,7 @@ pub async fn callback(
         tracing::warn!(user = %sess.user, %client, token_bytes = sess.token.len(), cookie_bytes = session.len(), "websso sign-in refused: the session does not fit in a cookie");
         return back(Refusal::Failed);
     }
-    tracing::info!(user = %sess.user, project = %sess.project_name, %client, method = "websso", "login");
+    tracing::info!(user = %sess.user, project = %sess.project_name, %client, %origin, method = "websso", "login");
     signed_in(session)
 }
 
@@ -505,6 +541,36 @@ mod tests {
     }
 
     #[test]
+    fn the_start_route_redirects_a_configured_choice_only() {
+        let s = sso("https://keystone.example.com:5000");
+        assert!(
+            start_target(Some(&s), "oidc")
+                .unwrap()
+                .starts_with("https://keystone.example.com:5000/v3/auth/OS-FEDERATION/websso/oidc?origin=")
+        );
+        assert!(
+            start_target(Some(&s), "acme")
+                .unwrap()
+                .contains("/identity_providers/acme%20idp%2F1/protocols/openid/websso?"),
+            "idp_mapping shape"
+        );
+        assert_eq!(
+            start_target(Some(&s), "credentials"),
+            Err(http::StatusCode::BAD_REQUEST)
+        );
+        assert_eq!(
+            start_target(Some(&s), ""),
+            Err(http::StatusCode::BAD_REQUEST),
+            "no choice field"
+        );
+        assert_eq!(
+            start_target(None, "oidc"),
+            Err(http::StatusCode::NOT_FOUND),
+            "WebSSO off"
+        );
+    }
+
+    #[test]
     fn the_callback_accepts_keystones_origin_or_null_only() {
         let h = |o: Option<&str>| {
             let mut h = http::HeaderMap::new();
@@ -515,17 +581,28 @@ mod tests {
         };
         let k = sso("https://keystone.example.com:5000/v3").keystone_origin();
         assert_eq!(k, "https://keystone.example.com:5000");
-        assert!(origin_allowed(&h(Some("https://keystone.example.com:5000")), &k));
+        for strict in [false, true] {
+            assert!(origin_allowed(
+                &h(Some("https://keystone.example.com:5000")),
+                &k,
+                strict
+            ));
+            assert!(!origin_allowed(&h(Some("https://evil.example.com")), &k, strict));
+            assert!(
+                !origin_allowed(&h(Some("https://keystone.example.com")), &k, strict),
+                "another port is another origin"
+            );
+        }
         assert!(
-            origin_allowed(&h(Some("null")), &k),
+            origin_allowed(&h(Some("null")), &k, false),
             "Keystone's page with Referrer-Policy: no-referrer"
         );
-        assert!(origin_allowed(&h(None), &k), "no Origin: the nonce decides");
-        assert!(!origin_allowed(&h(Some("https://evil.example.com")), &k));
+        assert!(origin_allowed(&h(None), &k, false), "no Origin: the nonce decides");
         assert!(
-            !origin_allowed(&h(Some("https://keystone.example.com")), &k),
-            "another port is another origin"
+            !origin_allowed(&h(Some("null")), &k, true),
+            "strict: any hostile page can send null"
         );
+        assert!(!origin_allowed(&h(None), &k, true), "strict: no header, refused");
     }
 
     #[test]
@@ -557,6 +634,10 @@ mod tests {
         assert!(!is_callback(&Method::POST, "/auth/websso/", true));
         assert!(!is_callback(&Method::POST, "/api/login", true));
         assert!(!is_callback(&Method::PUT, "/auth/websso", true));
+        assert!(
+            !is_callback(&Method::POST, START, true),
+            "the start route stays same-origin only, so no other site can plant a nonce"
+        );
         let refusals = [Refusal::NotStarted, Refusal::Failed, Refusal::NoProjects].map(Refusal::code);
         assert_eq!(
             refusals,

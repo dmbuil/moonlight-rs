@@ -111,6 +111,10 @@ enabled = false
 # (WEBSSO_IDP_MAPPING)
 #[websso.idp_mapping]
 #acme = { idp = "acme", protocol = "oidc" }
+# The token callback accepts only Keystone's own Origin, refusing "null" and a missing header.
+# Turn it on once the log's "websso ... login" lines show origin=<your Keystone>; some Keystones
+# post with Origin: null (Referrer-Policy: no-referrer), which this setting would refuse.
+#strict_origin = false
 
 [ui]
 # Optional user-menu links to the cloud's own portal (hidden when unset). (HORIZON_CONFIG

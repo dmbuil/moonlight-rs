@@ -78,8 +78,9 @@ pub fn LoginPage() -> impl IntoView {
 /// The form, shaped by `[login]`: a domain text field, a dropdown of
 /// `domain_choices`, or no domain at all; password autocomplete and reveal.
 /// With `[websso]`, an *Authenticate using* select first: a federated choice
-/// hides the credentials and turns the button into a link to Keystone's WebSSO
-/// (through `WEBSSO_START`), as Horizon does.
+/// hides the credentials and makes the button submit a sibling plain form that
+/// posts the choice to `WEBSSO_START`, which sends the browser to Keystone's
+/// WebSSO, as Horizon does.
 #[component]
 fn LoginForm(action: ServerAction<Login>, prefs: LoginPrefs) -> impl IntoView {
     let i18n = use_i18n();
@@ -186,10 +187,12 @@ fn LoginForm(action: ServerAction<Login>, prefs: LoginPrefs) -> impl IntoView {
                 </div>
             </div>
             {move || if federated() {
-                // `rel="external"`: a server route, not a page. Without it the
-                // router catches the click and renders its own 404.
+                // `form=`: submits the plain form below, not this `ActionForm`.
+                // A same-origin POST, so no other site can start a sign-in (and
+                // plant its nonce cookie) in this browser; the router leaves
+                // plain form submissions alone.
                 view! {
-                    <a class="btn btn-primary" rel="external" href=format!("{WEBSSO_START}?choice={}", choice.get())>{move || i18n.t(K::SignIn)}</a>
+                    <button class="btn btn-primary" type="submit" form=WEBSSO_FORM>{move || i18n.t(K::SignIn)}</button>
                 }.into_any()
             } else {
                 view! {
@@ -199,8 +202,17 @@ fn LoginForm(action: ServerAction<Login>, prefs: LoginPrefs) -> impl IntoView {
                 }.into_any()
             }}
         </ActionForm>
+        // Forms cannot nest, so the federated sign-in has its own, outside the `ActionForm`.
+        {(!prefs.websso_choices.is_empty()).then(|| view! {
+            <form id=WEBSSO_FORM method="post" action=WEBSSO_START hidden>
+                <input type="hidden" name="choice" value=move || choice.get()/>
+            </form>
+        })}
     }
 }
+
+/// The `id` of the plain form that posts a federated choice to `WEBSSO_START`.
+const WEBSSO_FORM: &str = "websso-start";
 
 /// A sign-in choice's text: its label, else *Keystone Credentials* for the
 /// password form, else its ID.

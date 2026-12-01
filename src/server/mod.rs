@@ -200,6 +200,14 @@ mod tests {
             "a sibling subdomain"
         );
         assert!(!ok(&Method::POST, &[("sec-fetch-site", "cross-site")], None));
+        assert!(
+            !ok(
+                &Method::POST,
+                &[("sec-fetch-site", "cross-site"), ("sec-fetch-dest", "iframe")],
+                None
+            ),
+            "a hidden cross-site frame posting to the WebSSO start route to plant a nonce"
+        );
         // Browsers without Sec-Fetch-*: Origin against Host, or against the public URL.
         let host = ("host", "moonlight.example.com:8443");
         assert!(ok(

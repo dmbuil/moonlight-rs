@@ -535,6 +535,10 @@ pub struct WebSso {
     /// Where the browser goes after logout, e.g. the IdP's logout page
     /// (`WEBSSO_DEFAULT_REDIRECT_LOGOUT`).
     pub logout_url: Option<String>,
+    /// The token callback accepts only Keystone's own `Origin`, refusing
+    /// `null` and a missing header. Off by default: some Keystones post with
+    /// `Origin: null` (`Referrer-Policy: no-referrer`).
+    pub strict_origin: bool,
 }
 
 /// A value of `[websso] idp_mapping`.
@@ -749,7 +753,7 @@ fn websso(
     }
     let keystone =
         url_setting("[websso] keystone_url", w.keystone_url.as_deref())?.unwrap_or_else(|| keystone_url.to_string());
-    let ws = super::websso::WebSso::new(
+    let mut ws = super::websso::WebSso::new(
         &keystone,
         origin,
         federated,
@@ -757,6 +761,7 @@ fn websso(
         url_setting("[websso] logout_url", w.logout_url.as_deref())?,
     )
     .map_err(|e| format!("[websso] keystone_url: {e}"))?;
+    ws.strict_origin = w.strict_origin;
     Ok(Some((ws, choices, initial)))
 }
 
@@ -1739,6 +1744,9 @@ mod tests {
         assert_eq!(full.login.websso_initial, "oidc");
         let ws = full.websso.unwrap();
         assert_eq!(ws.logout_url.as_deref(), Some("https://idp.example.com/logout"));
+        assert!(!ws.strict_origin, "off by default: some Keystones post Origin: null");
+        let strict = on("choices = [{ id = \"oidc\" }]\nstrict_origin = true\n").unwrap();
+        assert!(strict.websso.unwrap().strict_origin);
         assert_eq!(
             ws.start_url("acme").unwrap(),
             "https://keystone.example.com:5000/v3/auth/OS-FEDERATION/identity_providers/acme/protocols/openid/websso?origin=https%3A%2F%2Fcloud.example.com%2Fauth%2Fwebsso",

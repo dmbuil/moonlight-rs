@@ -292,7 +292,7 @@ sequenceDiagram
     participant K as Keystone
     participant I as Identity provider
 
-    B->>M: GET /auth/websso/start?choice=oidc
+    B->>M: POST /auth/websso/start (choice=oidc), same-origin only
     M->>M: choice must be a configured protocol
     M-->>B: 303 to Keystone websso URL (origin=public_url/auth/websso)<br/>Set-Cookie __Host-ml_sso (encrypted nonce, 10 min)
     B->>K: GET /v3/auth/OS-FEDERATION/…/websso?origin=…
@@ -300,7 +300,7 @@ sequenceDiagram
     I-->>K: assertion
     K-->>B: auto-submitting form with the unscoped token
     B->>M: POST /auth/websso (token) + nonce cookie, Origin = Keystone or null
-    M->>M: nonce decrypts, unexpired, never used (websso_used)<br/>Origin is Keystone's or null
+    M->>M: nonce decrypts, unexpired, never used (websso_used)<br/>Origin is Keystone's or null (strict_origin: Keystone's only)
     M->>K: v3token (unscoped): validates the token, returns a new one
     M->>K: GET /v3/auth/projects, rescope
     M->>M: session.websso = {idp, protocol}; check it fits in a cookie
@@ -311,7 +311,11 @@ Design points:
 
 - The callback is a **cross-site POST**, so it is the one route `same_origin_only` lets
   through. It defends against login CSRF (an attacker posting their own token) with the
-  nonce: only the browser that started the flow can finish it, and only once.
+  nonce: only the browser that started the flow can finish it, and only once. The start route
+  is a `POST` that `same_origin_only` covers, so no other site can plant that nonce; the login
+  page posts it from a plain form beside the password `ActionForm` (forms cannot nest). What
+  remains is a race against a user who is at the identity provider at that moment;
+  `[websso] strict_origin` closes it when Keystone sends its own `Origin`.
 - Keystone checks `origin` by exact string against `[federation] trusted_dashboard`, so the
   nonce cannot travel in the URL; it lives in a `SameSite=None` cookie, which comes back on
   the cross-site POST.
@@ -418,6 +422,7 @@ risks and the deployment checklist. The browser-facing ones, in short:
 | Measure                                       | Where                                                                  |
 | --------------------------------------------- | ---------------------------------------------------------------------- |
 | Same-origin check on every non-GET request    | `server::same_origin_only`: `Sec-Fetch-Site`, else `Origin` vs `[session] public_url` or `Host` (roadmap 48) |
+| WebSSO login CSRF                             | same-origin `POST` start route plants the nonce; callback checks nonce and `Origin` (`[websso] strict_origin`; roadmap 102) |
 | Clickjacking, sniffing, referrer, plugins     | `server::security_headers`: `X-Frame-Options: DENY`, CSP `frame-ancestors 'none'; object-src 'none'; base-uri 'self'`, `nosniff`, `Referrer-Policy: same-origin` |
 | HSTS                                          | one year, when `secure_cookies` (HTTPS)                                |
 | IDs pasted into request paths                 | `check_id` / `OsAction::check_ids` (roadmap 48, 67)                    |

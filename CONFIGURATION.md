@@ -121,10 +121,19 @@ With `enabled`, a federated choice sends the browser to
 `[federation] trusted_dashboard` must list that exact URL.
 
 Keystone sends the token back with a cross-site POST, which Moonlight accepts on that one path
-only from a browser that started the sign-in there: the redirect sets a one-use, encrypted
-`__Host-ml_sso` cookie (`SameSite=None; Secure`, 10 minutes). Signing in at the identity provider
-must therefore finish within 10 minutes, in the same browser. Browsers accept that `Secure`
-cookie on `http://localhost` and `http://127.0.0.1`, so plain-HTTP development works.
+only from a browser that started the sign-in there: the login form posts the choice to
+`/auth/websso/start` (same-origin only, so no other site can start a sign-in), whose redirect
+sets a one-use, encrypted `__Host-ml_sso` cookie (`SameSite=None; Secure`, 10 minutes). Signing
+in at the identity provider must therefore finish within 10 minutes, in the same browser.
+Browsers accept that `Secure` cookie on `http://localhost` and `http://127.0.0.1`, so plain-HTTP
+development works.
+
+The callback also checks the POST's `Origin`. By default it accepts Keystone's origin, `null`
+(sent by a Keystone page with `Referrer-Policy: no-referrer`) or none; any page can send `null`,
+so with `strict_origin` it accepts Keystone's origin only. Each WebSSO sign-in is logged with the
+`origin` it came with: turn `strict_origin` on once those lines show your Keystone's origin.
+Even then, an attacker can race a user who is at the identity provider at that moment, posting
+their own token before Keystone's arrives; Keystone's POST carries nothing more to check.
 
 | Key | Default | Meaning | Horizon |
 |---|---|---|---|
@@ -133,6 +142,7 @@ cookie on `http://localhost` and `http://127.0.0.1`, so plain-HTTP development w
 | `[websso] initial_choice` | the first choice | Preselected choice. | `WEBSSO_INITIAL_CHOICE` |
 | `[websso] idp_mapping` | `{}` | Choice ID → `{ idp, protocol }`, for Keystone's per-provider WebSSO URL. | `WEBSSO_IDP_MAPPING` |
 | `[websso] keystone_url` | `[keystone] url` | Keystone as the browser reaches it (with or without `/v3`). | `WEBSSO_KEYSTONE_URL` |
+| `[websso] strict_origin` | `false` | The token callback accepts only Keystone's own `Origin`, refusing `null` and a missing header. | — |
 | `[websso] logout_url` | unset (`/login`) | Where logout sends a user who signed in through WebSSO, after Moonlight's own logout. Moonlight can't delete the identity provider's cookies (another site), so without it the next WebSSO sign-in goes through without a password. With OIDC through Keystone's `mod_auth_openidc`, use its redirect URI with `?logout=<URL-encoded return URL>`: it ends its own session and the provider's (its `end_session_endpoint`, e.g. ADFS's `/adfs/oauth2/logout`). | `WEBSSO_DEFAULT_REDIRECT_LOGOUT` |
 
 ### Interface
