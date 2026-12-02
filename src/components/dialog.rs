@@ -2123,7 +2123,9 @@ pub fn RowActions(items: Vec<MenuItem>) -> impl IntoView {
             </details>
         }
     });
-    view! { <div class="row-actions">{primary}{menu}</div> }.into_any()
+    // A destructive first action with a menu beside it: the whole split button is red, caret included.
+    let danger_split = first.danger && menu.is_some();
+    view! { <div class="row-actions" class:danger-split=danger_split>{primary}{menu}</div> }.into_any()
 }
 
 /// Where a `position: fixed` row menu opens, in viewport pixels: `(left, top,

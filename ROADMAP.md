@@ -9357,8 +9357,45 @@ row's *Delete* in its menu. Add the same bulk delete to each tab, as items 136, 
 > (`dashboard_icon`, test `each_dashboard_has_its_own_icon`). The phone bar's *Group › Panel*
 > line is gone; the breadcrumb says the same on every page.
 >
-> Left: a pass over pages with their own colours (topology, Heat graph, jobs tray); dark theme
+> Fourth round: the sidebar follows Mística's SideNavigationBar as measured on its Storybook
+> (`components-sidenavbar-bar--controlled-selection`, skin `telefonica`): 256px expanded, a 72px
+> rail collapsed, the width easing over 0.35s (`cubic-bezier(.4, 0, .2, 1)`); the icons (20px)
+> keep one x position, labels and chevrons shrink and fade, the *Infrastructure* title folds
+> its height away, the dividers stay. A group's icon is the group's own row: clicking it on the
+> rail expands the sidebar with the group open (`opened`); the separate rail buttons are gone.
+> Project / Admin / Identity are the last rows (`.side-dash`, under a divider). Icons are `Icon`
+> (a line path or filled paths); three are Mística's own, from `mistica-icons`: `IconApiFilled`
+> (*API Access*; only the Vivo icon sets of that repo have the filled one, it is what the
+> Telefónica skin renders), `IconSettingsCloudLight` (Admin), `IconPeopleNetworkLight`
+> (Identity).
+>
+> Dark theme review against Mística (skin `telefonica` dark tokens in `mistica-web`; the
+> Brandfactory *Theming* page: light, dark and OS-driven *auto*, WCAG 2.2 and EN 301 549) with
+> contrast computed on every pair and an in-page audit of the live dark pages (overview,
+> instances, the *Launch Instance* wizard open: 414 text elements, none under 4.5:1). Kept: page
+> `#000522`, containers `#00182F`, text `#F7F7FF` / `#B0B6CA`, link `#227AFF` (4.52:1 on a
+> container, Mística's own value), selected text `#80B3FF`, control `#6E7894`, top bar in the
+> brand dark. Changed: status text and low backgrounds are Mística's turquoise `#75C0C7`,
+> yellow `#E4C35C`, coral `#D6786B` on the flat `#00264D`; alerts show their kind by the border;
+> dividers are white 20 % (was 14 %), `--line-2` is `borderHigh`; blue text on the selected
+> background (pressed toggles, links in picked rows, the selected dropdown item) uses `#80B3FF`
+> (`#227AFF` is 3.8:1 there, below AA).
+>
+> Left: a pass over pages with their own colours (topology, Heat graph, jobs tray) in dark
 > and phone width checks. Help texts and the version line still say *Moonlight*.
+>
+> Sidebar highlight now as in Mística's sidenavbar (measured on the story): selected leaf = 2px
+> accent bar at the rail edge plus a 8 % blue fill, hover 5 %, pressed 8 %; a closed or collapsed
+> group holding the page shows the same. API access uses `IconTerminalConsoleLight`.
+> Project/Admin/Identity keep their own look.
+>
+> Section pages: clicking a sidebar group opens `/project/section/<name>` or `/admin/section/<name>`
+> (Mística DataCard-style cards: icon, description, live count of what the project owns, link), the
+> breadcrumb's group links to it, Mística icons throughout. Column titles lose the entity prefix
+> (*Name*, *Image*, *Type*). In Spanish the Compute section is *Cómputo*. Sidebar selection follows
+> `data-sel` (the router's `A` ignored a reactive `class`). A destructive first row action with a
+> menu is red on both halves. Left: counts for the Admin panels without a paged list, and a Where-
+> to-start strip.
 
 **Goal.** Moonlight looks like a Telefónica product: Mística, the Telefónica design system
 (`mistica-web`, skin `telefonica`), as documented in `new-branding/` (`Template.pdf` /

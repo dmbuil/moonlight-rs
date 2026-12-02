@@ -27,6 +27,7 @@ use crate::pages::login::LoginPage;
 use crate::pages::overview::OverviewPage;
 use crate::pages::qos::QosPolicyDetailPage;
 use crate::pages::quotas::{IdentityProjectQuotasPage, QuotasPage};
+use crate::pages::section::SectionPage;
 use crate::pages::stack_launch::{StackChangePage, StackLaunchPage};
 use crate::pages::stacks::{StackDetailPage, StacksPage};
 use crate::pages::storage_pools::{StoragePoolDetailPage, StoragePoolsPage};
@@ -86,6 +87,7 @@ pub fn App() -> impl IntoView {
                 <ParentRoute path=path!("") view=Layout ssr=ssr.clone()>
                     <ParentRoute path=path!("/project") view=Outlet>
                         <Route path=path!("") view=OverviewPage/>
+                        <Route path=path!("section/:slug") view=SectionPage/>
                         <Route path=path!("quotas") view=QuotasPage/>
                         <Route path=path!("instances") view=InstancesPage/>
                         <Route path=path!("instances/:id") view=InstanceDetailPage/>
@@ -151,6 +153,7 @@ pub fn App() -> impl IntoView {
                     // its Overview.
                     <ParentRoute path=path!("/admin") view=Outlet>
                         <Route path=path!("") view=AdminOverviewPage/>
+                        <Route path=path!("section/:slug") view=SectionPage/>
                         <Route path=path!("hypervisors") view=HypervisorsPage/>
                         <Route path=path!("aggregates") view=AggregatesPage/>
                         <Route path=path!("instances") view=AdminInstancesPage/>

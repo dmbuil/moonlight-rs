@@ -2754,6 +2754,77 @@ pub async fn count_rows(
     ))
 }
 
+/// The images the project owns (Glance `images?owner=`), not the public or shared ones it can only see.
+async fn project_image_count(os: &AsyncOpenStack, project_id: &str) -> R<u64> {
+    let own = list_where!(os, openstack_sdk::api::image::v2::image::list, "images?owner", |b| b
+        .owner(project_id))
+    .await?;
+    Ok(own.len() as u64)
+}
+
+/// How many rows the panel at `href` lists, for its card on a section page: the project's own rows
+/// in a Project panel (an image counts only when the project owns it), every project's in an Admin
+/// panel. `None` for a panel with nothing to count. A paged list is counted like *Count all*
+/// (one request when the API gives `count`), the others by listing them. GETs only.
+pub async fn panel_count<'a>(
+    os: &AsyncOpenStack,
+    project_id: &'a str,
+    cinder_mv: Option<(u16, u16)>,
+    href: &str,
+) -> R<Option<RowCount>> {
+    let q = ListQuery::default();
+    let n = |len: usize| {
+        Some(RowCount {
+            count: len as u64,
+            more: false,
+        })
+    };
+    let paged = |list: PagedList, project: Option<&'a str>, mv| {
+        let q = q.clone();
+        async move { count_rows(os, list, project, &q, mv).await.map(|t| Some(t.data)) }
+    };
+    let pid = Some(project_id);
+    Ok(match href {
+        "/project/instances" => paged(PagedList::Instances, pid, None).await?,
+        "/project/images" => Some(RowCount {
+            count: project_image_count(os, project_id).await?,
+            more: false,
+        }),
+        "/project/key_pairs" => n(keypairs(os).await?.data.len()),
+        "/project/server_groups" => n(server_groups(os).await?.data.len()),
+        "/project/volumes" => paged(PagedList::Volumes, pid, cinder_mv).await?,
+        "/project/snapshots" => paged(PagedList::Snapshots, pid, cinder_mv).await?,
+        "/project/backups" => n(backups(os).await?.data.len()),
+        "/project/volume_groups" => n(volume_groups(os).await?.data.len()),
+        "/project/vg_snapshots" => n(group_snapshots(os).await?.data.len()),
+        "/project/networks" => n(networks(os, project_id).await?.data.len()),
+        "/project/routers" => paged(PagedList::Routers, pid, None).await?,
+        "/project/security_groups" => n(security_groups(os, project_id).await?.data.len()),
+        "/project/floating_ips" => paged(PagedList::FloatingIps, pid, None).await?,
+        "/project/trunks" => n(trunks(os, project_id).await?.data.len()),
+        "/project/firewall" => n(firewall_groups(os, project_id).await?.data.len()),
+        "/project/qos" => n(qos_policies(os, project_id).await?.data.len()),
+        "/project/load_balancers" => n(load_balancers(os, project_id).await?.data.len()),
+        "/project/key_manager/secrets" => n(secrets(os).await?.data.len()),
+        "/project/key_manager/containers" => n(containers(os).await?.data.len()),
+        "/project/key_manager/orders" => n(orders(os).await?.data.len()),
+        "/project/stacks" => n(stacks(os).await?.data.len()),
+        "/project/alarms" => n(alarms(os, project_id).await?.data.len()),
+        "/admin/instances" => paged(PagedList::Instances, None, None).await?,
+        "/admin/images" => paged(PagedList::Images, None, None).await?,
+        "/admin/flavors" => n(admin_flavors(os).await?.data.len()),
+        "/admin/volumes" => paged(PagedList::Volumes, None, cinder_mv).await?,
+        "/admin/snapshots" => paged(PagedList::Snapshots, None, cinder_mv).await?,
+        "/admin/volume_groups" => paged(PagedList::VolumeGroups, None, cinder_mv).await?,
+        "/admin/vg_snapshots" => paged(PagedList::GroupSnapshots, None, cinder_mv).await?,
+        "/admin/networks" => paged(PagedList::Networks, None, None).await?,
+        "/admin/routers" => paged(PagedList::Routers, None, None).await?,
+        "/admin/floating_ips" => paged(PagedList::FloatingIps, None, None).await?,
+        "/admin/trunks" => paged(PagedList::Trunks, None, None).await?,
+        _ => None,
+    })
+}
+
 /// Glance's images with these IDs (`images?id=in:a,b`), 50 per request: a page
 /// names the images of its rows without listing every image of the cloud.
 async fn images_by_ids(os: &AsyncOpenStack, ids: Vec<String>) -> R<Vec<Value>> {
@@ -3278,13 +3349,19 @@ pub async fn instances_page(
     let windowed = deleted_since(os, PagedList::Instances, q).filter(|s| s != super::paging::SINCE_EVER);
     let RawPage { rows: mut sv, next, .. } = match windowed {
         Some(_) => {
-            let live = ListQuery { deleted: false, ..q.clone() };
+            let live = ListQuery {
+                deleted: false,
+                ..q.clone()
+            };
             page_raw(os, PagedList::Instances, Some(project_id), &live, page_size, None).await?
         }
         None => page_raw(os, PagedList::Instances, Some(project_id), q, page_size, None).await?,
     };
     if windowed.is_some() && q.marker.is_none() {
-        let first = ListQuery { marker: None, ..q.clone() };
+        let first = ListQuery {
+            marker: None,
+            ..q.clone()
+        };
         let changed = page_raw(os, PagedList::Instances, Some(project_id), &first, 1000, None).await?;
         sv = with_deleted(sv, changed.rows);
     }
@@ -4999,14 +5076,20 @@ mod tests {
     #[test]
     fn show_deleted_keeps_the_live_servers_and_adds_the_deleted_ones() {
         let s = |id: &str, status: &str, created: &str| json!({"id": id, "status": status, "created": created});
-        let live = vec![s("b", "ACTIVE", "2026-11-02T00:00:00Z"), s("a", "SHUTOFF", "2026-01-01T00:00:00Z")];
+        let live = vec![
+            s("b", "ACTIVE", "2026-11-02T00:00:00Z"),
+            s("a", "SHUTOFF", "2026-01-01T00:00:00Z"),
+        ];
         // `changes-since` of the window: a live server that changed, and two deleted ones.
         let changed = vec![
             s("b", "ACTIVE", "2026-11-02T00:00:00Z"),
             s("c", "DELETED", "2026-11-03T00:00:00Z"),
             s("d", "DELETED", "2026-06-01T00:00:00Z"),
         ];
-        let ids: Vec<_> = with_deleted(live, changed).iter().map(|v| v["id"].as_str().unwrap().to_owned()).collect();
+        let ids: Vec<_> = with_deleted(live, changed)
+            .iter()
+            .map(|v| v["id"].as_str().unwrap().to_owned())
+            .collect();
         assert_eq!(ids, ["c", "b", "d", "a"], "every live server stays, newest first");
     }
 }

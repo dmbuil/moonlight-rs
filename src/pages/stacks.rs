@@ -144,8 +144,7 @@ fn resource_columns() -> Vec<Col<StackResource>> {
         col(K::ResourceId, |r: &StackResource, _| {
             mono(r.physical_id.clone().unwrap_or_else(|| "-".into()))
         }),
-        col(K::ResourceType, |r: &StackResource, _| mono(r.resource_type.clone()))
-            .sort_text(|r| r.resource_type.clone()),
+        col(K::Type, |r: &StackResource, _| mono(r.resource_type.clone())).sort_text(|r| r.resource_type.clone()),
         col(K::Updated, |r: &StackResource, _| short_time(&r.updated))
             .sort_text(|r| r.updated.clone())
             .class("nowrap"),
@@ -159,8 +158,7 @@ fn resource_columns() -> Vec<Col<StackResource>> {
 fn topology_columns() -> Vec<Col<StackResource>> {
     vec![
         col(K::StackResource, |r: &StackResource, _| resource_name_cell(r)).sort_text(|r| r.name.clone()),
-        col(K::ResourceType, |r: &StackResource, _| mono(r.resource_type.clone()))
-            .sort_text(|r| r.resource_type.clone()),
+        col(K::Type, |r: &StackResource, _| mono(r.resource_type.clone())).sort_text(|r| r.resource_type.clone()),
         col(K::Status, |r: &StackResource, l| stack_pill(&r.status, l)).sort_text(|r| r.status.clone()),
         col(K::DependsOn, |r: &StackResource, _| names(&r.depends_on)).sort_num(|r| r.depends_on.len() as i64),
         col(K::RequiredBy, |r: &StackResource, _| names(&r.required_by)).sort_num(|r| r.required_by.len() as i64),

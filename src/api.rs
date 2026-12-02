@@ -1423,6 +1423,32 @@ pub async fn count_rows(list: PagedList, scope: ListScope, q: ListQuery) -> Resu
     .await
 }
 
+/// A section page's card: how many rows the panel at `href` lists (the project's own in a Project
+/// panel, every project's in an Admin one), or `None` for a panel with nothing to count. Asked per
+/// card, so one slow or failing panel doesn't hold the others back. An Admin panel needs the role,
+/// and the plugin panels their plugin.
+#[server(input = GetUrl)]
+pub async fn panel_count(href: String) -> Result<Option<RowCount>, AppError> {
+    match href.as_str() {
+        "/project/trunks" | "/admin/trunks" => plugin_enabled(Plugin::Trunk)?,
+        "/project/load_balancers" => plugin_enabled(Plugin::LoadBalancer)?,
+        h if h.starts_with("/project/key_manager/") => plugin_enabled(Plugin::KeyManager)?,
+        _ => {}
+    }
+    scoped("panel_count", |s, c| async move {
+        if href.starts_with("/admin/") {
+            require_admin(&c)?;
+        }
+        let mv = if href.contains("volume") || href.contains("snapshots") || href.contains("vg_") {
+            os::capabilities(&s, &c).await.volume_mv
+        } else {
+            None
+        };
+        fetch::panel_count(&c, &s.project_id, mv, &href).await
+    })
+    .await
+}
+
 /// The images of a paged Instances page's boot-from-volume rows, as `(server ID,
 /// image name)`, from the volumes in their `boot_volume_ids`. Called
 /// after the table shows; at most `fetch::MAX_BOOT_VOLUMES` IDs. Plain

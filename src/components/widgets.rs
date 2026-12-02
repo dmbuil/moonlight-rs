@@ -91,11 +91,25 @@ pub fn PageHeader(
         <Title text=title/>
         <nav class="breadcrumb" aria-label="Breadcrumb">
             <span>{move || i18n.t(nav::dashboard(&location.pathname.get()).0)}</span>
+            {move || nav::section(&location.pathname.get()).map(|g| view! {
+                <span class="sep" aria-hidden="true">"/"</span>
+                <a href=location.pathname.get()>{i18n.t(g.label)}</a>
+            })}
             {move || crumbs().map(|(g, p)| {
                 // Identity has one group named like the dashboard: *Identity › Projects*, as Horizon.
-                let group = (g.label != nav::dashboard(&location.pathname.get()).0).then(|| view! {
-                    <span class="sep" aria-hidden="true">"/"</span>
-                    <span>{i18n.t(g.label)}</span>
+                let dash = nav::dashboard(&location.pathname.get()).0;
+                // A section links to its own page (its cards); Identity's one group has none.
+                let group = (g.label != dash).then(|| {
+                    let name = i18n.t(g.label);
+                    let label = if nav::slug(g.label).is_empty() {
+                        view! { <span>{name}</span> }.into_any()
+                    } else {
+                        view! { <a href=nav::section_path(dash, g)>{name}</a> }.into_any()
+                    };
+                    view! {
+                        <span class="sep" aria-hidden="true">"/"</span>
+                        {label}
+                    }
                 });
                 view! {
                     {group}

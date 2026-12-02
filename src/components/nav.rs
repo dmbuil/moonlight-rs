@@ -47,8 +47,12 @@ impl Group {
     }
 }
 
-/// Whether the page at `path` is available; unknown paths are.
+/// Whether the page at `path` is available; unknown paths are. A section page needs its group to
+/// show at least one panel.
 pub fn available(path: &str, c: &Capabilities) -> bool {
+    if let Some(g) = section(path) {
+        return g.visible(c).is_some();
+    }
     active(path).is_none_or(|(g, p)| g.requires.met(c) && p.requires.met(c))
 }
 
@@ -59,6 +63,13 @@ pub fn available(path: &str, c: &Capabilities) -> bool {
 pub fn unavailable(path: &str, c: &Capabilities) -> Option<ErrorKind> {
     if available(path, c) {
         return None;
+    }
+    if let Some(g) = section(path) {
+        return Some(if g.requires.lacks_role(c) {
+            ErrorKind::Forbidden
+        } else {
+            ErrorKind::ServiceUnavailable
+        });
     }
     let lacks_role = active(path).is_some_and(|(g, p)| g.requires.lacks_role(c) || p.requires.lacks_role(c));
     Some(if lacks_role {
@@ -247,6 +258,42 @@ pub const ADMIN_NAV: &[Group] = &[
     },
 ];
 
+/// The name of a group in the URL of its section page.
+pub fn slug(label: K) -> &'static str {
+    match label {
+        K::Compute => "compute",
+        K::VolumesGroup | K::VolumeAdminGroup => "volumes",
+        K::NetworkGroup => "network",
+        K::KeyManager => "key_manager",
+        K::Orchestration => "orchestration",
+        K::Monitoring => "monitoring",
+        K::System => "system",
+        _ => "",
+    }
+}
+
+/// The path of a group's section page (its intro to the panels), under its dashboard.
+pub fn section_path(dashboard: K, group: &Group) -> String {
+    let base = if dashboard == K::Admin { "/admin" } else { "/project" };
+    format!("{base}/section/{}", slug(group.label))
+}
+
+/// The group whose section page `path` is (`/project/section/compute`), if it is one.
+pub fn section(path: &str) -> Option<&'static Group> {
+    let (dash, groups) = dashboard(path);
+    let slug_in = path.trim_end_matches('/').strip_prefix(if dash == K::Admin {
+        "/admin/section/"
+    } else {
+        "/project/section/"
+    })?;
+    groups.iter().skip(1).find(|g| slug(g.label) == slug_in)
+}
+
+/// The group a path belongs to, on a panel's page (and detail pages) or on its own section page.
+pub fn active_group(path: &str) -> Option<&'static Group> {
+    section(path).or_else(|| active(path).map(|(g, _)| g))
+}
+
 /// The dashboard a path belongs to: its name and menu.
 pub fn dashboard(path: &str) -> (K, &'static [Group]) {
     if path == "/identity" || path.starts_with("/identity/") {
@@ -282,6 +329,43 @@ pub fn active(path: &str) -> Option<(&'static Group, &'static Panel)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn section_pages_are_found_by_their_path() {
+        assert_eq!(section("/project/section/compute").map(|g| g.label), Some(K::Compute));
+        assert_eq!(
+            section("/project/section/volumes/").map(|g| g.label),
+            Some(K::VolumesGroup)
+        );
+        assert_eq!(
+            section("/admin/section/volumes").map(|g| g.label),
+            Some(K::VolumeAdminGroup)
+        );
+        assert_eq!(section("/admin/section/system").map(|g| g.label), Some(K::System));
+        assert!(
+            section("/project/section/system").is_none(),
+            "System is the Admin dashboard's"
+        );
+        assert!(section("/project/section/").is_none());
+        assert_eq!(
+            active_group("/project/section/network").map(|g| g.label),
+            Some(K::NetworkGroup)
+        );
+        assert_eq!(
+            active_group("/project/networks/n1").map(|g| g.label),
+            Some(K::NetworkGroup)
+        );
+    }
+
+    #[test]
+    fn every_group_after_the_first_has_a_section_slug() {
+        for g in PROJECT_NAV.iter().chain(ADMIN_NAV).skip(1) {
+            if g.label == K::Admin {
+                continue;
+            }
+            assert!(!slug(g.label).is_empty(), "{:?}", g.label);
+        }
+    }
 
     #[test]
     fn hrefs_are_unique() {

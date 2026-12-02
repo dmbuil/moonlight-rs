@@ -18,6 +18,7 @@ pub mod login;
 pub mod overview;
 pub mod qos;
 pub mod quotas;
+pub mod section;
 pub mod stack_launch;
 pub mod stacks;
 pub mod storage_pools;

@@ -212,8 +212,8 @@ pub fn InstancesPage() -> impl IntoView {
     });
     let stack = PagerState::new();
     let columns = vec![
-        col(K::InstanceName, |i: &Instance, _| name_cell(i)).sort_text(|i| i.name.clone()),
-        col(K::ImageName, move |i: &Instance, l| late_image_cell(i, l, boot))
+        col(K::Name, |i: &Instance, _| name_cell(i)).sort_text(|i| i.name.clone()),
+        col(K::Image, move |i: &Instance, l| late_image_cell(i, l, boot))
             .sort_text(|i| i.image_name.clone().unwrap_or_default()),
         col(
             K::IpAddress,

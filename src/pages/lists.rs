@@ -9,6 +9,7 @@ use leptos_router::components::A;
 
 use crate::api::*;
 use crate::components::dialog::{BulkButton, CreateButton, Dialog, RowActions, caps, data_version, prefs_tracked};
+use crate::components::mistica_icons::{self as ic, MisticaIcon};
 use crate::components::ops;
 use crate::components::pager::{LateNames, PagerState, late_label, late_text, load_late, paged_table, use_list_query};
 use crate::components::table::{Col, DataTable, Select, available, col};
@@ -481,7 +482,7 @@ paged_page!(
             snapshot_busy(&s.status)
         ))
         .sort_text(|s| s.status.clone()),
-        col(K::VolumeName, move |s: &Snapshot, _| {
+        col(K::Volume, move |s: &Snapshot, _| {
             let (href, id) = (format!("/project/volumes/{}", s.volume_id), s.volume_id.clone());
             let name = match s.volume_name.clone() {
                 Some(n) => n.into_any(),
@@ -533,7 +534,7 @@ list_page!(
             snapshot_busy(&b.status)
         ))
         .sort_text(|b| b.status.clone()),
-        col(K::VolumeName, |b: &BackupRow, _| link(
+        col(K::Volume, |b: &BackupRow, _| link(
             format!("/project/volumes/{}", b.volume.id),
             b.volume.name.clone()
         )),
@@ -996,7 +997,7 @@ list_page!(
             x.name.clone()
         ))
         .sort_text(|x| x.name.clone()),
-        col(K::SecretType, |x: &SecretRow, l| key_manager_term(l, &x.secret_type)).sort_text(|x| x.secret_type.clone()),
+        col(K::Type, |x: &SecretRow, l| key_manager_term(l, &x.secret_type)).sort_text(|x| x.secret_type.clone()),
         col(K::Algorithm, |x: &SecretRow, _| crate::pages::key_manager::cipher(x)),
         col(K::ContentType, |x: &SecretRow, _| dash(x.content_type.clone())),
         col(K::Status, |x: &SecretRow, l| status_pill(&x.status, l)).sort_text(|x| x.status.clone()),
@@ -1032,11 +1033,8 @@ list_page!(
             c.name.clone()
         ))
         .sort_text(|c| c.name.clone()),
-        col(K::ContainerType, |c: &ContainerRow, l| key_manager_term(
-            l,
-            &c.container_type
-        ))
-        .sort_text(|c| c.container_type.clone()),
+        col(K::Type, |c: &ContainerRow, l| key_manager_term(l, &c.container_type))
+            .sort_text(|c| c.container_type.clone()),
         col(K::Secrets, |c: &ContainerRow, l| {
             let roles: Vec<String> = c
                 .secrets
@@ -1105,7 +1103,7 @@ list_page!(
             o.name.clone()
         ))
         .sort_text(|o| o.name.clone()),
-        col(K::OrderType, |o: &OrderRow, l| key_manager_term(l, &o.order_type)).sort_text(|o| o.order_type.clone()),
+        col(K::Type, |o: &OrderRow, l| key_manager_term(l, &o.order_type)).sort_text(|o| o.order_type.clone()),
         col(K::Algorithm, |o: &OrderRow, _| order_cipher(o)),
         col(K::Status, |o: &OrderRow, l| moving_status(&o.status, l, o.busy())).sort_text(|o| o.status.clone()),
         col(K::OrderResult, |o: &OrderRow, _| order_result(o)),
@@ -1198,9 +1196,11 @@ pub fn ApiAccessPage() -> impl IntoView {
                             {move || i18n.t(if show.get() { K::HideCredentials } else { K::ViewCredentials })}
                         </button>
                         <a class="btn" href=data_url(&c.openrc) download=format!("{stem}-openrc.sh")>
+                            <MisticaIcon paths=ic::DOWNLOAD size=20/>
                             {move || i18n.t(K::DownloadOpenRc)}
                         </a>
                         <a class="btn" href=data_url(&c.clouds_yaml) download="clouds.yaml">
+                            <MisticaIcon paths=ic::DOWNLOAD size=20/>
                             {move || i18n.t(K::DownloadCloudsYaml)}
                         </a>
                     }

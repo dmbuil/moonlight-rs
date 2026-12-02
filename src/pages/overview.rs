@@ -199,7 +199,7 @@ fn UsageSection() -> impl IntoView {
                     <DataTable
                         rows=u.listed()
                         columns=vec![
-                            col(K::InstanceName, |s: &ServerUsage, _| s.name.clone()).sort_text(|s| s.name.clone()),
+                            col(K::Name, |s: &ServerUsage, _| s.name.clone()).sort_text(|s| s.name.clone()),
                             col(K::Vcpus, |s: &ServerUsage, _| s.vcpus.to_string()).sort_num(|s| s.vcpus),
                             col(K::Disk, |s: &ServerUsage, _| format!("{} GB", s.local_gb)).sort_num(|s| s.local_gb),
                             col(K::Ram, |s: &ServerUsage, _| mib(s.memory_mb)).sort_num(|s| s.memory_mb),
