@@ -9381,8 +9381,8 @@ row's *Delete* in its menu. Add the same bulk delete to each tab, as items 136, 
 > background (pressed toggles, links in picked rows, the selected dropdown item) uses `#80B3FF`
 > (`#227AFF` is 3.8:1 there, below AA).
 >
-> Left: a pass over pages with their own colours (topology, Heat graph, jobs tray) in dark
-> and phone width checks. Help texts and the version line still say *Moonlight*.
+> Left then: topology, Heat graph and jobs tray in dark and phone widths (both done in the
+> seventh round). Help texts and the version line still say *Moonlight*.
 >
 > Sidebar highlight now as in Mística's sidenavbar (measured on the story): selected leaf = 2px
 > accent bar at the rail edge plus a 8 % blue fill, hover 5 %, pressed 8 %; a closed or collapsed
@@ -9394,8 +9394,8 @@ row's *Delete* in its menu. Add the same bulk delete to each tab, as items 136, 
 > breadcrumb's group links to it, Mística icons throughout. Column titles lose the entity prefix
 > (*Name*, *Image*, *Type*). In Spanish the Compute section is *Cómputo*. Sidebar selection follows
 > `data-sel` (the router's `A` ignored a reactive `class`). A destructive first row action with a
-> menu is red on both halves. Left: counts for the Admin panels without a paged list, and a Where-
-> to-start strip.
+> menu is red on both halves. Left: counts for the Admin panels without a paged list. The
+> mockup's *Where to start* strip is not wanted (user, 2026-12-02).
 >
 > Fifth round (2026-12-02, user's request):
 >
@@ -9433,6 +9433,26 @@ row's *Delete* in its menu. Add the same bulk delete to each tab, as items 136, 
 >   API Access's downloads and the others are Mística secondary buttons; the CSV one has the
 >   download icon.
 > - Clippy (ssr and hydrate) clean, 683 tests pass.
+>
+> Seventh round (2026-12-02): dark theme, tabs and phone width checked in the browser.
+>
+> - Dark: network topology, a stack's Heat graph, the Template Generator and the jobs tray (mock
+>   cards in the page) read well. Fixed: the job progress track was the card's own colour
+>   (now `--donut-track`), and a job's stop message was plain ink (now `--danger-ink`).
+> - Tabs: the line slides on instance, stack, topology and Overview tabs. *Firewall*'s link tabs
+>   no longer mark two as `aria-current` (`exact=true`).
+> - Phone (390px), fixed: tab bars wrapped to two rows (now one, scrolling sideways;
+>   `scroll-initial-target` shows the selected one in browsers that have it); `.page-actions` and
+>   long titles widened the page; titles are 28px below 720px; the wizard footer pushed
+>   *Cancel* off screen (it wraps); the closed drawer's shadow showed at the left edge.
+> - Fix found on the way: closing a dialog on a later wizard step threw *closure invoked
+>   recursively or after being dropped*; `resize::ease_height` now removes its transition
+>   listeners before dropping them (three open / step / *Cancel* rounds with no error).
+> - The WASM, JS and CSS bundles are sent with `Cache-Control: no-cache`, so a browser
+>   revalidates them after a deploy instead of keeping the old stylesheet (test
+>   `bundles_are_revalidated_and_pages_are_left_alone`).
+> - Clippy (ssr and hydrate) clean, 683 tests pass. Not checked: Admin pages and the view chips
+>   at phone width (the session had moved to a project without the admin role).
 
 **Goal.** Moonlight looks like a Telefónica product: Mística, the Telefónica design system
 (`mistica-web`, skin `telefonica`), as documented in `new-branding/` (`Template.pdf` /

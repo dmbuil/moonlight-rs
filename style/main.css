@@ -301,8 +301,9 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 }
 .breadcrumb .sep { color: var(--ink-3); }
 .page-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin: 12px 0 18px; }
-.page-header h1 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 34px; line-height: 1.15; font-weight: 400; letter-spacing: -.01em; }
-.page-actions { display: flex; align-items: center; gap: 8px; }
+.page-header h1 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 34px; line-height: 1.15; font-weight: 400; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.page-header > * { min-width: 0; }
+.page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* Template.pdf's *Separations*: a medium header over a grey rule. */
 .section-title { font-size: 20px; font-weight: 500; margin: 24px 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .subsection-title { font-size: 15px; font-weight: 600; margin: 14px 0 4px; }
@@ -469,7 +470,12 @@ details.raw-schema summary { cursor: pointer; color: var(--accent); margin-botto
 @keyframes tab-line { from { transform: translate(var(--line-dx, 0), var(--line-dy, 0)) scaleX(var(--line-scale, 1)); } }
 @media (prefers-reduced-motion: reduce) { .tabs .active::after { animation: none; } }
 @media (max-width: 720px) {
-  .tabs button, .tabs a { min-width: 0; min-height: 48px; padding: 0 16px; font-size: 16px; }
+  .page-header h1 { font-size: 28px; }
+  /* One row that scrolls sideways, as Mística's tabs on a phone; a page that opens on a tab further
+     along starts scrolled to it (where the browser supports `scroll-initial-target`). */
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tabs button, .tabs a { flex: none; min-width: 0; min-height: 48px; margin-bottom: 0; padding: 0 16px; font-size: 16px; }
+  .tabs .active { scroll-initial-target: nearest; }
 }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
 .card { border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; background: var(--surface); }
@@ -535,9 +541,9 @@ details.raw-schema summary { cursor: pointer; color: var(--accent); margin-botto
 @media (max-width: 900px) {
   .sidebar {
     position: fixed; width: 280px; left: 0; top: 56px; z-index: 25; translate: -100% 0;
-    transition: translate var(--motion) var(--ease); box-shadow: 0 12px 32px var(--shadow);
+    transition: translate var(--motion) var(--ease);
   }
-  .shell.nav-open .sidebar { translate: 0 0; }
+  .shell.nav-open .sidebar { translate: 0 0; box-shadow: 0 12px 32px var(--shadow); }
   .shell.nav-open .nav-scrim { display: block; position: fixed; inset: 56px 0 0; z-index: 24; background: var(--backdrop); }
 }
 @media (max-width: 720px) {
@@ -618,7 +624,7 @@ td.drawer-toggle, th.drawer-toggle { width: 1%; padding-right: 0; }
 .btn-close { border: 0; background: none; font-size: 24px; line-height: 1; color: var(--ink-3); cursor: pointer; padding: 4px 8px; border-radius: 6px; }
 .btn-close:hover { background: var(--bg-soft); color: var(--ink); }
 .modal-body { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; min-height: 0; overflow-y: auto; }
-.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px; flex: none; }
+.modal-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 6px; flex: none; }
 /* In a form only the fields scroll, so Cancel / Next / submit never leave the window. The side
    padding (taken back by the margin) keeps focus rings from being clipped by the scroll box. */
 form.modal-body { overflow: hidden; }
@@ -1111,14 +1117,14 @@ a.btn-primary, a.btn-primary:hover { color: #fff; }
 .job-running .job-dot { animation: job-pulse 1.6s ease-in-out infinite; }
 @keyframes job-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .job-running .job-dot { animation: none; } }
-.job-card progress { appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; background: var(--bg-soft); overflow: hidden; }
-.job-card progress::-webkit-progress-bar { background: var(--bg-soft); border-radius: 3px; }
+.job-card progress { appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; background: var(--donut-track); overflow: hidden; }
+.job-card progress::-webkit-progress-bar { background: var(--donut-track); border-radius: 3px; }
 .job-card progress::-webkit-progress-value { background: var(--job); border-radius: 3px; }
 .job-card progress::-moz-progress-bar { background: var(--job); border-radius: 3px; }
 .job-count { font-variant-numeric: tabular-nums; }
 .job-running .job-count { align-self: flex-end; }
 .job-running small { font-size: .85em; }
-.job-stop { color: var(--alert-err-ink); }
+.job-stop { color: var(--danger-ink); }
 .job-failures { margin: 0; padding-left: 18px; max-height: 8em; overflow-y: auto; font-size: 0.9em; }
 .job-requests summary { cursor: pointer; }
 .job-actions { display: flex; justify-content: flex-end; gap: 8px; }

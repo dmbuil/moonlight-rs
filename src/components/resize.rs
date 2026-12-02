@@ -42,19 +42,26 @@ mod imp {
     /// What must live as long as the observed box: the observer and its callbacks (a dropped
     /// `Closure` called from JS throws).
     struct Live {
+        el: HtmlElement,
         observer: ResizeObserver,
         _on_resize: Closure<dyn FnMut()>,
-        _on_end: Closure<dyn FnMut(TransitionEvent)>,
+        on_end: Closure<dyn FnMut(TransitionEvent)>,
     }
+
+    const END_EVENTS: [&str; 2] = ["transitionend", "transitioncancel"];
 
     pub fn ease_height(node: NodeRef<leptos::html::Div>) {
         let live = StoredValue::new_local(None::<Live>);
-        // Disconnect before the callbacks are dropped with the owner: the dialog may close
-        // mid-animation.
+        // Disconnect and unlisten before the callbacks are dropped with the owner: the dialog
+        // may close mid-animation, and removing it cancels the transitions still running.
         on_cleanup(move || {
             let _ = live.try_update_value(|l| {
                 if let Some(l) = l.take() {
                     l.observer.disconnect();
+                    let f = l.on_end.as_ref().unchecked_ref();
+                    for event in END_EVENTS {
+                        let _ = l.el.remove_event_listener_with_callback(event, f);
+                    }
                 }
             });
         });
@@ -105,17 +112,19 @@ mod imp {
                 })
             };
             let f = on_end.as_ref().unchecked_ref();
-            let _ = el.add_event_listener_with_callback("transitionend", f);
-            let _ = el.add_event_listener_with_callback("transitioncancel", f);
+            for event in END_EVENTS {
+                let _ = el.add_event_listener_with_callback(event, f);
+            }
             let Ok(observer) = ResizeObserver::new(on_resize.as_ref().unchecked_ref()) else {
                 return;
             };
             observer.observe(&el);
             last.set(el.offset_height());
             let _ = live.try_set_value(Some(Live {
+                el,
                 observer,
                 _on_resize: on_resize,
-                _on_end: on_end,
+                on_end,
             }));
         });
     }
