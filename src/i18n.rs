@@ -1510,6 +1510,8 @@ translations! {
     ShowAsList => "Show as list", "Ver como lista";
     Navigation => "Navigation", "Navegación";
     Infrastructure => "Infrastructure", "Infraestructura";
+    Management => "Management", "Gestión";
+    ViewSwitch => "View", "Vista";
     SectionFinds => "What you will find here", "Qué encontrará aquí";
     OpenPanel => "Open", "Abrir";
     LeadCompute => "Virtual servers and what they start from and connect with: create instances, keep the images and SSH keys they use, and control how they are placed on the hosts.", "Servidores virtuales y lo que necesitan para arrancar y conectarse: cree instancias, guarde las imágenes y las claves SSH que usan y controle cómo se reparten entre los hosts.";
@@ -1521,6 +1523,7 @@ translations! {
     LeadAdminCompute => "The cloud's compute side, across every project: the hosts that run instances, how they are grouped, the sizes offered and the images everyone can use.", "La parte de cómputo de la nube, de todos los proyectos: los hosts que ejecutan instancias, cómo se agrupan, los tamaños que se ofrecen y las imágenes que puede usar cualquiera.";
     LeadAdminVolumes => "The cloud's block storage across every project: volumes and snapshots, the types and pools they live in, and the group types.", "El almacenamiento en bloques de la nube, de todos los proyectos: volúmenes e instantáneas, los tipos y pools donde viven y los tipos de grupo.";
     LeadAdminNetwork => "Every project's networks, routers and addresses, and the policies that share networks between projects.", "Las redes, routers y direcciones de todos los proyectos, y las políticas que comparten redes entre proyectos.";
+    LeadIdentity => "Who can use this cloud: the projects, the people and their roles, and the credentials applications sign in with.", "Quién puede usar esta nube: los proyectos, las personas y sus roles, y las credenciales con las que se identifican las aplicaciones.";
     LeadSystem => "Cloud-wide settings: default quotas, metadata definitions and the services and versions in use.", "Ajustes de toda la nube: cuotas por defecto, definiciones de metadatos y los servicios y versiones en uso.";
     BlurbInstances => "Virtual machines of the project: launch, resize, rescue, snapshot, open the console and read the log.", "Las máquinas virtuales del proyecto: lance, redimensione, rescate, haga instantáneas, abra la consola y lea el registro.";
     BlurbImages => "The bootable templates of the project (Linux, Windows, your own snapshots). Upload an image or share it with other projects.", "Las plantillas de arranque del proyecto (Linux, Windows, sus propias instantáneas). Suba una imagen o compártala con otros proyectos.";
@@ -1567,6 +1570,12 @@ translations! {
     BlurbRbacPolicies => "Policies that share a network with other projects.", "Políticas que comparten una red con otros proyectos.";
     BlurbDefaults => "The quotas a new project starts with.", "Las cuotas con las que empieza un proyecto nuevo.";
     BlurbMetadefs => "Catalogue of properties that can be set on images, flavors and other resources.", "Catálogo de propiedades que se pueden definir en imágenes, sabores y otros recursos.";
+    BlurbDomains => "The top-level containers of projects and users.", "Los contenedores de primer nivel de proyectos y usuarios.";
+    BlurbProjects => "The projects you belong to or manage, with their members and quotas.", "Los proyectos a los que pertenece o que administra, con sus miembros y cuotas.";
+    BlurbUsers => "The accounts that sign in to the cloud.", "Las cuentas que inician sesión en la nube.";
+    BlurbGroups => "Sets of users that can be given roles together.", "Conjuntos de usuarios a los que asignar roles de una vez.";
+    BlurbRoles => "The permissions that can be granted on a project or domain.", "Los permisos que se pueden conceder en un proyecto o dominio.";
+    BlurbAppCredentials => "Secrets that let scripts and applications act for you without your password.", "Secretos con los que scripts y aplicaciones actúan en su nombre sin su contraseña.";
     BlurbSystemInfo => "Services, endpoints and versions of this cloud.", "Servicios, endpoints y versiones de esta nube.";
     Account => "Account", "Cuenta";
     TopologyEmpty => "This project has no networks, routers or instances.", "Este proyecto no tiene redes, routers ni instancias.";

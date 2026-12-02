@@ -268,25 +268,59 @@ pub fn slug(label: K) -> &'static str {
         K::Orchestration => "orchestration",
         K::Monitoring => "monitoring",
         K::System => "system",
+        K::Identity => "identity",
         _ => "",
     }
 }
 
 /// The path of a group's section page (its intro to the panels), under its dashboard.
 pub fn section_path(dashboard: K, group: &Group) -> String {
-    let base = if dashboard == K::Admin { "/admin" } else { "/project" };
-    format!("{base}/section/{}", slug(group.label))
+    format!("{}/section/{}", base_path(dashboard), slug(group.label))
+}
+
+/// The path prefix of a dashboard.
+fn base_path(dashboard: K) -> &'static str {
+    match dashboard {
+        K::Admin => "/admin",
+        K::Identity => "/identity",
+        _ => "/project",
+    }
+}
+
+/// A dashboard's groups that are shown as sections, each with its own page: all but the first,
+/// which is the flat *General* items. Identity's one group is a section too (under *Management*).
+pub fn sections(dashboard: K) -> &'static [Group] {
+    match dashboard {
+        K::Admin => &ADMIN_NAV[1..],
+        K::Identity => IDENTITY_NAV,
+        _ => &PROJECT_NAV[1..],
+    }
 }
 
 /// The group whose section page `path` is (`/project/section/compute`), if it is one.
 pub fn section(path: &str) -> Option<&'static Group> {
-    let (dash, groups) = dashboard(path);
-    let slug_in = path.trim_end_matches('/').strip_prefix(if dash == K::Admin {
-        "/admin/section/"
-    } else {
-        "/project/section/"
-    })?;
-    groups.iter().skip(1).find(|g| slug(g.label) == slug_in)
+    let dash = dashboard(path).0;
+    let slug_in = path
+        .trim_end_matches('/')
+        .strip_prefix(base_path(dash))?
+        .strip_prefix("/section/")?;
+    sections(dash).iter().find(|g| slug(g.label) == slug_in)
+}
+
+/// Whether `href` is one of the Project panels the sidebar lists under *Management*.
+pub fn managed(href: &str) -> bool {
+    matches!(href, "/project/quotas" | "/project/api_access")
+}
+
+/// The view (the sidebar's *Project* or *Admin* menu) a path belongs to. `None` for the
+/// *Management* pages, which both menus list: they keep the view the user was in.
+pub fn view_of(path: &str) -> Option<K> {
+    let path = path.trim_end_matches('/');
+    match dashboard(path).0 {
+        K::Identity => None,
+        _ if managed(path) => None,
+        dash => Some(dash),
+    }
 }
 
 /// The group a path belongs to, on a panel's page (and detail pages) or on its own section page.
@@ -358,12 +392,27 @@ mod tests {
     }
 
     #[test]
-    fn every_group_after_the_first_has_a_section_slug() {
-        for g in PROJECT_NAV.iter().chain(ADMIN_NAV).skip(1) {
-            if g.label == K::Admin {
-                continue;
+    fn every_section_has_a_slug_that_finds_it() {
+        for dash in [K::Project, K::Admin, K::Identity] {
+            for g in sections(dash) {
+                assert!(!slug(g.label).is_empty(), "{:?}", g.label);
+                assert_eq!(section(&section_path(dash, g)), Some(g));
             }
-            assert!(!slug(g.label).is_empty(), "{:?}", g.label);
+        }
+    }
+
+    #[test]
+    fn management_pages_keep_the_current_view() {
+        assert_eq!(view_of("/project"), Some(K::Project));
+        assert_eq!(view_of("/project/instances/i1"), Some(K::Project));
+        assert_eq!(view_of("/admin/flavors"), Some(K::Admin));
+        for path in [
+            "/project/quotas",
+            "/project/api_access/",
+            "/identity/users",
+            "/identity/section/identity",
+        ] {
+            assert_eq!(view_of(path), None, "{path}");
         }
     }
 

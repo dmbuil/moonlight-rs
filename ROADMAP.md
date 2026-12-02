@@ -9396,6 +9396,43 @@ row's *Delete* in its menu. Add the same bulk delete to each tab, as items 136, 
 > `data-sel` (the router's `A` ignored a reactive `class`). A destructive first row action with a
 > menu is red on both halves. Left: counts for the Admin panels without a paged list, and a Where-
 > to-start strip.
+>
+> Fifth round (2026-12-02, user's request):
+>
+> - A *Management* section (*Gestión*) under *Infrastructure*, in both views: *Identity* (now a
+>   group with its panels), *API Access* and *Quotas*; *General* keeps the Overview. `nav.rs`
+>   keeps its tables (breadcrumbs and gating unchanged): `managed`, `sections`, `view_of` split
+>   them for the sidebar. The *Management* pages keep the view the user came from (a direct load
+>   of one shows Project's).
+> - Identity has a section page, `/identity/section/identity` (cards without counts; new
+>   `LeadIdentity` and six blurbs); the *Identity* crumb links to it.
+> - The bottom switch is two Mística chips, *Project* and *Admin* (40px, radius 24, the current
+>   one filled), icons as before, icon-only and stacked on the collapsed sidebar; hidden for
+>   users without the admin role.
+> - Collapsed, a group's icon goes to its page and the sidebar stays collapsed (`opened` is
+>   gone). Expanded, one group is open at a time: the page's after every navigation.
+> - Groups roll open and shut as Mística's sidenavbar (`.side-roll`: `grid-template-rows` and
+>   opacity over 0.35s, measured on the story); `<details>` became a link row plus a panel box.
+> - Tests: `every_section_has_a_slug_that_finds_it`, `management_pages_keep_the_current_view`,
+>   `each_view_has_its_own_icon`. Clippy (ssr and hydrate) clean, 683 tests pass. Checked in
+>   the browser (Spanish, a session without the admin role): the roll-out and the switch between
+>   groups mid-animation, folding on the group's own page, collapsed clicks (group, *Identity*,
+>   *Quotas*) staying collapsed, no console errors.
+>
+> Sixth round (2026-12-02):
+>
+> - The view chips are stacked in both sidebar states (padding 16px, icon on the 26px column), so
+>   collapsing only narrows them; checked with an admin session, along with the Admin view staying
+>   on *Identity* and *Quotas*.
+> - Project › Overview: *Limit Summary* and *Usage Summary* are two tabs, both mounted; a period
+>   (`?start=&end=`) opens on *Usage Summary*.
+> - Every tab bar follows Mística's tabs (58px, 18px medium, divider; 48px / 16px below 720px),
+>   the selected line sliding 0.3s from the previous one (`details::slide_tab_line` and the
+>   `tab-line` keyframes). Link tabs (Firewall) remount with their page, so they don't slide.
+> - Link buttons no longer take the text colour (an old `a.btn` rule): *Download CSV Summary*,
+>   API Access's downloads and the others are Mística secondary buttons; the CSV one has the
+>   download icon.
+> - Clippy (ssr and hydrate) clean, 683 tests pass.
 
 **Goal.** Moonlight looks like a Telefónica product: Mística, the Telefónica design system
 (`mistica-web`, skin `telefonica`), as documented in `new-branding/` (`Template.pdf` /

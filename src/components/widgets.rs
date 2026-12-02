@@ -90,15 +90,26 @@ pub fn PageHeader(
     view! {
         <Title text=title/>
         <nav class="breadcrumb" aria-label="Breadcrumb">
-            <span>{move || i18n.t(nav::dashboard(&location.pathname.get()).0)}</span>
-            {move || nav::section(&location.pathname.get()).map(|g| view! {
-                <span class="sep" aria-hidden="true">"/"</span>
-                <a href=location.pathname.get()>{i18n.t(g.label)}</a>
-            })}
+            {move || {
+                let dash = nav::dashboard(&location.pathname.get()).0;
+                // Identity's one section is named like its dashboard: the first crumb links to it.
+                if dash == K::Identity {
+                    let href = nav::section_path(dash, &nav::IDENTITY_NAV[0]);
+                    view! { <a href=href>{i18n.t(dash)}</a> }.into_any()
+                } else {
+                    view! { <span>{i18n.t(dash)}</span> }.into_any()
+                }
+            }}
+            {move || nav::section(&location.pathname.get())
+                .filter(|g| g.label != nav::dashboard(&location.pathname.get()).0)
+                .map(|g| view! {
+                    <span class="sep" aria-hidden="true">"/"</span>
+                    <a href=location.pathname.get()>{i18n.t(g.label)}</a>
+                })}
             {move || crumbs().map(|(g, p)| {
                 // Identity has one group named like the dashboard: *Identity › Projects*, as Horizon.
                 let dash = nav::dashboard(&location.pathname.get()).0;
-                // A section links to its own page (its cards); Identity's one group has none.
+                // A section links to its own page (its cards).
                 let group = (g.label != dash).then(|| {
                     let name = i18n.t(g.label);
                     let label = if nav::slug(g.label).is_empty() {

@@ -22,6 +22,7 @@ pub fn group_icon(label: K) -> &'static [&'static str] {
         K::KeyManager => ic::LOCK_CLOSED,
         K::Orchestration => ic::LAYERS,
         K::Monitoring => ic::BAR_CHART,
+        K::Identity => ic::PEOPLE_NETWORK,
         _ => ic::CONTROLS,
     }
 }
@@ -63,6 +64,12 @@ fn panel_icon(href: &str) -> &'static [&'static str] {
         "/admin/rbac_policies" => ic::SHIELD_CHECKED_OK,
         "/admin/metadata_defs" => ic::DATA,
         "/admin/info" => ic::INFORMATION,
+        "/identity/domains" => ic::INTERNET,
+        "/identity/projects" => ic::BOX,
+        "/identity/users" => ic::PEOPLE_NETWORK,
+        "/identity/groups" => ic::GROUP,
+        "/identity/roles" => ic::SHIELD_CHECKED_OK,
+        "/identity/application_credentials" => ic::KEY,
         _ => ic::CONTROLS,
     }
 }
@@ -116,6 +123,12 @@ fn blurb(href: &str) -> Option<K> {
         "/admin/defaults" => K::BlurbDefaults,
         "/admin/metadata_defs" => K::BlurbMetadefs,
         "/admin/info" => K::BlurbSystemInfo,
+        "/identity/domains" => K::BlurbDomains,
+        "/identity/projects" => K::BlurbProjects,
+        "/identity/users" => K::BlurbUsers,
+        "/identity/groups" => K::BlurbGroups,
+        "/identity/roles" => K::BlurbRoles,
+        "/identity/application_credentials" => K::BlurbAppCredentials,
         _ => return None,
     })
 }
@@ -132,6 +145,7 @@ fn lead(label: K, admin: bool) -> K {
         (K::KeyManager, _) => K::LeadKeyManager,
         (K::Orchestration, _) => K::LeadOrchestration,
         (K::Monitoring, _) => K::LeadMonitoring,
+        (K::Identity, _) => K::LeadIdentity,
         _ => K::LeadSystem,
     }
 }
@@ -212,11 +226,8 @@ mod tests {
     /// Every panel a section lists has a description, so no card is left bare.
     #[test]
     fn every_panel_of_a_section_has_a_description() {
-        for g in nav::PROJECT_NAV.iter().chain(nav::ADMIN_NAV).skip(1) {
-            if g.label == K::Admin {
-                continue;
-            }
-            for p in g.panels {
+        for dash in [K::Project, K::Admin, K::Identity] {
+            for p in nav::sections(dash).iter().flat_map(|g| g.panels) {
                 assert!(blurb(p.href).is_some(), "{}", p.href);
             }
         }

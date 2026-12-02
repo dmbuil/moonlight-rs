@@ -83,6 +83,32 @@ pub(crate) fn DetailHeader(
     }
 }
 
+/// Before a tab's click selects it: stores on the clicked tab where the selected one is, so the
+/// stylesheet slides the blue line from there to here (Mística's tabs).
+pub(crate) fn slide_tab_line(ev: &leptos::ev::MouseEvent) {
+    #[cfg(feature = "hydrate")]
+    {
+        use wasm_bindgen::JsCast;
+        let element = |t: web_sys::EventTarget| t.dyn_into::<web_sys::HtmlElement>().ok();
+        let Some(to) = ev.current_target().and_then(element) else {
+            return;
+        };
+        let from = to
+            .parent_element()
+            .and_then(|bar| bar.query_selector(".active").ok().flatten())
+            .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
+        if let Some(from) = from.filter(|_| to.offset_width() > 0) {
+            let style = to.style();
+            let _ = style.set_property("--line-dx", &format!("{}px", from.offset_left() - to.offset_left()));
+            let _ = style.set_property("--line-dy", &format!("{}px", from.offset_top() - to.offset_top()));
+            let scale = f64::from(from.offset_width()) / f64::from(to.offset_width());
+            let _ = style.set_property("--line-scale", &scale.to_string());
+        }
+    }
+    #[cfg(not(feature = "hydrate"))]
+    let _ = ev;
+}
+
 /// A detail page's tab bar: one button per label in `labels`; the page renders the tab whose
 /// index `active` holds.
 #[component]
@@ -94,7 +120,7 @@ pub(crate) fn Tabs(labels: Vec<K>, active: RwSignal<usize>) -> impl IntoView {
                 <button type="button" role="tab"
                     aria-selected=move || (active.get() == i).to_string()
                     class:active=move || active.get() == i
-                    on:click=move |_| active.set(i)>
+                    on:click=move |ev| { slide_tab_line(&ev); active.set(i); }>
                     {move || i18n.t(k)}
                 </button>
             }).collect_view()}

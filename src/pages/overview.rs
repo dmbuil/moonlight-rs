@@ -7,10 +7,12 @@ use leptos_router::hooks::use_query_map;
 
 use crate::api::{get_usage, overview};
 use crate::components::dialog::data_version;
+use crate::components::mistica_icons::{self as ic, MisticaIcon};
 use crate::components::table::{DataTable, TimingChip, col};
 use crate::components::widgets::{ErrorBox, PageHeader, Skeleton, age_cell, data_url, render};
 use crate::i18n::{K, bytes, grouped, use_i18n, used_of};
 use crate::model::{Quota, QuotaGroup, QuotaKey, QuotaUnit, ServerUsage, UsageSummary};
+use crate::pages::details::Tabs;
 
 /// A quota group's heading.
 fn group_label(g: QuotaGroup) -> K {
@@ -96,21 +98,27 @@ pub fn Donut(q: Quota, #[prop(optional)] label: Option<K>) -> impl IntoView {
     }
 }
 
-/// Project › Compute › Overview: Horizon's *Limit Summary* donuts by group (each group's
-/// error shown on its own, so one failing service doesn't hide the others), then the
-/// *Usage Summary*.
+/// Project › Compute › Overview, in two tabs: Horizon's *Limit Summary* donuts by group (each
+/// group's error shown on its own, so one failing service doesn't hide the others) and the
+/// *Usage Summary*. Both stay mounted, so switching fetches nothing and keeps the table's state.
 #[component]
 pub fn OverviewPage() -> impl IntoView {
     let i18n = use_i18n();
     let data = Resource::new(data_version, |_| overview());
+    // The usage period's form reloads the page with `?start=&end=`: land on its tab again.
+    let query = use_query_map();
+    let tab = RwSignal::new(usize::from(
+        query.with_untracked(|q| q.get("start").is_some() || q.get("end").is_some()),
+    ));
     view! {
         <PageHeader>
             <Transition fallback=|| ()>
                 {move || data.get().and_then(Result::ok).map(|t| view! { <TimingChip millis=t.millis calls=t.calls/> })}
             </Transition>
         </PageHeader>
-        <h2 class="section-title">{move || i18n.t(K::LimitSummary)}</h2>
-        <Transition fallback=|| view! { <crate::components::widgets::Skeleton rows=3/> }>
+        <Tabs labels=vec![K::LimitSummary, K::UsageSummary] active=tab/>
+        <div role="tabpanel" hidden=move || tab.get() != 0>
+        <Transition fallback=|| view! { <Skeleton rows=3/> }>
             {move || render(data.get(), |t| t.data.into_iter().map(|s| view! {
                 <section class="quota-group">
                     <h3>{move || i18n.t(group_label(s.group))}</h3>
@@ -121,7 +129,10 @@ pub fn OverviewPage() -> impl IntoView {
                 </section>
             }).collect_view())}
         </Transition>
-        <UsageSection/>
+        </div>
+        <div role="tabpanel" hidden=move || tab.get() != 1>
+            <UsageSection/>
+        </div>
     }
 }
 
@@ -172,7 +183,10 @@ pub fn UsageTotals(usage: UsageSummary, csv: String) -> impl IntoView {
                     <div><dt>{move || i18n.t(k)}</dt><dd>{move || grouped(i18n.lang(), v, 2)}</dd></div>
                 }).collect_view()}
             </dl>
-            <a class="btn" href=data_url(&csv) download=file>{move || i18n.t(K::DownloadCsv)}</a>
+            <a class="btn" href=data_url(&csv) download=file>
+                <MisticaIcon paths=ic::DOWNLOAD size=20/>
+                {move || i18n.t(K::DownloadCsv)}
+            </a>
         </div>
     }
 }
@@ -180,7 +194,6 @@ pub fn UsageTotals(usage: UsageSummary, csv: String) -> impl IntoView {
 /// Horizon's *Usage Summary*: period form, totals, per-instance table, CSV.
 #[component]
 fn UsageSection() -> impl IntoView {
-    let i18n = use_i18n();
     let query = use_query_map();
     let period = move || query.with(|q| (q.get("start").unwrap_or_default(), q.get("end").unwrap_or_default()));
     let data = Resource::new(
@@ -188,7 +201,6 @@ fn UsageSection() -> impl IntoView {
         |((start, end), _)| get_usage(start, end),
     );
     view! {
-        <h2 class="section-title">{move || i18n.t(K::UsageSummary)}</h2>
         <Transition fallback=|| view! { <Skeleton rows=3/> }>
             {move || render(data.get(), |t| {
                 let u: UsageSummary = t.data;

@@ -180,6 +180,7 @@ pub fn App() -> impl IntoView {
                     // Horizon's Identity dashboard; `/identity` opens Projects like Horizon's.
                     <ParentRoute path=path!("/identity") view=Outlet>
                         <Route path=path!("") view=|| view! { <Redirect path="/identity/projects"/> }/>
+                        <Route path=path!("section/:slug") view=SectionPage/>
                         <Route path=path!("domains") view=IdentityDomainsPage/>
                         <Route path=path!("projects") view=IdentityProjectsPage/>
                         <Route path=path!("projects/:id") view=IdentityProjectDetailPage/>

@@ -223,7 +223,6 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
   border-radius: 8px; color: var(--ink); cursor: pointer; list-style: none; position: relative;
   transition: background-color .1s, color .1s, gap .35s cubic-bezier(.4, 0, .2, 1);
 }
-.side-item::-webkit-details-marker { display: none; }
 .side-item:hover { background: var(--side-hover); color: var(--ink); text-decoration: none; }
 .side-item:active { background: var(--side-press); }
 .side-item > svg:first-child { flex: none; color: var(--accent); }
@@ -233,15 +232,23 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 }
 .side-item .chev { flex: none; margin-left: auto; color: var(--accent); max-width: 18px; opacity: 1;
   transition: rotate .2s var(--ease), max-width .35s cubic-bezier(.4, 0, .2, 1), opacity .35s cubic-bezier(.4, 0, .2, 1); }
-.side-group[open] > .side-item .chev { rotate: 90deg; }
+.side-group.open > .side-item .chev { rotate: 90deg; }
+/* A group's panels roll out as in Mística's sidenavbar (measured on the story): the grid row and the
+   opacity over 0.35s. Closed, they are out of the tab order too. */
+.side-roll {
+  display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden;
+  transition: grid-template-rows .35s cubic-bezier(.4, 0, .2, 1), opacity .35s cubic-bezier(.4, 0, .2, 1), visibility .35s;
+}
+.side-roll > div { min-height: 0; overflow: hidden; }
+.side-group.open > .side-roll { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
 /* Selection as in Mística's sidenavbar: a 2px accent bar at the rail's edge and a faint blue fill. */
-.side-item[data-sel]:not(.dash), .side-panels a[data-sel] { background: var(--side-sel); color: var(--ink); font-weight: 500; }
-.side-item[data-sel]:not(.dash)::before, .side-panels a[data-sel]::before, .side-group:not([open]) > .side-item.current::before {
+.side-item[data-sel], .side-panels a[data-sel] { background: var(--side-sel); color: var(--ink); font-weight: 500; }
+.side-item[data-sel]::before, .side-panels a[data-sel]::before, .side-group:not(.open) > .side-item.current::before {
   content: ""; position: absolute; left: -8px; top: 50%; width: 2px; height: 20px; translate: 0 -50%;
   border-radius: 8px; background: var(--accent); pointer-events: none;
 }
 .side-panels a[data-sel]::before { left: -40px; }
-.side-group:not([open]) > .side-item.current { background: var(--side-sel); }
+.side-group:not(.open) > .side-item.current { background: var(--side-sel); }
 .side-item.current > span { font-weight: 500; }
 .side-panels { list-style: none; margin: 0 0 4px 27px; padding: 0 0 0 12px; border-left: 1px solid var(--line); }
 .side-panels a { position: relative; display: block; padding: 7px 10px; border-radius: 8px; color: var(--ink); font-size: 14.5px; }
@@ -251,10 +258,21 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 .side-item.here { background: var(--side-sel); }
 .side-item.here::before { content: ""; position: absolute; left: -8px; top: 50%; width: 2px; height: 20px; translate: 0 -50%;
   border-radius: 8px; background: var(--accent); pointer-events: none; }
-/* Project / Admin / Identity: the last items, under a divider. */
-.side-dash { flex: none; padding: 8px 10px 12px; border-top: 1px solid var(--line); }
-.side-item.dash.current { background: var(--selected-bg); color: var(--accent-hover); }
-.side-item.dash.current > span { font-weight: 500; }
+/* The Project / Admin views: Mística's chips under a divider, stacked in both states so that none
+   moves sideways while the sidebar collapses: each only narrows to its icon, which stays on the
+   sidebar's icon column (26px). */
+.side-views { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 9px; box-sizing: border-box;
+  border: 1px solid var(--control); border-radius: 24px; background: var(--surface); color: var(--ink);
+  font-size: 14px; white-space: nowrap;
+  transition: background-color .1s, border-color .1s, color .1s, gap .35s cubic-bezier(.4, 0, .2, 1), padding .35s cubic-bezier(.4, 0, .2, 1);
+}
+.chip:hover { border-color: var(--control-on); color: var(--ink); text-decoration: none; }
+.chip > svg { flex: none; color: var(--accent); }
+.chip > span { max-width: 130px; overflow: hidden; transition: max-width .35s cubic-bezier(.4, 0, .2, 1), opacity .175s; }
+.chip.current, .chip.current:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+.chip.current > svg { color: inherit; }
 @media (min-width: 901px) {
   :root[data-sidebar="collapsed"] { --sidebar-w: 72px; }
   :root[data-sidebar="collapsed"] .side-item { gap: 0; }
@@ -264,12 +282,14 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
     grid-template-rows: 0fr; margin-bottom: 0; opacity: 0;
     transition: grid-template-rows .35s cubic-bezier(.4, 0, .2, 1), margin-bottom .35s cubic-bezier(.4, 0, .2, 1), opacity .175s cubic-bezier(.4, 0, .2, 1);
   }
-  :root[data-sidebar="collapsed"] .side-panels { display: none; }
+  :root[data-sidebar="collapsed"] .side-group > .side-roll { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+  :root[data-sidebar="collapsed"] .chip { gap: 0; padding-right: 9px; }
+  :root[data-sidebar="collapsed"] .chip > span { max-width: 0; opacity: 0; }
   :root[data-sidebar="collapsed"] .side-group > .side-item.current { background: var(--side-sel); }
   :root[data-sidebar="collapsed"] .side-group > .side-item.current::before { content: ""; position: absolute; left: -8px; top: 50%; width: 2px; height: 20px; translate: 0 -50%; border-radius: 8px; background: var(--accent); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sidebar, .side-title, .side-item, .side-item > span, .side-item .chev { transition: none; }
+  .sidebar, .side-title, .side-item, .side-item > span, .side-item .chev, .chip, .chip > span, .side-roll { transition: none; }
 }
 .main-col { flex: 1; min-width: 0; }
 
@@ -430,20 +450,27 @@ details.raw-schema summary { cursor: pointer; color: var(--accent); margin-botto
 /* Tabs wrap, as Horizon's do, instead of scrolling: with `overflow-x: auto`,
    `overflow-y` computed to `auto` too and the tabs' `margin-bottom: -1px` (their underline over
    the bar's border) overflowed by 1px, so every bar showed a useless vertical scroll control. */
-.tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line-2); margin-bottom: 16px; }
-.tabs button {
-  min-height: 42px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
-  background: none; color: var(--ink-2); cursor: pointer; white-space: nowrap; font-weight: 500;
+/* Mística's tabs (measured on its Storybook): 58px with the 2px underline, 18px medium, the
+   selected one in the text colour over a blue line. Buttons, or links (Project › Network ›
+   Firewall). */
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 24px; }
+.tabs button, .tabs a {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 108px; min-height: 58px; padding: 0 32px;
+  border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--ink-2);
+  font-size: 18px; line-height: 24px; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer;
 }
-.tabs button:hover { color: var(--accent); }
-.tabs button.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
-/* Tabs that are links (Project › Network › Firewall). */
-.tabs a {
-  display: inline-flex; align-items: center; min-height: 42px; padding: 0 14px; border-bottom: 2px solid transparent;
-  margin-bottom: -1px; color: var(--ink-2); text-decoration: none; white-space: nowrap; font-weight: 500;
+.tabs button:hover, .tabs a:hover { color: var(--ink); background: var(--side-hover); text-decoration: none; }
+.tabs button.active, .tabs a.active { position: relative; color: var(--ink); }
+/* The selected tab's line slides over from the previous one (`slide_tab_line`), 0.3s as Mística's. */
+.tabs button.active::after, .tabs a.active::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--accent);
+  transform-origin: left; animation: tab-line .3s ease;
 }
-.tabs a:hover { color: var(--accent); }
-.tabs a.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
+@keyframes tab-line { from { transform: translate(var(--line-dx, 0), var(--line-dy, 0)) scaleX(var(--line-scale, 1)); } }
+@media (prefers-reduced-motion: reduce) { .tabs .active::after { animation: none; } }
+@media (max-width: 720px) {
+  .tabs button, .tabs a { min-width: 0; min-height: 48px; padding: 0 16px; font-size: 16px; }
+}
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
 .card { border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; background: var(--surface); }
 .card h2 { margin: 0 0 12px; font-size: 16px; font-weight: 500; }
@@ -899,7 +926,6 @@ small.over { color: var(--danger-ink); }
 .error-text { margin: 0; color: var(--ink-2); max-width: 520px; }
 .error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 20px 0 8px; }
 a.btn-primary, a.btn-primary:hover { color: #fff; }
-a.btn:not(.btn-primary) { color: var(--ink); }
 .error-details { width: 100%; margin-top: 14px; text-align: left; font-size: 13px; }
 .error-details summary { cursor: pointer; color: var(--ink-2); text-align: center; }
 .error-details .kv { margin-top: 10px; }

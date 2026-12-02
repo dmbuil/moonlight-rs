@@ -311,138 +311,164 @@ fn groups_of(dashboard: K) -> &'static [nav::Group] {
     }
 }
 
-/// The left sidebar (Cloud Portal's menu): the dashboards as a switch (*Admin* for admins only),
-/// then the current dashboard's first group as flat items under *General* and the other groups
-/// under *Infrastructure*, each a `<details>` that opens in place (open on the active group, so
-/// it works before hydration). Collapsed, each group is one icon: a click expands the sidebar
-/// with that group open.
+/// The left sidebar (Cloud Portal's menu): the current view's (*Project* or *Admin*) first group
+/// as flat items under *General*, its other groups under *Infrastructure*, then *Management*
+/// (*Identity*, *API Access*, *Quotas*, in both views), and for admins the two views as chips at
+/// the bottom. Each group rolls open in place, one at a time (the active group is open from the
+/// server's render, and a group's row is a link, so it works before hydration). Collapsed, each group is one
+/// icon that goes to the group's page and leaves the sidebar collapsed.
 /// From the session's capabilities, in a transition, so the server renders this session's menu.
 #[component]
 fn Sidebar(info: Resource<Result<SessionInfo, AppError>>, collapsed: RwSignal<bool>) -> impl IntoView {
     let i18n = use_i18n();
     let location = use_location();
-    let dash = Memo::new(move |_| nav::dashboard(&location.pathname.get()).0);
-    let active_group_memo = Memo::new(move |_| nav::active_group(&location.pathname.get()).map(|g| g.label));
+    // *Project* or *Admin*; the *Management* pages keep the one the user came from.
+    let current_view = Memo::new(move |last: Option<&K>| {
+        nav::view_of(&location.pathname.get()).unwrap_or_else(|| last.copied().unwrap_or(K::Project))
+    });
+    let active_group = move || nav::active_group(&location.pathname.get()).map(|g| g.label);
     let active_panel_memo = Memo::new(move |_| nav::active(&location.pathname.get()).map(|(_, p)| p.href));
-    let active_group = move || active_group_memo.get();
     let active_panel = move || active_panel_memo.get();
-    // The group last opened by clicking its icon on the collapsed sidebar.
-    let opened = RwSignal::new(None::<K>);
+    // The one open group: the page's after every navigation, so the previous one folds.
+    let open = RwSignal::new(nav::active_group(&location.pathname.get_untracked()).map(|g| g.label));
+    Effect::new(move |_| open.set(active_group()));
+
+    // A flat item: a panel's own row.
+    let item = move |p: &'static nav::Panel| {
+        let (href, label) = (p.href, p.label);
+        view! {
+            <A href=href exact=matches!(href, "/project" | "/admin")
+                attr:class="side-item"
+                attr:data-sel=move || (active_panel() == Some(href)).then_some("")
+                attr:title=move || i18n.t(label)>
+                <NavIcon icon=panel_icon(href)/>
+                <span>{move || i18n.t(label)}</span>
+            </A>
+        }
+    };
+    // A group's row and its panels. The row goes to the group's page; clicked again there, it
+    // folds or unfolds the panels (not on the collapsed sidebar, which shows none).
+    let group_row = move |dash: K, g: &'static nav::Group, panels: Vec<&'static nav::Panel>| {
+        let group = g.label;
+        let is_active = move || active_group() == Some(group);
+        let section = nav::section_path(dash, g);
+        let on_section = {
+            let section = section.clone();
+            Memo::new(move |_| location.pathname.get() == section)
+        };
+        let navigate = use_navigate();
+        let expanded = move || open.get() == Some(group);
+        let roll = format!("side-roll-{}", nav::slug(group));
+        view! {
+            <div class="side-group" class:open=expanded>
+                // A link, so it works before hydration.
+                <a href=section.clone()
+                    class=move || match (on_section.get(), is_active()) {
+                        (true, _) => "side-item current here",
+                        (_, true) => "side-item current",
+                        _ => "side-item",
+                    }
+                    aria-expanded=move || expanded().to_string()
+                    aria-controls=roll.clone()
+                    title=move || i18n.t(group)
+                    on:click=move |ev| {
+                        ev.prevent_default();
+                        if !on_section.get_untracked() {
+                            open.set(Some(group));
+                            navigate(&section, Default::default());
+                        } else if !collapsed.get_untracked() || narrow() {
+                            open.update(|o| *o = (*o != Some(group)).then_some(group));
+                        }
+                    }>
+                    <NavIcon icon=group_icon(group)/>
+                    <span>{move || i18n.t(group)}</span>
+                    <svg class="chev" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none"
+                        stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"></path></svg>
+                </a>
+                // The roll-out: the row's height eases open and shut (`.side-roll`).
+                <div class="side-roll" id=roll.clone()>
+                    <div>
+                        <ul class="side-panels">
+                            {panels.into_iter().map(|p| {
+                                let (href, label) = (p.href, p.label);
+                                view! {
+                                    <li>
+                                        <A href=href attr:data-sel=move || (active_panel() == Some(href)).then_some("")>
+                                            {move || i18n.t(label)}
+                                        </A>
+                                    </li>
+                                }
+                            }).collect_view()}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        }
+    };
     view! {
         <aside class="sidebar" id="sidebar" aria-label=move || i18n.t(K::Navigation)>
             <Transition fallback=|| ()>
                 {move || info.get().and_then(Result::ok).map(|s| {
                     let caps = StoredValue::new(s.capabilities);
                     let admin = caps.with_value(|c| needs::ADMIN.met(c));
-                    let dashboards = [
-                        (K::Project, "/project", true),
-                        (K::Admin, "/admin", admin),
-                        (K::Identity, "/identity/projects", true),
-                    ];
                     view! {
                         <nav class="side-nav" aria-label="Panels">
                             {move || caps.with_value(|c| {
-                                let groups: Vec<_> = groups_of(dash.get())
+                                let dash = current_view.get();
+                                let mut groups = groups_of(dash)
                                     .iter()
-                                    .filter_map(|g| g.visible(c).map(|panels| (g, panels)))
+                                    .filter_map(|g| g.visible(c).map(|panels| (g, panels)));
+                                let general: Vec<_> = groups
+                                    .next()
+                                    .map(|(_, panels)| panels.into_iter().filter(|p| !nav::managed(p.href)).collect())
+                                    .unwrap_or_default();
+                                let infrastructure: Vec<_> = groups.collect();
+                                let identity = &nav::IDENTITY_NAV[0];
+                                // *API Access*, then *Quotas*.
+                                let managed: Vec<_> = ["/project/api_access", "/project/quotas"]
+                                    .into_iter()
+                                    .filter_map(|href| nav::active(href).map(|(_, p)| p))
+                                    .filter(|p| p.requires.met(c))
                                     .collect();
-                                groups.into_iter().enumerate().map(|(i, (g, panels))| {
-                                    let group = g.label;
-                                    // Mística's sections: a divider, a title that folds away when the sidebar
-                                    // collapses (the dividers stay), then the items.
-                                    let heading = (i == 1).then(|| view! {
-                                        <div class="side-sep" role="separator"></div>
-                                        <div class="side-title"><div><span>{move || i18n.t(K::Infrastructure)}</span></div></div>
-                                    });
-                                    let body = if i == 0 {
-                                        panels.into_iter().map(|p| {
-                                            let (href, label) = (p.href, p.label);
-                                            view! {
-                                                <A href=href exact=matches!(href, "/project" | "/admin")
-                                                    attr:class="side-item"
-                                                    attr:data-sel=move || (active_panel() == Some(href)).then_some("")
-                                                    attr:title=move || i18n.t(label)>
-                                                    <NavIcon icon=panel_icon(href)/>
-                                                    <span>{move || i18n.t(label)}</span>
-                                                </A>
-                                            }
-                                        }).collect_view().into_any()
-                                    } else {
-                                        let is_active = move || active_group() == Some(group);
-                                        let section = nav::section_path(dash.get_untracked(), g);
-                                        let on_section = {
-                                            let section = section.clone();
-                                            Memo::new(move |_| location.pathname.get() == section)
-                                        };
-                                        let det = NodeRef::<Details>::new();
-                                        let navigate = use_navigate();
-                                        let section_to = section.clone();
-                                        view! {
-                                            <details class="side-group" node_ref=det open=move || is_active() || opened.get() == Some(group)>
-                                                // The group's page; collapsed, its icon also expands the sidebar with the group open.
-                                                // Clicked again on its own page, it folds or unfolds the panels.
-                                                <summary class=move || match (on_section.get(), is_active()) {
-                                                        (true, _) => "side-item current here",
-                                                        (_, true) => "side-item current",
-                                                        _ => "side-item",
-                                                    }
-                                                    title=move || i18n.t(group)
-                                                    on:click=move |ev| {
-                                                        ev.prevent_default();
-                                                        let rail = collapsed.get_untracked() && !narrow();
-                                                        if rail {
-                                                            opened.set(Some(group));
-                                                            set_collapsed(collapsed, false);
-                                                        }
-                                                        if on_section.get_untracked() && !rail {
-                                                            if let Some(d) = det.get() {
-                                                                d.set_open(!d.open());
-                                                            }
-                                                        } else {
-                                                            navigate(&section_to, Default::default());
-                                                        }
-                                                    }>
-                                                    <NavIcon icon=group_icon(group)/>
-                                                    <span>{move || i18n.t(group)}</span>
-                                                    <svg class="chev" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none"
-                                                        stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"></path></svg>
-                                                </summary>
-                                                <ul class="side-panels">
-                                                    {panels.into_iter().map(|p| {
-                                                        let (href, label) = (p.href, p.label);
-                                                        view! {
-                                                            <li>
-                                                                <A href=href
-
-                                                                    attr:data-sel=move || (active_panel() == Some(href)).then_some("")>
-                                                                    {move || i18n.t(label)}
-                                                                </A>
-                                                            </li>
-                                                        }
-                                                    }).collect_view()}
-                                                </ul>
-                                            </details>
-                                        }.into_any()
-                                    };
-                                    view! { {heading} {body} }
-                                }).collect_view()
+                                view! {
+                                    {general.into_iter().map(item).collect_view()}
+                                    {(!infrastructure.is_empty()).then(|| view! { <SideTitle label=K::Infrastructure/> })}
+                                    {infrastructure.into_iter().map(|(g, panels)| group_row(dash, g, panels)).collect_view()}
+                                    <SideTitle label=K::Management/>
+                                    {identity.visible(c).map(|panels| group_row(K::Identity, identity, panels))}
+                                    {managed.into_iter().map(item).collect_view()}
+                                }
                             })}
                         </nav>
-                        <nav class="side-dash" aria-label="Dashboards">
-                            {dashboards.into_iter().filter(|d| d.2).map(|(label, href, _)| view! {
-                                <A href=href
-                                    attr:class=move || if dash.get() == label { "side-item dash current" } else { "side-item dash" }
-                                    attr:aria-current=move || (dash.get() == label).then_some("page")
-                                    attr:title=move || i18n.t(label)>
-                                    <NavIcon icon=dashboard_icon(label)/>
-                                    <span>{move || i18n.t(label)}</span>
-                                </A>
-                            }).collect_view()}
-                        </nav>
+                        // Mística's chips; someone without the admin role has one view only.
+                        {admin.then(|| view! {
+                            <nav class="side-views" aria-label=move || i18n.t(K::ViewSwitch)>
+                                {[(K::Project, "/project"), (K::Admin, "/admin")].map(|(label, href)| view! {
+                                    <A href=href
+                                        attr:class=move || if current_view.get() == label { "chip current" } else { "chip" }
+                                        attr:aria-current=move || (current_view.get() == label).then_some("true")
+                                        attr:title=move || i18n.t(label)>
+                                        <NavIcon icon=view_icon(label)/>
+                                        <span>{move || i18n.t(label)}</span>
+                                    </A>
+                                }).collect_view()}
+                            </nav>
+                        })}
                     }
                 })}
             </Transition>
         </aside>
+    }
+}
+
+/// A section of the sidebar as Mística draws it: a divider and a title that folds away when the
+/// sidebar collapses (the divider stays).
+#[component]
+fn SideTitle(label: K) -> impl IntoView {
+    let i18n = use_i18n();
+    view! {
+        <div class="side-sep" role="separator"></div>
+        <div class="side-title"><div><span>{move || i18n.t(label)}</span></div></div>
     }
 }
 
@@ -475,13 +501,8 @@ fn NavIcon(icon: Icon) -> impl IntoView {
 
 const ICON_DOT: Icon = Icon::Line("M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z");
 const ICON_GRID: Icon = Icon::Line("M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z");
-const ICON_KEY: Icon =
-    Icon::Line("M11.5 12.5a4 4 0 1 1-5.66 5.66 4 4 0 0 1 5.66-5.66ZM11.5 12.5 20 4M17 7l3 3M15 9l2 2");
-const ICON_PEOPLE: Icon = Icon::Line(
-    "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.6c2 .6 3.2 2.4 3.5 5.4",
-);
 // Mística's own icons, from `mistica-icons` (Telefónica skin in `mistica-web`'s Storybook): the
-// *API Access* panel, and the Admin and Identity dashboards.
+// *API Access* panel and the Admin view.
 /// `IconTerminalConsoleLight`.
 const ICON_API: Icon = Icon::Fill(&[
     "M7.47 8.47a.75.75 0 0 1 1.06 0l3 3a.75.75 0 0 1 0 1.06l-3 3a.75.75 0 1 1-1.06-1.06L9.94 12 7.47 9.53a.75.75 0 0 1 0-1.06M16 14.25a.75.75 0 0 1 0 1.5h-3a.75.75 0 0 1 0-1.5z",
@@ -491,16 +512,11 @@ const ICON_API: Icon = Icon::Fill(&[
 const ICON_ADMIN: Icon = Icon::Fill(&[
     "M19.001 14.75a.75.75 0 0 1 .75.75v.856c.434.124.835.352 1.164.672l.742-.428a.75.75 0 0 1 .75 1.3l-.744.428c.055.218.088.443.088.672 0 .228-.032.453-.087.67l.744.43a.75.75 0 0 1-.75 1.3l-.743-.43c-.33.32-.73.549-1.164.672v.858a.75.75 0 0 1-1.5 0v-.858a2.75 2.75 0 0 1-1.165-.671l-.741.428a.75.75 0 0 1-.75-1.299l.743-.43a2.7 2.7 0 0 1-.087-.67c0-.229.032-.454.087-.672l-.743-.429a.75.75 0 0 1 .75-1.299l.74.428c.33-.32.731-.548 1.166-.672V15.5a.75.75 0 0 1 .75-.75m0 3a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5M10.113 4.544c2.107-.641 4.442-.222 6.131 1.132 1.446 1.156 2.234 2.853 2.153 4.605h.14a4.2 4.2 0 0 1 2.98 1.24.75.75 0 0 1-1.064 1.059 2.7 2.7 0 0 0-1.917-.799h-.99a.75.75 0 0 1-.732-.913c.325-1.464-.227-2.997-1.506-4.02l-.001-.001c-1.287-1.032-3.104-1.37-4.756-.868-1.65.503-2.834 1.749-3.162 3.22a.75.75 0 0 1-.732.586c-2.185 0-3.907 1.698-3.907 3.732s1.722 3.733 3.908 3.737H12a.75.75 0 0 1 0 1.5H6.656c-2.958-.005-5.406-2.32-5.406-5.238 0-2.725 2.139-4.926 4.834-5.202.605-1.788 2.113-3.186 4.03-3.77",
 ]);
-/// `IconPeopleNetworkLight`.
-const ICON_IDENTITY: Icon = Icon::Fill(&[
-    "M14 17.25A2.75 2.75 0 0 1 16.75 20v1a.75.75 0 0 1-.75.75H8a.75.75 0 0 1-.75-.75v-1A2.75 2.75 0 0 1 10 17.25zm-4 1.5A1.25 1.25 0 0 0 8.75 20v.25h6.5V20A1.25 1.25 0 0 0 14 18.75zm2-8.5a2.75 2.75 0 1 1 0 5.499 2.75 2.75 0 0 1 0-5.499m0 1.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5m-5-2.5a.75.75 0 0 1 0 1.5H5A1.25 1.25 0 0 0 3.75 12v.25H7a.75.75 0 0 1 0 1.5H3a.75.75 0 0 1-.75-.75v-1A2.75 2.75 0 0 1 5 9.25zm12 0A2.75 2.75 0 0 1 21.75 12v1a.75.75 0 0 1-.75.75h-4a.75.75 0 0 1 0-1.5h3.25V12A1.25 1.25 0 0 0 19 10.75h-2a.75.75 0 0 1 0-1.5zm-12-7a2.75 2.75 0 1 1 0 5.5 2.75 2.75 0 0 1 0-5.5m0 1.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5m10-1.5a2.75 2.75 0 1 1 0 5.5 2.75 2.75 0 0 1 0-5.5m0 1.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5",
-]);
 
-/// The icon of a dashboard in the sidebar's switch.
-fn dashboard_icon(label: K) -> Icon {
+/// The icon of a view's chip at the bottom of the sidebar.
+fn view_icon(label: K) -> Icon {
     match label {
         K::Admin => ICON_ADMIN,
-        K::Identity => ICON_IDENTITY,
         _ => Icon::Line("M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"),
     }
 }
@@ -511,16 +527,6 @@ fn panel_icon(href: &str) -> Icon {
         "/project" | "/admin" => ICON_GRID,
         "/project/quotas" => Icon::Line("M4 20V10M10 20V4M16 20v-7M2 20h20"),
         "/project/api_access" => ICON_API,
-        "/identity/application_credentials" => ICON_KEY,
-        "/identity/domains" => Icon::Line(
-            "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z",
-        ),
-        "/identity/projects" => {
-            Icon::Line("M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z")
-        }
-        "/identity/users" => Icon::Line("M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0"),
-        "/identity/groups" => ICON_PEOPLE,
-        "/identity/roles" => Icon::Line("M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6Z"),
         _ => ICON_DOT,
     }
 }
@@ -883,20 +889,19 @@ mod tests {
 
     #[test]
     fn every_sidebar_entry_has_its_own_icon() {
-        for groups in [nav::PROJECT_NAV, nav::ADMIN_NAV, nav::IDENTITY_NAV] {
-            for p in groups[0].panels {
-                assert_ne!(panel_icon(p.href), ICON_DOT, "flat item {}", p.href);
-            }
-            for g in &groups[1..] {
+        for p in nav::PROJECT_NAV[0].panels.iter().chain(nav::ADMIN_NAV[0].panels) {
+            assert_ne!(panel_icon(p.href), ICON_DOT, "flat item {}", p.href);
+        }
+        for dash in [K::Project, K::Admin, K::Identity] {
+            for g in nav::sections(dash) {
                 assert_ne!(group_icon(g.label), ICON_DOT, "group {:?}", g.label);
             }
         }
     }
 
     #[test]
-    fn each_dashboard_has_its_own_icon() {
-        let icons = [K::Project, K::Admin, K::Identity].map(dashboard_icon);
-        assert!(icons[0] != icons[1] && icons[1] != icons[2] && icons[0] != icons[2]);
+    fn each_view_has_its_own_icon() {
+        assert_ne!(view_icon(K::Project), view_icon(K::Admin));
     }
 
     #[test]
