@@ -64,11 +64,13 @@ pub fn store_secret_dialog(lang: Lang) -> Dialog {
             .help(tr(K::CipherModeHelp))
             .tip(tr(K::TipCipherMode)),
         // One value, so on one line: date left, time right.
-        Field::date("expiration_date", tr(K::ExpirationDate), true).half(),
+        Field::date("expiration_date", tr(K::ExpirationDate), true)
+            .half()
+            .tip(tr(K::TipExpirationDate)),
         Field::time("expiration_time", tr(K::ExpirationTime))
             .half()
             .help(tr(K::SecretExpirationHelp))
-            .tip(tr(K::TipExpiration)),
+            .tip(tr(K::TipExpirationTime)),
     ];
     Dialog::form(tr(K::StoreSecret), tr(K::StoreSecret), fields, move |v| {
         let now = chrono::Utc::now().naive_utc();
@@ -360,11 +362,13 @@ pub fn order_key_dialog(lang: Lang) -> Dialog {
         Field::password("passphrase", tr(K::OrderPassphrase))
             .when("order_type", "asymmetric")
             .help(tr(K::OrderPassphraseHelp)),
-        Field::date("expiration_date", tr(K::ExpirationDate), true).half(),
+        Field::date("expiration_date", tr(K::ExpirationDate), true)
+            .half()
+            .tip(tr(K::TipExpirationDate)),
         Field::time("expiration_time", tr(K::ExpirationTime))
             .half()
             .help(tr(K::OrderExpirationHelp))
-            .tip(tr(K::TipExpiration)),
+            .tip(tr(K::TipExpirationTime)),
     ];
     let mut d = Dialog::form(tr(K::OrderKey), tr(K::OrderKey), fields, move |v| {
         let order_type = req(v, "order_type", K::OrderType, lang)?;

@@ -458,6 +458,7 @@ mod tests {
                     let lines = match b {
                         TipBlock::Para(p) => vec![p],
                         TipBlock::List(items) => items,
+                        TipBlock::Code(_) => vec![],
                     };
                     for l in lines {
                         assert!(!raw(&tip_inline(&l)), "{lang:?}: unpaired markup in {l:?}");

@@ -11,6 +11,7 @@ use leptos_router::hooks::{use_location, use_navigate};
 use super::nav;
 use crate::api::{Logout, get_session_info, switch_project, switch_region};
 use crate::components::dialog::{DialogHost, Dialogs, install_menu_dismissal};
+use crate::components::mistica_icons::{self as mistica, MisticaIcon};
 use crate::components::widgets::{ErrorBox, ErrorPage, RegionMenuRef};
 use crate::i18n::{K, Lang, use_i18n};
 use crate::model::{AppError, ErrorKind, SessionInfo, WriteMode, needs};
@@ -596,10 +597,7 @@ fn ProjectMenu(info: SessionInfo) -> impl IntoView {
     view! {
         <details class="menu project-menu" node_ref=details>
             <summary title=move || i18n.t(K::SwitchProject)>
-                // `IconFolderLight`.
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                    <path d="M9 3.25c.199 0 .39.08.53.22l2.78 2.78H19A2.75 2.75 0 0 1 21.75 9v8A2.75 2.75 0 0 1 19 19.75H5A2.75 2.75 0 0 1 2.25 17V6A2.75 2.75 0 0 1 5 3.25zm-4 1.5A1.25 1.25 0 0 0 3.75 6v11A1.25 1.25 0 0 0 5 18.25h14A1.25 1.25 0 0 0 20.25 17V9A1.25 1.25 0 0 0 19 7.75h-7a.75.75 0 0 1-.53-.22L8.69 4.75z"></path>
-                </svg>
+                <MisticaIcon paths=mistica::FOLDER/>
                 <span class="sr-only">{move || i18n.t(K::SwitchProject)}</span>
                 <span class="project-name">{info.project.name.clone()}</span>
                 <Caret/>
@@ -794,10 +792,7 @@ fn UserMenu(info: SessionInfo) -> impl IntoView {
     view! {
         <details class="menu user-menu">
             <summary title=info.user.clone()>
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-                    <circle cx="12" cy="7.5" r="4.5"></circle>
-                    <path d="M3 21c.8-4.6 4.4-7 9-7s8.2 2.4 9 7Z"></path>
-                </svg>
+                <MisticaIcon paths=mistica::USER_ACCOUNT_FILLED size=24/>
                 <span class="sr-only">{info.user.clone()}</span>
             </summary>
             <div class="menu-list" role="menu">

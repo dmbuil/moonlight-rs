@@ -760,25 +760,43 @@ pub fn Copyable(#[prop(into)] value: String, #[prop(optional)] mono: bool) -> im
 // Info tips: an (i) beside a form label with a longer explanation
 // ---------------------------------------------------------------------------
 
-/// A paragraph or a bullet list of an [`InfoTip`]'s text.
+/// A paragraph, a bullet list or a code block of an [`InfoTip`]'s text.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TipBlock {
     Para(String),
     List(Vec<String>),
+    /// Lines kept as written, indentation included.
+    Code(String),
 }
 
-/// Splits a tip's text into blocks: one paragraph per line, and consecutive
-/// lines starting with `- ` into one list. Kept as plain text in the i18n
-/// table so both languages share one format; each block's text may carry
-/// [`tip_inline`] markup.
+/// Splits a tip's text into blocks: one paragraph per line, consecutive lines
+/// starting with `- ` into one list, and the lines between two ```` ``` ````
+/// lines into a code block, verbatim (YAML needs its indentation). Kept as
+/// plain text so both languages share one format; the text of paragraphs and
+/// list items may carry [`tip_inline`] markup.
 pub fn tip_blocks(text: &str) -> Vec<TipBlock> {
     let mut out: Vec<TipBlock> = Vec::new();
-    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        match (line.strip_prefix("- "), out.last_mut()) {
-            (Some(item), Some(TipBlock::List(items))) => items.push(item.to_string()),
-            (Some(item), _) => out.push(TipBlock::List(vec![item.to_string()])),
-            (None, _) => out.push(TipBlock::Para(line.to_string())),
+    let mut code: Option<Vec<&str>> = None;
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line == "```" {
+            match code.take() {
+                Some(lines) => out.push(TipBlock::Code(lines.join("\n"))),
+                None => code = Some(Vec::new()),
+            }
+        } else if let Some(lines) = code.as_mut() {
+            lines.push(raw);
+        } else if !line.is_empty() {
+            match (line.strip_prefix("- "), out.last_mut()) {
+                (Some(item), Some(TipBlock::List(items))) => items.push(item.to_string()),
+                (Some(item), _) => out.push(TipBlock::List(vec![item.to_string()])),
+                (None, _) => out.push(TipBlock::Para(line.to_string())),
+            }
         }
+    }
+    // A fence left open still shows its lines.
+    if let Some(lines) = code {
+        out.push(TipBlock::Code(lines.join("\n")));
     }
     out
 }
@@ -848,9 +866,27 @@ fn tip_inline_view(parts: Vec<TipInline>) -> AnyView {
         .into_any()
 }
 
+/// `(left, top)` for an [`InfoTip`] card of `w` × `h` px beside an icon at
+/// `left..right` × `top..bottom`: right of the icon when there is room, else
+/// under it, else over it; always 8 px inside a `vw` × `vh` window (a card as
+/// tall as the window scrolls).
+pub fn tip_position(icon: (f64, f64, f64, f64), (w, h): (f64, f64), (vw, vh): (f64, f64)) -> (f64, f64) {
+    let (_, right, top, bottom) = icon;
+    let left = (right + 8.0).min(vw - w - 8.0).max(8.0);
+    let y = if left > right {
+        top - 8.0
+    } else if bottom + 6.0 + h > vh - 8.0 && top - 6.0 - h >= 8.0 {
+        top - 6.0 - h
+    } else {
+        bottom + 6.0
+    };
+    (left, y.min(vh - h - 8.0).max(8.0))
+}
+
 /// An (i) icon that shows `text` ([`tip_blocks`] format) on hover and keyboard
 /// focus. The card is `position: fixed`, placed from the icon's rect, so dialog
 /// bodies and table wrappers that scroll don't clip it (like [`FlavorPopover`]).
+/// The pointer can move into the card, to scroll it or copy from it.
 #[component]
 pub fn InfoTip(#[prop(into)] text: String, #[prop(into)] label: String, #[prop(into)] id: String) -> impl IntoView {
     let host = NodeRef::<leptos::html::Span>::new();
@@ -861,14 +897,14 @@ pub fn InfoTip(#[prop(into)] text: String, #[prop(into)] label: String, #[prop(i
             let r = el.get_bounding_client_rect();
             let vh = window().inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0);
             let vw = window().inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1200.0);
-            // Right of the icon when there is room, else under it, kept on screen.
-            let left = (r.right() + 8.0).min(vw - 428.0).max(8.0);
-            let top = if left > r.right() {
-                r.top() - 8.0
-            } else {
-                r.bottom() + 6.0
-            };
-            let top = top.min(vh - 340.0).max(8.0);
+            // The card is laid out while hidden, so its size is known before it shows.
+            let size = el
+                .query_selector(".tip-card")
+                .ok()
+                .flatten()
+                .map(|c| c.get_bounding_client_rect())
+                .map_or((420.0, 340.0), |c| (c.width(), c.height()));
+            let (left, top) = tip_position((r.left(), r.right(), r.top(), r.bottom()), size, (vw, vh));
             let _ = pos.try_set(format!("left:{left}px;top:{top}px"));
         }
     };
@@ -877,6 +913,8 @@ pub fn InfoTip(#[prop(into)] text: String, #[prop(into)] label: String, #[prop(i
         .map(|b| match b {
             TipBlock::Para(p) => view! { <p>{tip_inline_view(tip_inline(&p))}</p> }.into_any(),
             TipBlock::List(items) => view! { <ul>{items.into_iter().map(|i| view! { <li>{tip_inline_view(tip_inline(&i))}</li> }).collect_view()}</ul> }.into_any(),
+            // A `span`: the card sits inside inline elements.
+            TipBlock::Code(c) => view! { <span class="tip-code">{c}</span> }.into_any(),
         })
         .collect_view();
     let tip_id = format!("{id}-tip");
@@ -1117,6 +1155,45 @@ mod tests {
                 TipBlock::Para("Outro.".into()),
                 TipBlock::List(vec!["one".into()]),
             ]
+        );
+    }
+
+    #[test]
+    fn tip_code_blocks_keep_their_indentation() {
+        let b = tip_blocks("As YAML:\n```\n- service: compute\n  method: POST\n\n```\n- after");
+        assert_eq!(
+            b,
+            [
+                TipBlock::Para("As YAML:".into()),
+                TipBlock::Code("- service: compute\n  method: POST\n".into()),
+                TipBlock::List(vec!["after".into()]),
+            ]
+        );
+        assert_eq!(tip_blocks("```\n  open"), [TipBlock::Code("  open".into())]);
+    }
+
+    #[test]
+    fn tips_stay_inside_the_window() {
+        let size = (420.0, 500.0);
+        // Room on the right: beside the icon, pulled up so its end shows.
+        assert_eq!(
+            tip_position((100.0, 115.0, 400.0, 415.0), size, (1200.0, 800.0)),
+            (123.0, 292.0)
+        );
+        // No room on the right, nor under it: over the icon.
+        assert_eq!(
+            tip_position((300.0, 315.0, 600.0, 615.0), (374.0, 400.0), (390.0, 800.0)),
+            (8.0, 194.0)
+        );
+        // Under it when that fits.
+        assert_eq!(
+            tip_position((300.0, 315.0, 100.0, 115.0), (374.0, 400.0), (390.0, 800.0)),
+            (8.0, 121.0)
+        );
+        // Taller than either side: from the top margin at worst.
+        assert_eq!(
+            tip_position((300.0, 315.0, 200.0, 215.0), (374.0, 392.0), (390.0, 400.0)),
+            (8.0, 8.0)
         );
     }
 

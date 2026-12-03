@@ -14,6 +14,9 @@ moonlight.conf.d/
 *~
 *.swp
 
+# Builds
+*.tar
+
 # Per-user Claude Code settings.
 .claude/settings.local.json
 
@@ -34,3 +37,6 @@ logs/
 # Personal container launcher (podman run with this machine's conf and log volume).
 /moon.sh
 /loadtest/target
+
+# Brand material and design mockups: kept on this machine.
+/new-branding/

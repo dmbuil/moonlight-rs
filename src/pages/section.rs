@@ -65,8 +65,8 @@ fn panel_icon(href: &str) -> &'static [&'static str] {
         "/admin/metadata_defs" => ic::DATA,
         "/admin/info" => ic::INFORMATION,
         "/identity/domains" => ic::INTERNET,
-        "/identity/projects" => ic::BOX,
-        "/identity/users" => ic::PEOPLE_NETWORK,
+        "/identity/projects" => ic::FOLDER,
+        "/identity/users" => ic::USER_ACCOUNT,
         "/identity/groups" => ic::GROUP,
         "/identity/roles" => ic::SHIELD_CHECKED_OK,
         "/identity/application_credentials" => ic::KEY,
@@ -150,6 +150,23 @@ fn lead(label: K, admin: bool) -> K {
     }
 }
 
+/// Every section's lead. The header lays them all out in one cell and shows the current one, so it
+/// is as tall as the longest at any width and in either language: nothing below it moves when
+/// switching sections or views.
+const LEADS: [K; 11] = [
+    K::LeadCompute,
+    K::LeadVolumes,
+    K::LeadNetwork,
+    K::LeadKeyManager,
+    K::LeadOrchestration,
+    K::LeadMonitoring,
+    K::LeadAdminCompute,
+    K::LeadAdminVolumes,
+    K::LeadAdminNetwork,
+    K::LeadSystem,
+    K::LeadIdentity,
+];
+
 /// A panel's row count, once it arrives; nothing when the panel has none or it failed.
 #[component]
 fn CountChip(href: &'static str) -> impl IntoView {
@@ -189,7 +206,16 @@ pub fn SectionPage() -> impl IntoView {
             view! {
                 <section class="section-hero">
                     <span class="section-hero-icon"><MisticaIcon paths=group_icon(label) size=32/></span>
-                    <p>{move || i18n.t(lead(label, admin))}</p>
+                    <div class="section-hero-text">
+                        {LEADS
+                            .into_iter()
+                            .map(|k| {
+                                // The others only give the cell its height: hidden, also from screen readers.
+                                let shown = k == lead(label, admin);
+                                view! { <p class:current=shown>{move || i18n.t(k)}</p> }
+                            })
+                            .collect_view()}
+                    </div>
                 </section>
                 <h2 class="section-title">{move || i18n.t(K::SectionFinds)}</h2>
                 <div class="section-cards">
@@ -229,6 +255,16 @@ mod tests {
         for dash in [K::Project, K::Admin, K::Identity] {
             for p in nav::sections(dash).iter().flat_map(|g| g.panels) {
                 assert!(blurb(p.href).is_some(), "{}", p.href);
+            }
+        }
+    }
+
+    /// The header is sized by `LEADS`, so a lead missing from it would leave its section blank.
+    #[test]
+    fn every_section_lead_sizes_the_header() {
+        for dash in [K::Project, K::Admin, K::Identity] {
+            for g in nav::sections(dash) {
+                assert!(LEADS.contains(&lead(g.label, dash == K::Admin)));
             }
         }
     }

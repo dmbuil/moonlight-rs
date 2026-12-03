@@ -540,7 +540,7 @@ details.raw-schema summary { cursor: pointer; color: var(--accent); margin-botto
 .nav-scrim { display: none; }
 @media (max-width: 900px) {
   .sidebar {
-    position: fixed; width: 280px; left: 0; top: 56px; z-index: 25; translate: -100% 0;
+    position: fixed; width: 280px; left: 0; top: 56px; z-index: 25; translate: -100% 0; box-shadow: none;
     transition: translate var(--motion) var(--ease);
   }
   .shell.nav-open .sidebar { translate: 0 0; box-shadow: 0 12px 32px var(--shadow); }
@@ -628,7 +628,9 @@ td.drawer-toggle, th.drawer-toggle { width: 1%; padding-right: 0; }
 /* In a form only the fields scroll, so Cancel / Next / submit never leave the window. The side
    padding (taken back by the margin) keeps focus rings from being clipped by the scroll box. */
 form.modal-body { overflow: hidden; }
-form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding: 0 4px 4px; margin: 0 -4px; }
+/* The pane reaches into the dialog's right padding, so an overlay scrollbar doesn't cover the
+   fields' edge. */
+form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding: 0 14px 4px 4px; margin: 0 -14px 0 -4px; }
 .intro { margin: 0; }
 .intro.danger:last-of-type { color: var(--err); }
 /* Selected resources and the "I understand" box of destructive dialogs */
@@ -703,10 +705,7 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .combo-hint { color: var(--ink-3); font-weight: 400; margin-left: 6px; }
 .combo-veil { position: fixed; inset: 0; z-index: 60; }
 /* Date and time pickers: a text input and a button opening a themed popup. */
-.picker { display: flex; gap: 6px; align-items: stretch; }
-.picker input { flex: 1; min-width: 0; }
-.picker-btn { flex: none; color: var(--ink-2); }
-.picker-now { flex: none; }
+.picker { display: flex; gap: 6px; align-items: center; }
 .picker-pop { position: fixed; z-index: 61; background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px;
   box-shadow: 0 12px 32px var(--shadow); padding: 10px; }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
@@ -726,13 +725,10 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
   font-family: var(--mono); font-size: 13px; cursor: pointer; }
 .time-opt:hover { background: var(--bg-soft); }
 .time-opt.selected { background: var(--primary); color: var(--primary-ink); }
-/* An example under a field's help (Access Rules' JSON and YAML). */
-.help-code { margin: 4px 0 0; padding: 8px 10px; background: var(--bg-soft); border-radius: 6px; font-size: 12px;
-  color: var(--ink-2); white-space: pre; overflow-x: auto; }
 /* A read-only value in a dialog (Create Project's domain). */
 .field-info { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; background: var(--bg-soft); border-radius: 6px; }
-/* A risky option (Unrestricted). */
-.field.danger > label, .field.danger > label span { color: var(--danger-ink); font-weight: 600; }
+/* A risky option (Unrestricted); its box is red too, see the checkbox rules at the end. */
+.field.check.danger label { color: var(--danger-ink); }
 .combo-pop {
   position: fixed; z-index: 61; display: flex; flex-direction: column; max-height: 300px; min-width: 180px;
   background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 12px 32px var(--shadow); overflow: hidden;
@@ -883,7 +879,10 @@ small.over { color: var(--danger-ink); }
 .field-head > label, .field-head > .field-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .info-tip { display: inline-flex; border-bottom: none; color: var(--ink-3); border-radius: 50%; }
 .info-tip:hover, .info-tip:focus-visible { color: var(--accent); }
-.tip-card { max-width: 420px; font-weight: 400; line-height: 1.45; }
+/* As wide as its text up to 420px, wherever it is placed, so `InfoTip` can measure it before
+   moving it; taller than the window, it scrolls. */
+.tip-card { box-sizing: border-box; width: max-content; max-width: min(420px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; font-weight: 400; line-height: 1.45; }
+.tip-code { display: block; margin: 0 0 6px; padding: 8px 10px; background: var(--bg-soft); border: 1px solid var(--line); border-radius: 8px; font-family: var(--mono); font-size: 11.5px; line-height: 1.4; white-space: pre; overflow-x: auto; }
 .tip-card p { margin: 0 0 6px; }
 .tip-card ul { margin: 0 0 6px; padding-left: 18px; }
 .tip-card li { margin: 2px 0; }
@@ -1425,7 +1424,6 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 .picker input:focus, .kv-row input:focus, .kv-row select:focus, .kv-add select:focus, .kv-add input:focus { outline: none; border-color: var(--control-on); box-shadow: 0 0 0 1px var(--control-on); }
 .picker-pop { border: 0; border-radius: 12px; padding: 8px; box-shadow: 0 0 0 1px var(--pop-ring), 0 2px 4px rgba(0,0,0,.2), 0 12px 32px var(--shadow); transform-origin: top; animation: mistica-pop .12s var(--ease-out); }
 .kv-custom { min-height: 44px; }
-.help-code { border-radius: 8px; }
 .file-load label.btn { min-height: 40px; }
 @media (prefers-reduced-motion: reduce) {
   .step-circle, .step-tick, .step-bang, .step-bar i, .step-label { transition: none; }
@@ -1434,7 +1432,14 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 
 /* ---------- Section pages (Project › Compute…): Mística's DataCard ---------- */
 .section-hero { display: flex; align-items: center; gap: 16px; margin: 4px 0 8px; max-width: 78ch; }
-.section-hero p { margin: 0; font-size: 18px; line-height: 28px; color: var(--ink-2); }
+/* All the sections' leads share one cell, so the header keeps the longest one's height and the full
+   width whichever is shown. */
+.section-hero-text { display: grid; flex: 1; min-width: 0; align-items: center; }
+.section-hero-text p { grid-area: 1 / 1; margin: 0; font-size: 18px; line-height: 28px; color: var(--ink-2); visibility: hidden; }
+.section-hero-text p.current { visibility: visible; }
+/* A section short enough not to scroll keeps the scrollbar's room, so switching doesn't shift the
+   page sideways where scrollbars take space. */
+:root:has(.section-hero) { scrollbar-gutter: stable; }
 .section-hero-icon, .section-card-icon {
   display: grid; place-items: center; flex: none; border-radius: 50%; background: var(--selected-bg); color: var(--accent);
 }
@@ -1468,3 +1473,20 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 :is(.field, .picker, .kv-row, .kv-add) input[type=checkbox]:focus { border-color: transparent; box-shadow: inset 0 0 0 2px var(--control); }
 :is(.field, .picker, .kv-row, .kv-add) input[type=checkbox]:is(:checked, :indeterminate):focus { box-shadow: inset 0 0 0 12px var(--control-on); }
 .ack input[type=checkbox]:checked:focus { box-shadow: inset 0 0 0 12px var(--danger); }
+
+/* Date and time pickers, as Mística's date field: the popup's button inside the field, its 20px
+   icon 16px from the edge. *Now*, beside the time, is a chip (the sidebar's view switch look). */
+.picker-field { position: relative; flex: 1; min-width: 0; display: flex; }
+.picker .picker-field input { flex: 1; min-width: 0; padding-right: 48px; }
+.picker-btn, .picker-now { display: grid; place-items: center; padding: 0; border-radius: 50%; cursor: pointer; transition: background-color .1s, border-color .1s; }
+.picker-btn { position: absolute; top: 50%; right: 10px; width: 32px; height: 32px; transform: translateY(-50%); border: 0; background: transparent; color: var(--ink-2); }
+.picker-btn:hover, .picker-btn[aria-expanded=true] { background: var(--hover); color: var(--accent); }
+.picker-now { flex: none; width: 44px; height: 44px; border: 1px solid var(--control); background: var(--surface); color: var(--accent); }
+.picker-now:hover { border-color: var(--control-on); background: var(--hover); }
+.picker-now:active { background: var(--selected-bg); }
+
+/* A risky checkbox (*Unrestricted*): red ring and fill, focused too. After the rules above, which
+   would repaint it in the control colour. */
+.field.check.danger input[type=checkbox], .field.check.danger input[type=checkbox]:focus { border-color: transparent; box-shadow: inset 0 0 0 2px var(--danger); }
+.field.check.danger input[type=checkbox]:checked, .field.check.danger input[type=checkbox]:checked:focus { box-shadow: inset 0 0 0 12px var(--danger); }
+.field.check.danger input[type=checkbox]:focus-visible { outline-color: var(--danger); }

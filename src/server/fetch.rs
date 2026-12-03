@@ -2813,6 +2813,18 @@ pub async fn panel_count<'a>(
         "/admin/instances" => paged(PagedList::Instances, None, None).await?,
         "/admin/images" => paged(PagedList::Images, None, None).await?,
         "/admin/flavors" => n(admin_flavors(os).await?.data.len()),
+        // The lists alone where the panel asks more per row or beside it.
+        "/admin/hypervisors" => n(admin_hypervisors(os, false).await?.data.hypervisors.len()),
+        "/admin/aggregates" => n(admin_aggregates(os).await?.data.aggregates.len()),
+        "/admin/volume_types" => n(volume_types_raw(os).await?.len()),
+        "/admin/storage_pools" => n(volume_pools_raw(os).await?.len()),
+        "/admin/group_types" => n(group_types_raw(os).await?.len()),
+        "/admin/rbac_policies" => n(
+            list_all!(os, openstack_sdk::api::network::v2::rbac_policy::list, "rbac-policies")
+                .await?
+                .len(),
+        ),
+        "/admin/metadata_defs" => n(metadef_namespaces(os).await?.data.len()),
         "/admin/volumes" => paged(PagedList::Volumes, None, cinder_mv).await?,
         "/admin/snapshots" => paged(PagedList::Snapshots, None, cinder_mv).await?,
         "/admin/volume_groups" => paged(PagedList::VolumeGroups, None, cinder_mv).await?,
@@ -3541,6 +3553,16 @@ pub async fn admin_volumes(os: &AsyncOpenStack) -> R<Timed<Vec<Owned<Volume>>>> 
     ))
 }
 
+/// Cinder's pools with their capabilities (`scheduler-stats/get_pools?detail`).
+async fn volume_pools_raw(os: &AsyncOpenStack) -> R<Vec<Value>> {
+    use openstack_sdk::api::block_storage::v3::scheduler_stat::pool::list as m;
+    let ep = m::Request::builder()
+        .detail(true)
+        .build()
+        .map_err(sfe("build volume pools"))?;
+    counted(ep.query_async(os)).await.map_err(sfe("GET volume pools"))
+}
+
 /// Admin › Volume › Storage Pools: Cinder's pools with their capabilities
 /// (`scheduler-stats/get_pools?detail=true`, admin policy), and every
 /// project's volumes and snapshots to count them per pool, all three in
@@ -3548,17 +3570,8 @@ pub async fn admin_volumes(os: &AsyncOpenStack) -> R<Timed<Vec<Owned<Volume>>>> 
 /// count of our own.
 pub async fn admin_storage_pools(os: &AsyncOpenStack) -> R<Timed<StoragePools>> {
     let t = Instant::now();
-    let pools = async {
-        use openstack_sdk::api::block_storage::v3::scheduler_stat::pool::list as m;
-        let ep = m::Request::builder()
-            .detail(true)
-            .build()
-            .map_err(sfe("build volume pools"))?;
-        let v: Vec<Value> = counted(ep.query_async(os)).await.map_err(sfe("GET volume pools"))?;
-        Ok::<_, AppError>(v)
-    };
     let (po, vo, sn) = tokio::join!(
-        pools,
+        volume_pools_raw(os),
         all_volumes(os),
         list_where!(
             os,

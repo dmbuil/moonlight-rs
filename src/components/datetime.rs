@@ -1,12 +1,13 @@
 //! Themed date and time pickers for dialog fields (`Kind::Date`, `Kind::Time`),
 //! used by *Create Application Credential*. Each is a text input
-//! (typing still works: `YYYY-MM-DD`, `HH:MM`) with a button that opens a popup
+//! (typing still works: `YYYY-MM-DD`, `HH:MM`) with a button inside it that opens a popup
 //! placed like `Combo`'s (`position: fixed`, flipping up near the bottom), not
 //! the browser's own picker. Esc or a click outside closes it.
 
 use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
 use leptos::prelude::*;
 
+use crate::components::mistica_icons::{ALARM_CLOCK, CALENDAR, MisticaIcon, TIME};
 use crate::i18n::{K, month_name, use_i18n, weekday_initials};
 
 /// The days to draw for `year`/`month`: whole Monday-first weeks, `None` for
@@ -73,26 +74,6 @@ fn place(anchor: NodeRef<leptos::html::Div>, height: f64) -> String {
     }
 }
 
-/// The calendar glyph on the [`DatePicker`] button (decorative, `aria-hidden`).
-fn calendar_icon() -> impl IntoView {
-    view! {
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="5" width="18" height="16" rx="2"></rect>
-            <path d="M3 10h18M8 3v4M16 3v4"></path>
-        </svg>
-    }
-}
-
-/// The clock glyph on the [`TimePicker`] button (decorative, `aria-hidden`).
-fn clock_icon() -> impl IntoView {
-    view! {
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="9"></circle>
-            <path d="M12 7v5l3 2"></path>
-        </svg>
-    }
-}
-
 /// A `YYYY-MM-DD` field with a month calendar. Days before today are
 /// disabled when `future_only` (an expiry can't be in the past).
 #[component]
@@ -134,13 +115,15 @@ pub fn DatePicker(
     };
     view! {
         <div class="picker" node_ref=anchor on:keydown=close_on_esc>
-            <input id=id type="text" class="mono" placeholder="YYYY-MM-DD" inputmode="numeric" prop:value=move || value.get()
-                aria-describedby=move || described_by.and_then(|d| d.get())
-                on:input=move |ev| on_change.run(event_target_value(&ev))/>
-            <button type="button" class="btn btn-icon picker-btn" aria-haspopup="dialog" aria-expanded=move || open.get().to_string()
-                title=move || i18n.t(K::PickDate) aria-label=move || i18n.t(K::PickDate) on:click=toggle>
-                {calendar_icon()}
-            </button>
+            <div class="picker-field">
+                <input id=id type="text" class="mono" placeholder="YYYY-MM-DD" inputmode="numeric" prop:value=move || value.get()
+                    aria-describedby=move || described_by.and_then(|d| d.get())
+                    on:input=move |ev| on_change.run(event_target_value(&ev))/>
+                <button type="button" class="picker-btn" aria-haspopup="dialog" aria-expanded=move || open.get().to_string()
+                    title=move || i18n.t(K::PickDate) aria-label=move || i18n.t(K::PickDate) on:click=toggle>
+                    <MisticaIcon paths=CALENDAR/>
+                </button>
+            </div>
             <Show when=move || open.get()>
                 <div class="combo-veil" on:mousedown=move |_| open.set(false)></div>
                 <div class="picker-pop" role="dialog" aria-label=move || i18n.t(K::PickDate) style=move || pos.get()>
@@ -180,7 +163,7 @@ pub fn DatePicker(
 }
 
 /// An `HH:MM` field with hour and minute columns (minutes in steps of 5;
-/// any minute can still be typed), and a *Now* button that fills the current
+/// any minute can still be typed), and an alarm clock chip that fills the current
 /// UTC time, so nobody has to convert from their own zone.
 #[component]
 pub fn TimePicker(
@@ -213,16 +196,18 @@ pub fn TimePicker(
     };
     view! {
         <div class="picker" node_ref=anchor on:keydown=close_on_esc>
-            <input id=id type="text" class="mono" placeholder="HH:MM" inputmode="numeric" prop:value=move || value.get()
-                aria-describedby=move || described_by.and_then(|d| d.get())
-                on:input=move |ev| on_change.run(event_target_value(&ev))/>
-            <button type="button" class="btn picker-now" title=move || i18n.t(K::NowUtcHelp)
+            <div class="picker-field">
+                <input id=id type="text" class="mono" placeholder="HH:MM" inputmode="numeric" prop:value=move || value.get()
+                    aria-describedby=move || described_by.and_then(|d| d.get())
+                    on:input=move |ev| on_change.run(event_target_value(&ev))/>
+                <button type="button" class="picker-btn" aria-haspopup="dialog" aria-expanded=move || open.get().to_string()
+                    title=move || i18n.t(K::PickTime) aria-label=move || i18n.t(K::PickTime) on:click=toggle>
+                    <MisticaIcon paths=TIME/>
+                </button>
+            </div>
+            <button type="button" class="picker-now" title=move || i18n.t(K::NowUtcHelp) aria-label=move || i18n.t(K::NowUtcHelp)
                 on:click=move |_| on_change.run(chrono::Utc::now().format("%H:%M").to_string())>
-                {move || i18n.t(K::Now)}
-            </button>
-            <button type="button" class="btn btn-icon picker-btn" aria-haspopup="dialog" aria-expanded=move || open.get().to_string()
-                title=move || i18n.t(K::PickTime) aria-label=move || i18n.t(K::PickTime) on:click=toggle>
-                {clock_icon()}
+                <MisticaIcon paths=ALARM_CLOCK/>
             </button>
             <Show when=move || open.get()>
                 <div class="combo-veil" on:mousedown=move |_| open.set(false)></div>

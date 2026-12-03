@@ -31,9 +31,9 @@ Moonlight is a *fast* OpenStack dashboard written in Rust:
 [Leptos](https://leptos.dev) (server-side rendering + WASM hydration) on Axum, talking to
 OpenStack through [`openstack_sdk`](https://github.com/gtema/openstack).
 
-It is a **proof of concept** that replicates Horizon's *Project* dashboard: same structure,
-same look and feel as the corporate Horizon theme but with modern controls, English/Spanish UI
-and a server-enforced safety switch for every write.
+It is a **proof of concept** that replicates Horizon's *Project* dashboard: same structure, in a
+Cloud Portal layout with the look of Mística, Telefónica's design system, in light and dark. It
+has an English/Spanish UI and a server-enforced safety switch for every write.
 
 - [Quick start](#quick-start)
 - [Running the test server](#running-the-test-server)

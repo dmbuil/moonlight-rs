@@ -155,7 +155,9 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 140 | ✅ *Create Port* to Horizon parity: port security, MAC address, VNIC type, device ID and owner ([#23], [#26]) | — | S | 44 |
 | 141 | ✅ Network detail › *Ports*: row checkboxes and a *Delete Ports* button, as Horizon ([#27]) | — | S | 137 |
 | 142 | ✅ Load balancer detail: row checkboxes and bulk delete on *Listeners*, *Pools*, *Members*, *Health Monitors* and *L7 Policies*, as Horizon ([#28]) | — | M | 54 |
-| 143 | 🚧 Mística branding (Telefónica design system) with a Cloud Portal layout: blue top bar, left sidebar | P3 | L | 18 |
+| 143 | ✅ Mística branding (Telefónica design system) with a Cloud Portal layout: blue top bar, left sidebar | — | L | 18 |
+| 144 | ✅ *Create Application Credential*: Mística controls, access rule example in the (i), a red *Unrestricted* check, *Now* as an icon chip | — | S | 143 |
+| 145 | Plugins managed by admins only: everyone still uses what they offer (a QoS policy in a select), only admins get the panel and its writes | P2 | M | 5 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -191,7 +193,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 53, 55, 54, 56, 57, 60, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 78, 80, 81, 82, 83, 84,
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
-138, 141, 140, 139, 142, 102**.
+138, 141, 140, 139, 142, 102, 144, 143**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -9285,7 +9287,8 @@ row's *Delete* in its menu. Add the same bulk delete to each tab, as items 136, 
 
 ## 143. Mística branding, with a Cloud Portal layout
 
-> 🚧 **In progress.** Branch `mistica-branding`. Mockup: `new-branding/mockup/index.html`
+> ✅ **Done** (2026-12-03; the last round is at the end of these notes). Branch
+> `mistica-branding`. Mockup: `new-branding/mockup/index.html`
 > (static HTML; light and dark, collapsible sidebar, *Instances*, *Overview*, a dialog), approved
 > with the changes under **Decisions**. Built so far:
 >
@@ -9453,6 +9456,40 @@ row's *Delete* in its menu. Add the same bulk delete to each tab, as items 136, 
 >   `bundles_are_revalidated_and_pages_are_left_alone`).
 > - Clippy (ssr and hydrate) clean, 683 tests pass. Not checked: Admin pages and the view chips
 >   at phone width (the session had moved to a project without the admin role).
+>
+> Section headers keep one size (2026-12-03): the leads wrap to one, two or three lines, so
+> everything under them jumped when switching sections. `SectionPage` now lays every lead
+> (`section::LEADS`) in one grid cell (`.section-hero-text`) and shows the current one, centred
+> on the icon: the header is as tall as the longest at any width and in either language. Section
+> pages also keep the scrollbar's room (`scrollbar-gutter: stable`). Test
+> `every_section_lead_sizes_the_header`. Clippy (ssr and hydrate) clean, 684 tests pass.
+> Measured on the six Project sections: the header and the title below it have the same position
+> and size at 1502px (English, with *Identity* too), 1100px (Spanish) and 390px (English), and
+> on the four Admin sections at 1502px (English). Not checked: classic scrollbars.
+>
+> Identity section cards (2026-12-03, user's request): *Projects* uses `IconFolderLight`
+> (`mistica_icons::FOLDER`, now also the top bar's project menu) and *Users*
+> `IconUserAccountLight` (`USER_ACCOUNT`). Clippy (ssr and hydrate) clean, 684 tests pass;
+> checked in the browser.
+>
+> Last round (2026-12-03):
+>
+> - `public/favicon.svg` is the five-dot mark, white on a blue circle.
+> - The user menu's icon is `IconUserAccountFilled` (`mistica_icons::USER_ACCOUNT_FILLED`,
+>   user's request).
+> - Every Admin section card with something to count now does (`fetch::panel_count`):
+>   Hypervisors, Host Aggregates, Volume Types, Storage Pools, Group Types, RBAC Policies and
+>   Metadata Definitions. Volume types, pools (`volume_pools_raw`) and RBAC policies are listed
+>   alone, without the per-row and name requests of their panels. *Defaults* and *System
+>   Information* have no count.
+> - Fix: below 900px the closed drawer still cast the sidebar's shadow on the left edge.
+> - README describes the new look; `CHANGELOG.md` is complete again, 0.4.6 to 1.0.3.
+> - Help texts and the user menu's version line still say *Moonlight*, the software's name.
+> - Clippy (ssr and hydrate) clean, 686 tests pass. Checked in the browser, nothing submitted,
+>   at 390px with an admin session: the counts on the four Admin sections, the view chips in the
+>   drawer, the new user icon, and the 20 Admin panels open without widening the page. The
+>   drawer's shadow rule and the favicon were checked on the served files. Not checked: classic
+>   scrollbars.
 
 **Goal.** Moonlight looks like a Telefónica product: Mística, the Telefónica design system
 (`mistica-web`, skin `telefonica`), as documented in `new-branding/` (`Template.pdf` /
@@ -9503,8 +9540,169 @@ sidebar has no head block (no mark, no cloud name, no round collapse button): th
 menu button collapses it; no dry-run banner on the pages, the top bar pill is enough; the
 login background images stay for now.
 
+## 144. *Create Application Credential*: a Mística look for the dialog
+
+> ✅ **Done** (2026-12-03), with two requests the user added while it was built: an (i) on
+> *Expiration Date*, and the calendar and clock buttons inside their fields, as Mística's date
+> field.
+>
+> - Pickers (`components/datetime.rs`): the popup's button sits inside the input (`.picker-field`,
+>   a 20px icon 16px from the edge, measured on the story) with `IconCalendarLight` and
+>   `IconTimeLight`; the popups are unchanged. *Now* is a round 44px chip with
+>   `IconAlarmClockLight`, its tooltip and `aria-label` `K::NowUtcHelp` (`K::Now` is gone).
+> - `K::TipExpiration` is now `TipExpirationDate` and `TipExpirationTime`, each about its own
+>   field, in this dialog, *Store Secret* and *Order Key*.
+> - Access rule examples: in the (i), as two code blocks (`TipBlock::Code`, fenced, verbatim),
+>   from `ACCESS_RULES_EXAMPLE` in `ops/identity.rs`. `Field::help_code` and `.help-code` are
+>   gone.
+> - `InfoTip` measures its card (`widgets::tip_position`): right of the icon, under it or over it,
+>   inside the window, scrolling when the window is shorter. This applies to every (i).
+> - *Unrestricted*: red label, ring and fill, focused too (the old label rule never matched a
+>   check's markup).
+> - One-step dialogs' panes reach 14px into the right padding, so an overlay scrollbar no longer
+>   covers the fields' right edge.
+> - Not built: the mockup's floating labels and chips for *Roles* (they would reach other
+>   dialogs; ask first).
+> - Tests: `tip_code_blocks_keep_their_indentation`, `tips_stay_inside_the_window`. Clippy (ssr
+>   and hydrate) clean, 686 tests pass. Checked in the browser, nothing submitted: the dialog in
+>   English (light, 1502px) and Spanish (dark, 390px), the (i) card at 1502×758, 390×740 and
+>   1200×420 (scrolls), the box ticked and focused unticked, *Now*, the time popup, *Store
+>   Secret* with its calendar, and *Order Key*'s fields. Not checked: copying from the card with
+>   a real mouse (a hit test at the code block lands in the card), classic scrollbars.
+
+**Goal.** Identity › Application Credentials › *Create Application Credential* is brought up to
+the look of item 143. The user calls it a wizard; it is a one-step dialog (`Dialog::form`,
+`DialogSize::Medium`) and stays one. Four changes:
+
+- **Mística controls** throughout: whatever in the dialog is still plain next to the *Launch
+  Instance* wizard of item 143.
+- **The access rule examples** (the JSON and the YAML block now printed under *Access Rules*, which
+  take about ten lines of the dialog) move into the field's (i) tooltip.
+- ***Unrestricted (dangerous)*** is red: the checkbox itself (ring, and fill when ticked) and its
+  label.
+- ***Now*** beside *Expiration Time* becomes an icon-only Mística chip with
+  `IconAlarmClockLight`.
+
+Horizon's fields, their order, the request and the one-time secret dialog do not change.
+
+**Implementation.**
+
+- *Controls.* Inputs, checkboxes, `.multi` lists, popups and buttons already take the *Mística
+  controls* styles of `style/main.css`. Compare the open dialog with
+  `new-branding/mockup/launch-wizard.html` and Mística's Storybook (skin `telefonica`), then fix
+  what differs: the likely ones are the pickers' calendar and clock buttons and their hand-drawn
+  glyphs (`components/datetime.rs`, `calendar_icon`, `clock_icon`), the *Roles* checkbox list
+  and the *Access Rules* textarea. Open question: whether "Mística controls" also means the
+  mockup's floating labels, or chips for *Roles*; neither exists in the app yet, and both would
+  reach other dialogs, so ask before building them.
+- *Examples.* In `ops/identity.rs::create_app_credential_dialog` drop `.help_code(…)` and add the
+  two examples to the tooltip. `widgets::tip_blocks` trims every line and has no code block, so
+  YAML's indentation would be lost: add a `TipBlock::Code` (fenced by lines of three backticks,
+  kept verbatim, rendered as `<pre>` and styled under `.tip-card`), with a test. The example is
+  the same in both languages: keep it in one place rather than twice in `K::TipAccessRules`.
+  `K::AccessRulesHelp` loses its "For example:" in both languages and must stay within the
+  footnote limits (AGENTS.md, *Add a dialog field*). This is the only `help_code` caller: remove
+  `Field::help_code` and `.help-code` if nothing else uses them.
+- *Tooltip fit.* `InfoTip` keeps the card on screen assuming about 340px of height; the longer
+  card must not be clipped on a short window or a phone (measure it, or let it scroll). Open
+  question: the example can be copied today; check that the pointer can move into the card to
+  select it, and say so if it can't.
+- *Red check.* `Field::danger` is only used here, and its rule
+  (`.field.danger > label` in `style/main.css`) does not match a check's markup
+  (`.field.check.danger > .check-head > label`), so check what shows today. Style the label with
+  `--danger-ink` and the box with a `--danger` ring and fill, as `.ack input[type=checkbox]` does
+  when ticked, including the focus rules at the end of the file, which would otherwise repaint
+  it in the control colour.
+- *Now chip.* `components/datetime.rs::TimePicker`: add `ALARM_CLOCK` to
+  `components/mistica_icons.rs` from `IconAlarmClockLight` (`Telefonica/mistica-icons`, branch
+  `production`, light, Telefónica skin; copy the SVG paths, don't draw them) and make the button
+  a round chip with that icon, keeping `title` and adding `aria-label` (`K::Now`, `K::NowUtcHelp`,
+  which says it fills the UTC time). `.chip` is the sidebar's view switch: reuse its look under a
+  picker class without its sidebar sizing. The clock button next to it (`clock_icon`) must stay
+  clearly different. `TimePicker` is shared, so Key Manager's *Store Secret* and *Order Key* get
+  the chip too.
+- *Verify.* Dry run, nothing submitted: the dialog in English and Spanish, light and dark, phone
+  width; the tooltip's two examples with their indentation; the box ticked, unticked and focused;
+  *Now* in the three dialogs that have a time.
+
+## 145. Plugins that only admins manage
+
+**Goal.** `[plugins] enabled` is one list for every user: enabling `qos` or `trunk` gives each
+member the panel with its create, edit and delete actions. An operator wants some features
+*managed* by admins and only *used* by others: a user picks a QoS policy for a router gateway or
+a floating IP, but gets no Network QoS panel and creates, edits or deletes no policy.
+
+**Design (agreed with the user, 2026-12-03).** The user first suggested two plugin lists, one
+for admins and one for the rest. Agreed instead: keep `enabled` as the list of what the
+dashboard offers and add the plugins whose management needs the `admin` role:
+
+```toml
+[plugins]
+enabled = ["load-balancer", "orchestration", "qos", "trunk"]
+admin_managed = ["qos", "trunk"]
+```
+
+With two lists, leaving `qos` out of the users' one would also take away their QoS selects, so
+"use but not manage" needs a third state anyway; and two lists can disagree in ways that mean
+nothing (on for users, off for admins). `admin_managed` is empty by default, so today's
+configurations behave as before. Only `qos` and `trunk` may be listed, for now. Any other name,
+or one of the two that is not in `enabled`, stops start-up, as unknown plugin names do. Env:
+`MOONLIGHT_PLUGINS_ADMIN_MANAGED`.
+
+For a user without the role, in an `admin_managed` plugin:
+
+- the panel (Network QoS, Trunks) is hidden: not in the menu or its section page, not linked
+  from other pages, and its list, detail and count server functions answer *Forbidden*. No
+  read-only variant;
+- its write actions (`OsAction::plugins` names the plugin) are refused;
+- what only *uses* the feature stays: the *QoS Policy* selects (`ChoiceSet::QosPolicies`, the
+  project's own and the shared ones) and the policy shown on a router.
+
+Admins see and do what they do today.
+
+**This is not the security boundary**, and the user knows it: that layer is the roles and
+Neutron's `policy.yaml`, since anyone with a token can call Neutron directly. By default (check
+it on the target release) Neutron already lets only admins create QoS policies, while members
+may create trunks: the setting makes Moonlight stop offering what Neutron would refuse, or what
+the operator does not want offered, and `CONFIGURATION.md` and `SECURITY.md` must say that
+restricting trunks for real needs the Neutron policy too. A user still sees the policies shared
+with the project, in the selects: that is what sharing is for. Hiding a policy from users is
+done in Neutron, by not sharing it.
+
+**Implementation.**
+
+- `server/settings.rs`: `Plugins::admin_managed`, parsed by `plugins()`, checked to be a subset
+  of `enabled`, in the env table, with tests. `moonlight.conf.example`, `CONFIGURATION.md`.
+- `model`: `Capabilities` carries the list (set beside `plugins` in `api.rs::get_session_info`).
+  `needs::QOS` and `needs::TRUNK` gate both panels and uses today, so split them: the panels and
+  management actions need a new `Requires` (plugin enabled, and the role when admin managed;
+  like `Requires::Plugin`, the configuration part must not fail open), while `QOS_GATEWAY` and
+  `QOS_FIP` keep needing only the plugin and extensions. `components/nav.rs` uses the former,
+  and so must the actions in `ops/qos.rs`, `ops/trunks.rs` and wherever a policy or trunk is
+  linked.
+- `api.rs`: one gate beside `plugin_enabled` that also reads the role from the token
+  (`require_admin`, as the Admin dashboard does, not the cached capabilities). Call it in the
+  QoS and trunk list and detail functions, in `count_rows` and `panel_count`, and in
+  `run_action` for `action.plugins()`. Choice sets are not gated by it.
+- `panel_count` today checks no plugin for `/project/qos` (nor for some other plugin panels):
+  gate every plugin panel there while at it.
+- Admin › System › System Information lists the enabled plugins (`pages/admin.rs`): mark the
+  admin managed ones.
+- Tests: settings; `Requires` for member and admin, detection failed included; each refused
+  write; the QoS selects still offered to a member; nav and section cards for both.
+
+**Out of scope.** QoS is managed where it is today, Project › Network, shown to admins only; an
+Admin panel for every project's policies would be a separate item. Other plugins as admin
+managed (`firewall`, `load-balancer`…): later, if asked; their uses elsewhere need the same
+split of panel and use.
+
 ## Also pending (from the PoC)
 
+- Keep an eye on two advisories silenced in `deny.toml` on 2026-12-02; drop each entry as soon
+  as an upgrade allows it. RUSTSEC-2026-0543: `chrono` is unmaintained, no safe version; it comes
+  from Moonlight and from `openstack_sdk`, so watch the SDK's releases. RUSTSEC-2026-0620:
+  `curve25519-dalek` 4.1.3 (via `ssh-key` → `ed25519-dalek`) is wrong on AVX-512 when built with
+  nightly Rust only, so never ship a nightly build while it is there; watch `ssh-key` releases.
 - Validate `MOONLIGHT_WRITES=on` end to end on DevStack or a lab project.
 - OIDC login (Keystone WebSSO, Horizon's `WEBSSO_*` settings): item 80. Token renewal: item 77, discarded.
 - The login page's `<Title text=…>` closure (`pages/login.rs`) sometimes panics during SSR

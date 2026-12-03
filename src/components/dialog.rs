@@ -141,8 +141,6 @@ pub struct Field {
     /// A text area that can be filled from a local file of at most this many
     /// bytes, with a size counter (the customization script).
     pub from_file: Option<usize>,
-    /// A monospace example shown under the help (e.g. Access Rules' JSON/YAML).
-    pub help_code: Option<String>,
     /// A longer explanation behind an (i) beside the label ([`InfoTip`] text:
     /// lines, `- ` for list items), for fields that need examples.
     pub tip: Option<String>,
@@ -191,7 +189,6 @@ impl Field {
             show_if: None,
             empty_label: None,
             from_file: None,
-            help_code: None,
             tip: None,
             danger: false,
             short: false,
@@ -282,11 +279,6 @@ impl Field {
     /// An (i) beside the label that shows `text` on hover or focus.
     pub fn tip(mut self, text: impl Into<String>) -> Self {
         self.tip = Some(text.into());
-        self
-    }
-    /// A monospace example under the help text.
-    pub fn help_code(mut self, code: impl Into<String>) -> Self {
-        self.help_code = Some(code.into());
         self
     }
     /// The members editor (`member_rows::MemberRows`), starting with `rows`.
@@ -1432,7 +1424,6 @@ fn FieldView(
     let label = field.label.clone();
     let req = field.required;
     let help = field.help.clone();
-    let help_code = field.help_code.clone();
     let tip = field.tip.clone().map(|text| {
         let aria = format!("{}: {}", field.label, i18n.t(K::MoreInfo));
         view! { <InfoTip text=text label=aria id=id.clone()/> }
@@ -1670,7 +1661,6 @@ fn FieldView(
             {label_view}
             {control}
             {help.map(|h| view! { <small class="muted">{h}</small> })}
-            {help_code.map(|c| view! { <pre class="help-code">{c}</pre> })}
             {error_view}
         </div>
     }.into_any()

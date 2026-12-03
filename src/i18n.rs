@@ -1644,13 +1644,13 @@ translations! {
     ExpirationDate => "Expiration Date", "Fecha de caducidad";
     ExpirationTime => "Expiration Time", "Hora de caducidad";
     ExpirationHelp => "In UTC. Empty = never expires.", "En UTC. Vacío = no caduca.";
-    TipExpiration => "The expiration is a moment in **UTC**:\n- a date with no time means **00:00** UTC;\n- a time with no date means **today**;\n- both empty: it never expires.", "La caducidad es un momento en **UTC**:\n- una fecha sin hora significa las **00:00** UTC;\n- una hora sin fecha significa **hoy**;\n- ambas vacías: no caduca.";
+    TipExpirationDate => "The expiration day, in **UTC**; past days can't be picked:\n- empty, with a time set: **today**;\n- date and time both empty: it never expires.", "El día de caducidad, en **UTC**; no se pueden elegir días pasados:\n- vacío, con una hora puesta: **hoy**;\n- fecha y hora vacías: no caduca.";
+    TipExpirationTime => "The expiration time, in **UTC**:\n- empty, with a date set: **00:00**;\n- the alarm clock button fills in the current UTC time.", "La hora de caducidad, en **UTC**:\n- vacía, con una fecha puesta: las **00:00**;\n- el botón del despertador rellena la hora UTC actual.";
     AppCredRolesHelp => "Empty = all of your roles in the current project.", "Vacío = todos sus roles en el proyecto actual.";
     UnrestrictedDangerous => "Unrestricted (dangerous)", "Sin restricciones (peligroso)";
     UnrestrictedHelp => "Lets the credential create and delete other application credentials and trusts. Leave it off unless your application needs it.", "Permite a la credencial crear y eliminar otras credenciales de aplicación y confianzas. Déjelo desactivado salvo que su aplicación lo necesite.";
     PickDate => "Pick a date", "Elegir una fecha";
     PickTime => "Pick a time", "Elegir una hora";
-    Now => "Now", "Ahora";
     NowUtcHelp => "Fill in the current time, in UTC", "Rellenar la hora actual, en UTC";
     PreviousMonth => "Previous month", "Mes anterior";
     NextMonth => "Next month", "Mes siguiente";
@@ -1659,8 +1659,8 @@ translations! {
     Hour => "Hour", "Hora";
     Minute => "Minute", "Minuto";
     AccessRules => "Access Rules", "Reglas de acceso";
-    AccessRulesHelp => "Optional: a JSON or YAML list of the only calls the credential can make. For example:", "Opcional: una lista JSON o YAML de las únicas llamadas que puede hacer la credencial. Por ejemplo:";
-    TipAccessRules => "Each rule allows one kind of API call, and the credential can then make *only* the calls some rule allows:\n- `service`: the service type in the catalog, e.g. `compute`, `image`, `network`, `volumev3`.\n- `method`: the HTTP method, e.g. `GET`, `POST`, `DELETE`.\n- `path`: the API path without the endpoint's address; `*` matches one segment and `**` any number of them, e.g. `/v2.1/servers/*`.\nEmpty: no restriction, the credential can do whatever its roles allow.", "Cada regla permite un tipo de llamada a la API, y la credencial solo puede hacer las llamadas que permita *alguna* regla:\n- `service`: el tipo de servicio del catálogo, p. ej. `compute`, `image`, `network`, `volumev3`.\n- `method`: el método HTTP, p. ej. `GET`, `POST`, `DELETE`.\n- `path`: la ruta de la API sin la dirección del endpoint; `*` coincide con un segmento y `**` con cualquier número de ellos, p. ej. `/v2.1/servers/*`.\nVacío: sin restricción, la credencial puede hacer todo lo que le permitan sus roles.";
+    AccessRulesHelp => "Optional: a JSON or YAML list of the only calls the credential can make.", "Opcional: una lista JSON o YAML de las únicas llamadas que puede hacer la credencial.";
+    TipAccessRules => "Each rule allows one kind of API call, and the credential can then make *only* the calls some rule allows:\n- `service`: the service type in the catalog, e.g. `compute`, `image`, `network`, `volumev3`.\n- `method`: the HTTP method, e.g. `GET`, `POST`, `DELETE`.\n- `path`: the API path without the endpoint's address; `*` matches one segment and `**` any number of them, e.g. `/v2.1/servers/*`.\nEmpty: no restriction, the credential can do whatever its roles allow.\nThe same rule as JSON and as YAML:", "Cada regla permite un tipo de llamada a la API, y la credencial solo puede hacer las llamadas que permita *alguna* regla:\n- `service`: el tipo de servicio del catálogo, p. ej. `compute`, `image`, `network`, `volumev3`.\n- `method`: el método HTTP, p. ej. `GET`, `POST`, `DELETE`.\n- `path`: la ruta de la API sin la dirección del endpoint; `*` coincide con un segmento y `**` con cualquier número de ellos, p. ej. `/v2.1/servers/*`.\nVacío: sin restricción, la credencial puede hacer todo lo que le permitan sus roles.\nLa misma regla en JSON y en YAML:";
     AppCredHelp => "An application credential lets an application authenticate as you, with your roles in the current project (or some of them), without your password.", "Una credencial de aplicación permite a una aplicación autenticarse como usted, con sus roles en el proyecto actual (o parte de ellos), sin su contraseña.";
     VolumeMessages => "Messages", "Mensajes";
     MessageLevel => "Level", "Nivel";
