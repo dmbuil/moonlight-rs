@@ -6,6 +6,13 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.5] - 2026-12-03
+
+### Fixed
+
+- Test messages no longer print whole actions, which code scanning reported as cleartext
+  logging of secrets (test code only) [145].
+
 ## [1.0.4] - 2026-12-03
 
 ### Added

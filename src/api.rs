@@ -1921,14 +1921,16 @@ mod tests {
                 port_ids: vec![],
             },
         ];
-        for a in writes {
+        // Failures name the write by its position: printing an `OsAction` reads to
+        // code scanning as logging a secret, since some of its variants carry one.
+        for (i, a) in writes.into_iter().enumerate() {
             for a in [a.clone(), OsAction::Batch(vec![(id(), a)])] {
                 let plugins = a.managed_plugins();
-                assert_eq!(plugins.len(), 1, "{a:?}");
+                assert_eq!(plugins.len(), 1, "write {i}");
                 let e = manage_gate(plugins[0], &managed, false).unwrap_err();
-                assert_eq!(e.kind, ErrorKind::Forbidden, "{a:?}");
-                assert!(manage_gate(plugins[0], &managed, true).is_ok(), "admins: {a:?}");
-                assert!(manage_gate(plugins[0], &[], false).is_ok(), "not restricted: {a:?}");
+                assert_eq!(e.kind, ErrorKind::Forbidden, "write {i}");
+                assert!(manage_gate(plugins[0], &managed, true).is_ok(), "admins: write {i}");
+                assert!(manage_gate(plugins[0], &[], false).is_ok(), "not restricted: write {i}");
             }
         }
     }
@@ -1949,8 +1951,8 @@ mod tests {
                 qos_policy_id: Some("q".into()),
             },
         ] {
-            assert_eq!(a.plugins(), [Plugin::Qos], "still needs the plugin: {a:?}");
-            assert!(a.managed_plugins().is_empty(), "a member may: {a:?}");
+            assert_eq!(a.plugins(), [Plugin::Qos], "still needs the plugin");
+            assert!(a.managed_plugins().is_empty(), "a member may");
             assert!(OsAction::Batch(vec![("x".into(), a)]).managed_plugins().is_empty());
         }
     }
