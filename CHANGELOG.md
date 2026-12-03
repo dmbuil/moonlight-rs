@@ -6,6 +6,13 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.6] - 2026-12-03
+
+### Changed
+
+- `AGENTS.md`: `main` is protected, so every change goes on its own branch and through a pull
+  request.
+
 ## [1.0.5] - 2026-12-03
 
 ### Fixed
