@@ -462,7 +462,7 @@ fn l7(d: LoadBalancerDetail, tab: RwSignal<usize>) -> impl IntoView {
     ];
     let rule_columns = vec![
         col(K::L7Policy, |(p, _): &(LbL7Policy, LbL7Rule), _| p.name.clone()).sort_text(|(p, _)| p.name.clone()),
-        col(K::RuleType, |(_, r): &(LbL7Policy, LbL7Rule), _| mono(r.rule_type.clone())),
+        col(K::Type, |(_, r): &(LbL7Policy, LbL7Rule), _| mono(r.rule_type.clone())),
         col(K::CompareType, |(_, r): &(LbL7Policy, LbL7Rule), _| mono(r.compare_type.clone())),
         col(K::L7Key, |(_, r): &(LbL7Policy, LbL7Rule), _| mono(dash(r.key.clone()))),
         col(K::Value, |(_, r): &(LbL7Policy, LbL7Rule), _| mono(r.value.clone())),

@@ -53,6 +53,9 @@ pub struct Config {
     pub change_password_url: Option<String>,
     /// `[plugins] enabled`: opt-in panels (Octavia, Heat…).
     pub plugins: Vec<crate::model::Plugin>,
+    /// `[plugins] admin_managed`: the enabled plugins whose panel and writes need the
+    /// `admin` role; what only uses them stays for everyone.
+    pub admin_managed: Vec<crate::model::Plugin>,
     /// `[keystone] interface`: `public`, `internal` or `admin`.
     pub interface: String,
     /// `[tls]`: CA bundle path and certificate verification.

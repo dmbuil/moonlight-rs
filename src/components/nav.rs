@@ -47,8 +47,12 @@ impl Group {
     }
 }
 
-/// Whether the page at `path` is available; unknown paths are.
+/// Whether the page at `path` is available; unknown paths are. A section page needs its group to
+/// show at least one panel.
 pub fn available(path: &str, c: &Capabilities) -> bool {
+    if let Some(g) = section(path) {
+        return g.visible(c).is_some();
+    }
     active(path).is_none_or(|(g, p)| g.requires.met(c) && p.requires.met(c))
 }
 
@@ -59,6 +63,13 @@ pub fn available(path: &str, c: &Capabilities) -> bool {
 pub fn unavailable(path: &str, c: &Capabilities) -> Option<ErrorKind> {
     if available(path, c) {
         return None;
+    }
+    if let Some(g) = section(path) {
+        return Some(if g.requires.lacks_role(c) {
+            ErrorKind::Forbidden
+        } else {
+            ErrorKind::ServiceUnavailable
+        });
     }
     let lacks_role = active(path).is_some_and(|(g, p)| g.requires.lacks_role(c) || p.requires.lacks_role(c));
     Some(if lacks_role {
@@ -247,6 +258,76 @@ pub const ADMIN_NAV: &[Group] = &[
     },
 ];
 
+/// The name of a group in the URL of its section page.
+pub fn slug(label: K) -> &'static str {
+    match label {
+        K::Compute => "compute",
+        K::VolumesGroup | K::VolumeAdminGroup => "volumes",
+        K::NetworkGroup => "network",
+        K::KeyManager => "key_manager",
+        K::Orchestration => "orchestration",
+        K::Monitoring => "monitoring",
+        K::System => "system",
+        K::Identity => "identity",
+        _ => "",
+    }
+}
+
+/// The path of a group's section page (its intro to the panels), under its dashboard.
+pub fn section_path(dashboard: K, group: &Group) -> String {
+    format!("{}/section/{}", base_path(dashboard), slug(group.label))
+}
+
+/// The path prefix of a dashboard.
+fn base_path(dashboard: K) -> &'static str {
+    match dashboard {
+        K::Admin => "/admin",
+        K::Identity => "/identity",
+        _ => "/project",
+    }
+}
+
+/// A dashboard's groups that are shown as sections, each with its own page: all but the first,
+/// which is the flat *General* items. Identity's one group is a section too (under *Management*).
+pub fn sections(dashboard: K) -> &'static [Group] {
+    match dashboard {
+        K::Admin => &ADMIN_NAV[1..],
+        K::Identity => IDENTITY_NAV,
+        _ => &PROJECT_NAV[1..],
+    }
+}
+
+/// The group whose section page `path` is (`/project/section/compute`), if it is one.
+pub fn section(path: &str) -> Option<&'static Group> {
+    let dash = dashboard(path).0;
+    let slug_in = path
+        .trim_end_matches('/')
+        .strip_prefix(base_path(dash))?
+        .strip_prefix("/section/")?;
+    sections(dash).iter().find(|g| slug(g.label) == slug_in)
+}
+
+/// Whether `href` is one of the Project panels the sidebar lists under *Management*.
+pub fn managed(href: &str) -> bool {
+    matches!(href, "/project/quotas" | "/project/api_access")
+}
+
+/// The view (the sidebar's *Project* or *Admin* menu) a path belongs to. `None` for the
+/// *Management* pages, which both menus list: they keep the view the user was in.
+pub fn view_of(path: &str) -> Option<K> {
+    let path = path.trim_end_matches('/');
+    match dashboard(path).0 {
+        K::Identity => None,
+        _ if managed(path) => None,
+        dash => Some(dash),
+    }
+}
+
+/// The group a path belongs to, on a panel's page (and detail pages) or on its own section page.
+pub fn active_group(path: &str) -> Option<&'static Group> {
+    section(path).or_else(|| active(path).map(|(g, _)| g))
+}
+
 /// The dashboard a path belongs to: its name and menu.
 pub fn dashboard(path: &str) -> (K, &'static [Group]) {
     if path == "/identity" || path.starts_with("/identity/") {
@@ -282,6 +363,58 @@ pub fn active(path: &str) -> Option<(&'static Group, &'static Panel)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn section_pages_are_found_by_their_path() {
+        assert_eq!(section("/project/section/compute").map(|g| g.label), Some(K::Compute));
+        assert_eq!(
+            section("/project/section/volumes/").map(|g| g.label),
+            Some(K::VolumesGroup)
+        );
+        assert_eq!(
+            section("/admin/section/volumes").map(|g| g.label),
+            Some(K::VolumeAdminGroup)
+        );
+        assert_eq!(section("/admin/section/system").map(|g| g.label), Some(K::System));
+        assert!(
+            section("/project/section/system").is_none(),
+            "System is the Admin dashboard's"
+        );
+        assert!(section("/project/section/").is_none());
+        assert_eq!(
+            active_group("/project/section/network").map(|g| g.label),
+            Some(K::NetworkGroup)
+        );
+        assert_eq!(
+            active_group("/project/networks/n1").map(|g| g.label),
+            Some(K::NetworkGroup)
+        );
+    }
+
+    #[test]
+    fn every_section_has_a_slug_that_finds_it() {
+        for dash in [K::Project, K::Admin, K::Identity] {
+            for g in sections(dash) {
+                assert!(!slug(g.label).is_empty(), "{:?}", g.label);
+                assert_eq!(section(&section_path(dash, g)), Some(g));
+            }
+        }
+    }
+
+    #[test]
+    fn management_pages_keep_the_current_view() {
+        assert_eq!(view_of("/project"), Some(K::Project));
+        assert_eq!(view_of("/project/instances/i1"), Some(K::Project));
+        assert_eq!(view_of("/admin/flavors"), Some(K::Admin));
+        for path in [
+            "/project/quotas",
+            "/project/api_access/",
+            "/identity/users",
+            "/identity/section/identity",
+        ] {
+            assert_eq!(view_of(path), None, "{path}");
+        }
+    }
 
     #[test]
     fn hrefs_are_unique() {
@@ -425,6 +558,56 @@ mod tests {
         assert_eq!(
             active("/project/alarms/a1").map(|(g, p)| (g.label, p.label)),
             Some((K::Monitoring, K::Alarms))
+        );
+    }
+
+    #[test]
+    fn admin_managed_plugins_show_their_panels_to_admins_only() {
+        let with = |roles: &[&str]| Capabilities {
+            plugins: vec![Plugin::Qos, Plugin::Trunk],
+            admin_managed: vec![Plugin::Qos, Plugin::Trunk],
+            roles: roles.iter().map(|r| r.to_string()).collect(),
+            ..caps(&["compute", "network"], &["qos", "qos-fip", "qos-gateway-ip", "trunk"])
+        };
+        // The menu and the section page's cards both list `Group::visible`.
+        let network = |c: &Capabilities| -> Vec<&'static str> {
+            let g = PROJECT_NAV.iter().find(|g| g.label == K::NetworkGroup).unwrap();
+            g.visible(c).unwrap().iter().map(|p| p.href).collect()
+        };
+        let (member, admin) = (with(&["member"]), with(&["admin", "member"]));
+        for href in ["/project/qos", "/project/trunks"] {
+            assert!(!network(&member).contains(&href), "{href}");
+            assert!(network(&admin).contains(&href), "{href}");
+            assert_eq!(
+                unavailable(&format!("{href}/x"), &member),
+                Some(ErrorKind::Forbidden),
+                "the detail page too, as a missing role"
+            );
+            assert_eq!(unavailable(href, &admin), None);
+            let unrestricted = Capabilities {
+                admin_managed: vec![],
+                ..member.clone()
+            };
+            assert!(available(href, &unrestricted), "{href}: not listed, everyone manages");
+            // Detection failed: the restriction is configuration, so it stays.
+            let unknown = |c: &Capabilities| Capabilities {
+                known: false,
+                ..c.clone()
+            };
+            assert!(!available(href, &unknown(&member)), "{href}");
+            assert!(available(href, &unknown(&admin)), "{href}");
+        }
+        for uses in [crate::model::needs::QOS_GATEWAY, crate::model::needs::QOS_FIP] {
+            assert!(uses.met(&member), "a member still picks a QoS policy");
+        }
+        let disabled = Capabilities {
+            plugins: vec![],
+            ..member
+        };
+        assert_eq!(
+            unavailable("/project/qos", &disabled),
+            Some(ErrorKind::ServiceUnavailable),
+            "off is off, not a missing role"
         );
     }
 

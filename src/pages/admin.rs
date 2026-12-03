@@ -184,7 +184,7 @@ pub fn SystemInfoPage() -> impl IntoView {
 fn usage_columns() -> Vec<Col<ProjectUsage>> {
     vec![
         // Horizon's "(Deleted)" after a project Keystone no longer has.
-        col(K::ProjectName, |p: &ProjectUsage, l| {
+        col(K::Project, |p: &ProjectUsage, l| {
             if p.deleted {
                 format!("{} {}", p.project, t(l, K::DeletedSuffix))
             } else {
@@ -304,7 +304,7 @@ fn admin_instance_columns(boot: BootImages) -> Vec<Col<Owned<Instance>>> {
         host_col(),
         // Horizon's padlock before the name, as Project › Instances.
         lift(col(K::Name, |i: &Instance, _| crate::pages::instances::name_cell(i)).sort_text(|i| i.name.clone())),
-        lift(col(K::ImageName, move |i: &Instance, l| late_image_cell(i, l, boot)).sort_text(|i| i.image_name.clone().unwrap_or_default())),
+        lift(col(K::Image, move |i: &Instance, l| late_image_cell(i, l, boot)).sort_text(|i| i.image_name.clone().unwrap_or_default())),
         lift(col(K::IpAddress, |i: &Instance, _| view! { <IpList addresses=i.addresses.clone()/> })),
         lift(col(K::Flavor, |i: &Instance, _| view! { <FlavorPopover flavor=i.flavor.clone() key=i.id.clone()/> }).sort_text(|i| i.flavor_name.clone())),
         lift(col(K::Status, |i: &Instance, l| view! { <Pill tone=Tone::server(&i.status) label=server_status(l, &i.status)/> }).sort_text(|i| i.status.clone())),
@@ -580,7 +580,7 @@ fn snapshot_columns(late: LateNames) -> Vec<Col<Owned<Snapshot>>> {
                 .class("num"),
         ),
         lift(col(K::Status, |s: &Snapshot, l| status_pill(&s.status, l)).sort_text(|s| s.status.clone())),
-        lift(col(K::VolumeName, move |s: &Snapshot, _| match &s.volume_name {
+        lift(col(K::Volume, move |s: &Snapshot, _| match &s.volume_name {
             Some(n) => link(format!("/project/volumes/{}", s.volume_id), n.clone()),
             None => {
                 let (href, id) = (format!("/project/volumes/{}", s.volume_id), s.volume_id.clone());
@@ -761,7 +761,7 @@ pub fn AdminGroupTypesPage() -> impl IntoView {
 /// each flavor's menu.
 fn flavor_columns() -> Vec<Col<FlavorRow>> {
     let mut cols = vec![
-        col(K::FlavorName, |f: &FlavorRow, _| f.name.clone()).sort_text(|f| f.name.clone()),
+        col(K::Name, |f: &FlavorRow, _| f.name.clone()).sort_text(|f| f.name.clone()),
         col(K::Vcpus, |f: &FlavorRow, _| f.vcpus.to_string()).sort_num(|f| f.vcpus).class("num"),
         col(K::Ram, |f: &FlavorRow, _| fmt_amount(f.ram_mb, QuotaUnit::Mib)).sort_num(|f| f.ram_mb).class("num"),
         col(K::RootDisk, |f: &FlavorRow, _| format!("{} GB", f.disk_gb)).sort_num(|f| f.disk_gb).class("num"),
@@ -873,8 +873,7 @@ fn admin_network_columns() -> Vec<Col<Owned<NetworkRow>>> {
         // `provider:network_type` comes only to admins; Neutron can't sort by it, so the
         // header has no server key and the column sorts the page.
         lift(
-            col(K::NetworkType, |n: &NetworkRow, _| dash(network_type(n)))
-                .sort_text(|n| network_type(n).unwrap_or_default()),
+            col(K::Type, |n: &NetworkRow, _| dash(network_type(n))).sort_text(|n| network_type(n).unwrap_or_default()),
         ),
         lift(col(
             K::Subnets,
@@ -1699,7 +1698,7 @@ fn defaults_tab(s: QuotaService) -> K {
 /// its default limit (`-1` shown as unlimited).
 fn default_columns(service: QuotaService) -> Vec<Col<QuotaRow>> {
     vec![
-        col(K::QuotaName, move |r: &QuotaRow, l| quota_label(l, service, &r.key)).sort_text(|r| r.key.clone()),
+        col(K::Name, move |r: &QuotaRow, l| quota_label(l, service, &r.key)).sort_text(|r| r.key.clone()),
         col(K::QuotaLimit, move |r: &QuotaRow, l| {
             r.limit.map_or_else(
                 || t(l, K::Unlimited).to_string(),
@@ -1911,6 +1910,24 @@ fn agent_search(a: &NetworkAgent) -> String {
     )
 }
 
+/// *Enabled plugins* in the modules card: their names, `-` for none, marking those
+/// `[plugins] admin_managed` restricts.
+fn enabled_plugins(lang: Lang, c: &Capabilities) -> String {
+    let names: Vec<String> = c
+        .plugins
+        .iter()
+        .map(|p| match c.admin_managed.contains(p) {
+            true => format!("{} ({})", p.name(), t(lang, K::AdminManaged)),
+            false => p.name().to_string(),
+        })
+        .collect();
+    if names.is_empty() {
+        "-".to_string()
+    } else {
+        names.join(", ")
+    }
+}
+
 /// What Moonlight detected in this project and region, and which panels it
 /// hides because of it: operator information, so an Admin tab
 /// rather than part of Project › API Access.
@@ -1932,12 +1949,13 @@ pub fn ModulesCard() -> impl IntoView {
             .collect();
         let mut exts = c.network_extensions.clone();
         exts.sort();
+        let plugins = enabled_plugins(i18n.lang(), &c);
         view! {
             <Card title=K::Modules>
                 <Kv label=K::ComputeApi>{format!("≤ {}", mv(c.compute_mv))}</Kv>
                 <Kv label=K::VolumeApi>{format!("≤ {}", mv(c.volume_mv))}</Kv>
                 <Kv label=K::LoadBalancerApi>{format!("≤ {}", mv(c.lb_mv))}</Kv>
-                <Kv label=K::Plugins>{if c.plugins.is_empty() { "-".to_string() } else { c.plugins.iter().map(|p| p.name()).collect::<Vec<_>>().join(", ") }}</Kv>
+                <Kv label=K::Plugins>{plugins}</Kv>
                 <Kv label=K::HiddenPanels>{if hidden.is_empty() { "-".to_string() } else { hidden.join(", ") }}</Kv>
                 <Kv label=K::NetworkExtensions><span class="mono small">{exts.join(" ")}</span></Kv>
             </Card>
@@ -1955,6 +1973,15 @@ mod tests {
             rows: vec![],
             error: None,
         })
+    }
+
+    #[test]
+    fn enabled_plugins_mark_the_admin_managed_ones() {
+        let mut c = Capabilities::default();
+        assert_eq!(enabled_plugins(Lang::EnUs, &c), "-");
+        c.plugins = vec![Plugin::Qos, Plugin::Firewall];
+        c.admin_managed = vec![Plugin::Qos];
+        assert_eq!(enabled_plugins(Lang::EnUs, &c), "qos (managed by admins), firewall");
     }
 
     #[test]
@@ -2082,11 +2109,11 @@ mod tests {
         let headers: Vec<K> = admin_network_columns().iter().map(|c| c.header).collect();
         assert_eq!(
             headers[..3],
-            [K::Project, K::Name, K::NetworkType],
+            [K::Project, K::Name, K::Type],
             "the type follows the name"
         );
         assert!(
-            crate::components::pager::server_key(K::NetworkType).is_none(),
+            crate::components::pager::server_key(K::Type).is_none(),
             "Neutron doesn't sort by provider:network_type: the column sorts the page"
         );
         assert!(admin_network_search(&o).contains("vlan"));

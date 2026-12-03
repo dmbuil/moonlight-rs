@@ -33,7 +33,7 @@ pub fn FirewallTabs(active: usize) -> impl IntoView {
     view! {
         <div class="tabs" role="tablist">
             {TABS.iter().enumerate().map(|(i, &(k, href))| view! {
-                <A href=href attr:role="tab" attr:aria-selected=(i == active).to_string() attr:class=if i == active { "active" } else { "" }>
+                <A href=href exact=true attr:role="tab" attr:aria-selected=(i == active).to_string() attr:class=if i == active { "active" } else { "" }>
                     {move || i18n.t(k)}
                 </A>
             }).collect_view()}

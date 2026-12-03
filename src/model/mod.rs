@@ -113,6 +113,11 @@ impl Plugin {
         Plugin::Firewall,
     ];
 
+    /// The plugins `[plugins] admin_managed` may name. Others would first need their
+    /// uses elsewhere told apart from their management (`Requires::Manages`,
+    /// `OsAction::managed_plugins`).
+    pub const ADMIN_MANAGEABLE: [Plugin; 2] = [Plugin::Qos, Plugin::Trunk];
+
     /// The name used in `moonlight.conf` (for services, also the catalog type).
     pub fn name(self) -> &'static str {
         match self {
@@ -153,6 +158,9 @@ pub struct Capabilities {
     /// Enabled in `moonlight.conf`; enforced even when detection failed.
     #[serde(default)]
     pub plugins: Vec<Plugin>,
+    /// `[plugins] admin_managed`: configuration, added per request like `plugins`.
+    #[serde(default)]
+    pub admin_managed: Vec<Plugin>,
     /// Role names on the scoped token (implied roles included), lowercase.
     #[serde(default)]
     pub roles: Vec<String>,
@@ -201,6 +209,10 @@ pub enum Requires {
     /// Enabled in `[plugins] enabled`: configuration, so checked even when
     /// detection failed (it does not fail open).
     Plugin(Plugin),
+    /// The plugin's panel and writes: enabled and, when `[plugins] admin_managed`
+    /// names it, the `admin` role. Doesn't fail open. Using what the plugin offers
+    /// (a QoS policy in a select) needs only [`Requires::Plugin`].
+    Manages(Plugin),
     /// Glance has this import method enabled (`web-download`). Fails open when
     /// the list could not be read, like the microversions.
     ImageImport(&'static str),
@@ -214,12 +226,14 @@ pub enum Requires {
 
 impl Requires {
     /// Whether the cloud offers this. Fails open on what wasn't detected (no
-    /// version range, `known: false`), except [`Requires::Plugin`], which is opt-in.
+    /// version range, `known: false`), except [`Requires::Plugin`], which is opt-in,
+    /// and [`Requires::Manages`].
     pub fn met(&self, c: &Capabilities) -> bool {
         // A service that reports no version range (or none discovered) passes.
         let at_least = |have: Option<(u16, u16)>, want: (u16, u16)| have.is_none_or(|h| h >= want);
         match *self {
             Requires::Plugin(p) => c.plugins.contains(&p),
+            Requires::Manages(p) => c.plugins.contains(&p) && !self.lacks_role(c),
             Requires::MultiDomain => c.multidomain,
             Requires::All(list) => list.iter().all(|r| r.met(c)),
             // Detection failed: everything the cloud may offer passes.
@@ -235,11 +249,23 @@ impl Requires {
         }
     }
 
+    /// The plugins this names, so a panel's requirement says which settings gate it.
+    pub fn plugins(&self) -> Vec<Plugin> {
+        match *self {
+            Requires::Plugin(p) | Requires::Manages(p) => vec![p],
+            Requires::All(list) => list.iter().flat_map(Requires::plugins).collect(),
+            _ => vec![],
+        }
+    }
+
     /// Whether a role this needs is missing, as opposed to a service, version
     /// or setting: the user is refused something the cloud has.
     pub fn lacks_role(&self, c: &Capabilities) -> bool {
         match *self {
             Requires::AnyRole(_) => !self.met(c),
+            Requires::Manages(p) => {
+                c.plugins.contains(&p) && c.admin_managed.contains(&p) && !c.roles.iter().any(|r| r == "admin")
+            }
             Requires::All(list) => list.iter().any(|r| r.lacks_role(c)),
             _ => false,
         }
@@ -286,8 +312,9 @@ pub mod needs {
     pub const PORT_FORWARDING: Requires = Requires::NetExt("floating-ip-port-forwarding");
     /// Port *ranges* in port forwarding (Neutron extension of that name).
     pub const PORT_FORWARDING_RANGES: Requires = Requires::NetExt("floating-ip-port-forwarding-port-ranges");
-    /// Network QoS panel, and QoS policies on router gateways and floating IPs.
-    pub const QOS: Requires = Requires::All(&[Requires::Plugin(super::Plugin::Qos), Requires::NetExt("qos")]);
+    /// Network QoS panel, its policies and rules. Using a policy elsewhere is
+    /// [`QOS_GATEWAY`] and [`QOS_FIP`].
+    pub const QOS: Requires = Requires::All(&[Requires::Manages(super::Plugin::Qos), Requires::NetExt("qos")]);
     /// *QoS Policy* on a router's external gateway (`qos-gateway-ip`).
     pub const QOS_GATEWAY: Requires = Requires::All(&[
         Requires::Plugin(super::Plugin::Qos),
@@ -320,8 +347,8 @@ pub mod needs {
         Requires::Plugin(super::Plugin::Backup),
         Requires::Service("block-storage"),
     ]);
-    /// Trunks panel.
-    pub const TRUNK: Requires = Requires::All(&[Requires::Plugin(super::Plugin::Trunk), Requires::NetExt("trunk")]);
+    /// Trunks panels (Project and Admin), their trunks and subports.
+    pub const TRUNK: Requires = Requires::All(&[Requires::Manages(super::Plugin::Trunk), Requires::NetExt("trunk")]);
     /// Network › Firewall (FWaaS v2).
     pub const FIREWALL: Requires =
         Requires::All(&[Requires::Plugin(super::Plugin::Firewall), Requires::NetExt("fwaas_v2")]);

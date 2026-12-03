@@ -1,23 +1,31 @@
-/* Moonlight — palette taken from the corporate Horizon theme:
-   utility bar #2b3447, primary bar #0066ff, secondary bar #f7f7ff. */
+/* Moonlight — Mística, the Telefónica design system (mistica-web, skin `telefonica`), in a
+   Cloud Portal layout: a blue top bar and a left sidebar. Mockup: new-branding/mockup/. */
+
+/* Telefonica Sans, from mistica-web assets/fonts (MIT). */
+@font-face { font-family: "Telefonica Sans"; font-style: normal; font-weight: 300; font-display: swap; src: url("/fonts/Telefonica_Sans_Light.woff2") format("woff2"); }
+@font-face { font-family: "Telefonica Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/Telefonica_Sans_Regular.woff2") format("woff2"); }
+@font-face { font-family: "Telefonica Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/Telefonica_Sans_Medium.woff2") format("woff2"); }
+@font-face { font-family: "Telefonica Sans"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/Telefonica_Sans_Bold.woff2") format("woff2"); }
 
 :root {
   /* Every colour is a token with its light and dark value: `light-dark()` picks
      one from `color-scheme`, which follows the OS unless `data-theme` (set from
      the `ml_theme` cookie during SSR) forces it. */
   color-scheme: light dark;
-  --ink: light-dark(#1f2937, #e6e9ef);
-  --ink-2: light-dark(#4b5563, #b6bfcc);
-  --ink-3: light-dark(#6b7280, #8f99a8);
-  --line: light-dark(#e5e7eb, #2b3443);
-  --line-2: light-dark(#d1d5db, #3b4557);
-  --bg: light-dark(#ffffff, #11151c);
-  --bg-soft: light-dark(#f5f6f8, #171d27);
+  /* Mística greys: grey9 #031A34 … grey1 #F7F7FF; dark: #000522 background, #00182F containers. */
+  --ink: light-dark(#031A34, #F7F7FF);
+  --ink-2: light-dark(#58617A, #B0B6CA);
+  --ink-3: light-dark(#6E7894, #8F97AF);
+  --line: light-dark(#D1D5E4, rgba(255,255,255,.2));        /* dark: Mística divider, white 20% */
+  --line-2: light-dark(#B0B6CA, #6E7894);                   /* dark: borderHigh */
+  --bg: light-dark(#FFFFFF, #000522);
+  --bg-soft: light-dark(#F7F7FF, #00182F);
   /* Raised surfaces: menus, dialogs, popovers, inputs, buttons. */
-  --surface: light-dark(#ffffff, #1b2230);
-  --utility: #2b3447;
-  --utility-ink: #d6dbe6;
-  --utility-line: light-dark(transparent, #3b4557);
+  --surface: light-dark(#FFFFFF, #00182F);
+  /* The top bar: Mística's navigationBarBackground. */
+  --topbar: light-dark(#0066FF, #000522);
+  --topbar-line: light-dark(transparent, rgba(255,255,255,.14));
+  --sidebar-w: 256px;
   /* Login page: one image per theme. `light-dark()` only takes colours, so the dark
      image is a layer over the light one and the rules below set its opacity (0 light, 1 dark);
      the opacity eases, so a theme switch crossfades. Each colour is its image's own backdrop,
@@ -25,46 +33,56 @@
   --login-bg-light: #4c4242;
   --login-bg-dark: #041934;
   --login-dark-layer: 0;
-  --primary: #0066ff;
-  --primary-dark: #0050c8;
+  --primary: #0066FF;
+  --primary-dark: #0356C9;
   --primary-ink: #ffffff;
-  /* Brand blue as text/indicator: #0066ff is below 4.5:1 on the dark background. */
-  --accent: light-dark(#0066ff, #5c9dff);
-  --accent-hover: light-dark(#0050c8, #8bb8ff);
-  --selected-bg: light-dark(#eef4ff, #1d2b45);
-  --focus-ring: light-dark(rgba(0,102,255,.15), rgba(92,157,255,.3));
-  --secondary: light-dark(#f7f7ff, #161c2a);
-  --th-bg: light-dark(#f9fafb, #161c26);
-  --row-line: light-dark(#f0f1f3, #222a36);
-  --row-hover: light-dark(#fafbff, #1a2130);
-  --shadow: light-dark(rgba(15,23,42,.18), rgba(0,0,0,.5));
-  --shadow-strong: light-dark(rgba(15,23,42,.3), rgba(0,0,0,.6));
-  --backdrop: light-dark(rgba(15,23,42,.45), rgba(0,0,0,.6));
-  --ok: light-dark(#15803d, #4ade80);    --ok-bg: light-dark(#dcfce7, #12301f);
-  --off: light-dark(#374151, #cbd5e1);   --off-bg: light-dark(#e5e7eb, #2a3240);
-  --warn: light-dark(#92400e, #fbbf24);  --warn-bg: light-dark(#fef3c7, #3a2a0c);
-  --err: light-dark(#991b1b, #fca5a5);   --err-bg: light-dark(#fee2e2, #3d1818);
-  --info: light-dark(#1e40af, #93c5fd);  --info-bg: light-dark(#dbeafe, #172a4a);
+  /* Brand blue as text/indicator: #0066FF is below 4.5:1 on the dark background. */
+  --accent: light-dark(#0066FF, #227AFF);
+  --accent-hover: light-dark(#0356C9, #80B3FF);
+  --selected-bg: light-dark(#E5F0FF, #00264D);
+  --focus-ring: light-dark(rgba(0,102,255,.18), rgba(34,122,255,.35));
+  --secondary: light-dark(#F7F7FF, #00182F);
+  --th-bg: light-dark(#F7F7FF, #00182F);
+  --row-line: light-dark(#E8EAF2, rgba(255,255,255,.08));
+  --row-hover: light-dark(rgba(3,86,201,.04), rgba(255,255,255,.04));
+  --side-hover: light-dark(rgba(3,86,201,.05), rgba(255,255,255,.06));
+  --side-press: light-dark(rgba(3,86,201,.08), rgba(255,255,255,.1));
+  --side-sel: light-dark(rgba(0,102,255,.08), #00264D);
+  --hover: light-dark(rgba(3,86,201,.06), rgba(255,255,255,.06));
+  --shadow: light-dark(rgba(3,26,52,.16), rgba(0,0,0,.6));
+  --shadow-strong: light-dark(rgba(3,26,52,.28), rgba(0,0,0,.7));
+  --backdrop: light-dark(rgba(3,26,52,.5), rgba(0,0,0,.65));
+  /* Status: Mística turquoise (ok), yellow (warning), coral (error), blue (info), darkened
+     where the palette's tone is below 4.5:1 as text. */
+  --ok: light-dark(#2F6B6E, #75C0C7);    --ok-bg: light-dark(#E2F4F5, #00264D);
+  --off: light-dark(#58617A, #B0B6CA);   --off-bg: light-dark(#EEF0F6, #00264D);
+  --warn: light-dark(#755C1B, #E4C35C);  --warn-bg: light-dark(#FCF7DB, #00264D);
+  --err: light-dark(#B3261B, #D6786B);   --err-bg: light-dark(#F9EEED, #00264D);
+  --info: light-dark(#0356C9, #80B3FF);  --info-bg: light-dark(#E5F0FF, #00264D);
   /* Fills keep white text readable in both themes; *-ink is for red/amber text. */
-  --danger: #dc2626;
-  --danger-dark: #b91c1c;
-  --danger-ink: light-dark(#b91c1c, #f87171);
-  --warn-ink: light-dark(#b45309, #fbbf24);
-  --alert-err-bg: light-dark(#fef2f2, #2a1414);   --alert-err-line: light-dark(#fecaca, #5c2424);   --alert-err-ink: light-dark(#7f1d1d, #fecaca);
-  --alert-info-bg: light-dark(#eff6ff, #13213a);  --alert-info-line: light-dark(#bfdbfe, #24406b);  --alert-info-ink: light-dark(#1e3a8a, #bfdbfe);
-  --alert-warn-bg: light-dark(#fffbeb, #2a2010);  --alert-warn-line: light-dark(#fde68a, #5c4514);  --alert-warn-ink: light-dark(#78350f, #fde68a);
-  --alert-ok-bg: light-dark(#f0fdf4, #10241a);    --alert-ok-line: light-dark(#bbf7d0, #1f4d33);    --alert-ok-ink: light-dark(#14532d, #bbf7d0);
-  --skeleton-a: light-dark(#f1f3f6, #1b2230);
-  --skeleton-b: light-dark(#e7eaef, #252e3d);
-  --donut-track: light-dark(#eeeeee, #262e3b);
-  --donut-track-line: light-dark(#e2e2e2, #2f3847);
-  --donut-high: #f59e0b;
-  --busy-track: light-dark(#e5edff, #1d2b45);
-  --busy-stripe: light-dark(#7aa7ff, #3d6bc0);
-  --code-bg: light-dark(#0f172a, #0b0f16);
-  --code-ink: #e2e8f0;
-  --lock: light-dark(#9ca3af, #6b7280);
-  --radius: 8px;
+  --danger: #D22A1E;
+  --danger-dark: #A8221A;
+  --danger-ink: light-dark(#C82C1E, #D6786B);
+  --warn-ink: light-dark(#755C1B, #E4C35C);
+  /* Dark alerts: Mística's flat low background (#00264D), the kind shown by the border, text in the page's ink. */
+  --alert-err-bg: light-dark(#F9EEED, #00264D);   --alert-err-line: light-dark(#D6786B, #D6786B);   --alert-err-ink: light-dark(#843C34, #F7F7FF);
+  --alert-info-bg: light-dark(#E5F0FF, #00264D);  --alert-info-line: light-dark(#0066FF, #227AFF);  --alert-info-ink: light-dark(#031A34, #F7F7FF);
+  --alert-warn-bg: light-dark(#FCF7DB, #00264D);  --alert-warn-line: light-dark(#E4C35C, #E4C35C);  --alert-warn-ink: light-dark(#473515, #F7F7FF);
+  --alert-ok-bg: light-dark(#EBFFFF, #00264D);    --alert-ok-line: light-dark(#75C0C7, #75C0C7);    --alert-ok-ink: light-dark(#253D3C, #F7F7FF);
+  --skeleton-a: light-dark(#F7F7FF, #00182F);
+  --skeleton-b: light-dark(#E8EAF2, #00264D);
+  --donut-track: light-dark(#EEF0F6, #00264D);
+  --donut-track-line: light-dark(#E2E5EF, #0B2F55);
+  --donut-high: #EAC344;
+  --busy-track: light-dark(#E5F0FF, #00264D);
+  --busy-stripe: light-dark(#80B3FF, #227AFF);
+  --code-bg: light-dark(#031A34, #00101F);
+  --code-ink: #E5F0FF;
+  --lock: light-dark(#8F97AF, #6E7894);
+  /* Mística radii: pill buttons and tags, 12px inputs and popups, 16px containers. */
+  --r-pill: 999px;
+  --r-input: 10px;
+  --radius: 12px;
   --font: "Telefonica Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* Motion: short, no bounce; 0ms under reduced motion (below). */
@@ -84,7 +102,7 @@
 html, body { margin: 0; }
 body {
   font-family: var(--font);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.45;
   color: var(--ink);
   background: var(--bg);
@@ -109,47 +127,48 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 .sg-rules > li + li { margin-top: 8px; }
 .sg-rules ul { margin-top: 2px; font-size: 12px; }
 
-/* ---------- Header ---------- */
-.header { position: sticky; top: 0; z-index: 20; }
-
-.utility-bar {
-  display: flex; align-items: center; gap: 4px;
-  min-height: 36px; padding: 0 12px;
-  background: var(--utility); color: var(--utility-ink); font-size: 13px;
-  border-bottom: 1px solid var(--utility-line);
+/* ---------- Top bar (Cloud Portal: 56px, brand blue) ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px;
+  height: 56px; padding: 0 12px 0 16px; background: var(--topbar); color: #fff;
+  border-bottom: 1px solid var(--topbar-line);
 }
-.brand { display: flex; align-items: center; gap: 8px; color: #fff; margin-right: 18px; }
+.nav-toggle {
+  display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none;
+  border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer;
+}
+.nav-toggle:hover { background: rgba(255,255,255,.14); }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 8px; color: #fff; white-space: nowrap; }
 .brand:hover { color: #fff; text-decoration: none; }
-.brand-name { font-weight: 700; letter-spacing: .01em; font-size: 15px; }
-.dashboards { display: flex; gap: 2px; }
-.dashboards > * { padding: 6px 10px; border-radius: 6px; color: var(--utility-ink); }
-.dashboards a.active { background: rgba(255,255,255,.12); color: #fff; }
-.dashboards a:hover { text-decoration: none; background: rgba(255,255,255,.08); }
+.brand-name { font-size: 18px; font-weight: 500; letter-spacing: -.01em; }
+.brand-product { font-size: 18px; font-weight: 300; }
+.topbar .project-menu > summary { font-weight: 500; }
 .disabled { opacity: .45; cursor: not-allowed; }
 
 .badge-ro {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 2px 8px; margin-right: 6px; border-radius: 999px;
-  border: 1px solid rgba(255,255,255,.25); color: #fff; font-size: 11.5px; font-weight: 600;
-  letter-spacing: .02em; text-transform: uppercase;
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 32px; padding: 0 12px; margin-right: 4px; border-radius: var(--r-pill);
+  background: rgba(255,255,255,.16); color: #fff; font-size: 14px; font-weight: 500;
 }
 
 /* <details> menus: native, keyboard accessible, no JS needed */
 .menu { position: relative; }
 .menu > summary {
-  list-style: none; display: flex; align-items: center; gap: 6px;
-  padding: 6px 10px; border-radius: 6px; cursor: pointer; color: var(--utility-ink); white-space: nowrap;
+  list-style: none; display: flex; align-items: center; gap: 6px; min-height: 40px;
+  padding: 0 12px; border-radius: var(--r-pill); cursor: pointer; color: #fff; white-space: nowrap;
 }
 .menu > summary::-webkit-details-marker { display: none; }
-.menu > summary:hover, .menu[open] > summary { background: rgba(255,255,255,.1); color: #fff; }
-.menu strong { color: #fff; font-weight: 600; }
+.menu > summary:hover, .menu[open] > summary { background: rgba(255,255,255,.14); color: #fff; }
+.menu strong { color: #fff; font-weight: 500; }
+/* The user menu: the icon alone, the name inside. */
+.user-menu > summary { padding: 0 8px; }
 .menu .caret { opacity: .8; }
 .project-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .menu-list {
   position: absolute; right: 0; top: calc(100% + 6px); min-width: 180px; max-height: 70vh; overflow: auto;
   margin: 0; padding: 6px; list-style: none;
-  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius);
-  box-shadow: 0 12px 32px var(--shadow);
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-input);
+  box-shadow: 0 12px 32px var(--shadow); font-size: 14px; z-index: 30;
 }
 .menu-list.wide { min-width: 300px; }
 .menu-list ul { list-style: none; margin: 0; padding: 0; }
@@ -157,14 +176,14 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
   display: block; width: 100%; text-align: left; padding: 8px 10px;
   border: 0; border-radius: 6px; background: none; color: var(--ink); cursor: pointer;
 }
-.menu-list button:hover, .menu-item:hover { background: var(--bg-soft); }
+.menu-list button:hover, .menu-item:hover { background: var(--hover); }
 .menu-list button.selected { background: var(--selected-bg); color: var(--accent-hover); font-weight: 600; }
 .menu-search {
   width: 100%; margin-bottom: 6px; padding: 8px 10px;
   border: 1px solid var(--line-2); border-radius: 6px; font: inherit; color: var(--ink); background: var(--surface);
 }
 .menu-heading { padding: 8px 10px 2px; color: var(--ink-3); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-.menu-list .segmented { display: flex; margin: 4px 10px 8px; border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden; }
+.menu-list .segmented { display: flex; margin: 4px 10px 8px; border: 1px solid var(--line-2); border-radius: var(--r-pill); overflow: hidden; }
 .menu-list .segmented button { flex: 1; display: flex; justify-content: center; align-items: center; padding: 6px 8px; border-radius: 0; }
 .menu-list .segmented button + button { border-left: 1px solid var(--line-2); }
 .menu-list .segmented button.selected { background: var(--primary); color: var(--primary-ink); }
@@ -178,55 +197,130 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 /* The running version, last in the user menu: quiet, not an item. */
 .menu-version { padding: 4px 10px 2px; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 
-.primary-bar {
-  display: flex; flex-wrap: wrap; align-items: stretch; gap: 0;
-  padding: 0 12px; min-height: 44px; background: var(--primary);
+/* ---------- Sidebar (Cloud Portal's left menu, Mística's SideNavigationBar motion) ----------
+   Measured on mistica-web's Storybook: expanded 256px, collapsed a 72px rail
+   (`<html data-sidebar="collapsed">`, from the `ml_sidebar` cookie). The icons keep one x position
+   (20px, centred in the rail) while the width eases over 0.35s; each label shrinks and fades the
+   same way, a section title folds its height away, and the dividers stay. */
+.shell { display: flex; align-items: flex-start; min-height: calc(100vh - 56px); }
+.sidebar {
+  position: sticky; top: 56px; flex: none; display: flex; flex-direction: column; overflow: hidden;
+  width: var(--sidebar-w); height: calc(100vh - 56px); background: var(--surface);
+  border-right: 1px solid var(--line); box-shadow: 2px 0 6px light-dark(rgba(3,26,52,.05), transparent);
+  font-size: 15px; transition: width .35s cubic-bezier(.4, 0, .2, 1);
 }
-.primary-bar .group {
-  display: flex; align-items: center; padding: 0 16px;
-  color: var(--primary-ink); font-weight: 500; font-size: 14px;
+.side-nav { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 8px 10px 16px; }
+.side-sep { margin: 8px 0; border-top: 1px solid var(--line); }
+.side-title {
+  display: grid; grid-template-rows: 1fr; margin: 0 8px 8px; opacity: 1;
+  transition: grid-template-rows .35s cubic-bezier(.4, 0, .2, 1), margin-bottom .35s cubic-bezier(.4, 0, .2, 1),
+    opacity .175s cubic-bezier(.4, 0, .2, 1) .175s;
 }
-.primary-bar a.group:hover { text-decoration: none; background: rgba(0,0,0,.10); color: #fff; }
-.primary-bar .group.active { background: rgba(0,0,0,.20); }
-.primary-bar .group.disabled { color: rgba(255,255,255,.7); }
-
-.secondary-bar {
-  display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px; min-height: 40px;
-  background: var(--secondary); border-bottom: 1px solid var(--line);
+.side-title > div { min-height: 0; overflow: hidden; }
+.side-title span { display: block; padding: 4px 0; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+.side-item {
+  display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 2px 8px; padding: 0 8px;
+  border-radius: 8px; color: var(--ink); cursor: pointer; list-style: none; position: relative;
+  transition: background-color .1s, color .1s, gap .35s cubic-bezier(.4, 0, .2, 1);
 }
-.secondary-bar .panel {
-  display: flex; align-items: center; padding: 0 12px;
-  color: var(--ink); border-bottom: 2px solid transparent; margin-bottom: -1px;
+.side-item:hover { background: var(--side-hover); color: var(--ink); text-decoration: none; }
+.side-item:active { background: var(--side-press); }
+.side-item > svg:first-child { flex: none; color: var(--accent); }
+.side-item > span {
+  max-width: 220px; overflow: hidden; white-space: nowrap; opacity: 1;
+  transition: max-width .35s cubic-bezier(.4, 0, .2, 1), opacity .35s cubic-bezier(.4, 0, .2, 1);
 }
-.secondary-bar .panel:hover { text-decoration: none; color: var(--accent); }
-.secondary-bar .panel.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.side-item .chev { flex: none; margin-left: auto; color: var(--accent); max-width: 18px; opacity: 1;
+  transition: rotate .2s var(--ease), max-width .35s cubic-bezier(.4, 0, .2, 1), opacity .35s cubic-bezier(.4, 0, .2, 1); }
+.side-group.open > .side-item .chev { rotate: 90deg; }
+/* A group's panels roll out as in Mística's sidenavbar (measured on the story): the grid row and the
+   opacity over 0.35s. Closed, they are out of the tab order too. */
+.side-roll {
+  display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden;
+  transition: grid-template-rows .35s cubic-bezier(.4, 0, .2, 1), opacity .35s cubic-bezier(.4, 0, .2, 1), visibility .35s;
+}
+.side-roll > div { min-height: 0; overflow: hidden; }
+.side-group.open > .side-roll { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+/* Selection as in Mística's sidenavbar: a 2px accent bar at the rail's edge and a faint blue fill. */
+.side-item[data-sel], .side-panels a[data-sel] { background: var(--side-sel); color: var(--ink); font-weight: 500; }
+.side-item[data-sel]::before, .side-panels a[data-sel]::before, .side-group:not(.open) > .side-item.current::before {
+  content: ""; position: absolute; left: -8px; top: 50%; width: 2px; height: 20px; translate: 0 -50%;
+  border-radius: 8px; background: var(--accent); pointer-events: none;
+}
+.side-panels a[data-sel]::before { left: -40px; }
+.side-group:not(.open) > .side-item.current { background: var(--side-sel); }
+.side-item.current > span { font-weight: 500; }
+.side-panels { list-style: none; margin: 0 0 4px 27px; padding: 0 0 0 12px; border-left: 1px solid var(--line); }
+.side-panels a { position: relative; display: block; padding: 7px 10px; border-radius: 8px; color: var(--ink); font-size: 14.5px; }
+.side-panels a:hover { background: var(--side-hover); text-decoration: none; }
+.side-panels a:active { background: var(--side-press); }
+/* A section's own page selected in the sidebar: its group row, as a selected leaf. */
+.side-item.here { background: var(--side-sel); }
+.side-item.here::before { content: ""; position: absolute; left: -8px; top: 50%; width: 2px; height: 20px; translate: 0 -50%;
+  border-radius: 8px; background: var(--accent); pointer-events: none; }
+/* The Project / Admin views: Mística's chips under a divider, stacked in both states so that none
+   moves sideways while the sidebar collapses: each only narrows to its icon, which stays on the
+   sidebar's icon column (26px). */
+.side-views { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 9px; box-sizing: border-box;
+  border: 1px solid var(--control); border-radius: 24px; background: var(--surface); color: var(--ink);
+  font-size: 14px; white-space: nowrap;
+  transition: background-color .1s, border-color .1s, color .1s, gap .35s cubic-bezier(.4, 0, .2, 1), padding .35s cubic-bezier(.4, 0, .2, 1);
+}
+.chip:hover { border-color: var(--control-on); color: var(--ink); text-decoration: none; }
+.chip > svg { flex: none; color: var(--accent); }
+.chip > span { max-width: 130px; overflow: hidden; transition: max-width .35s cubic-bezier(.4, 0, .2, 1), opacity .175s; }
+.chip.current, .chip.current:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+.chip.current > svg { color: inherit; }
+@media (min-width: 901px) {
+  :root[data-sidebar="collapsed"] { --sidebar-w: 72px; }
+  :root[data-sidebar="collapsed"] .side-item { gap: 0; }
+  :root[data-sidebar="collapsed"] .side-item > span,
+  :root[data-sidebar="collapsed"] .side-item .chev { max-width: 0; opacity: 0; }
+  :root[data-sidebar="collapsed"] .side-title {
+    grid-template-rows: 0fr; margin-bottom: 0; opacity: 0;
+    transition: grid-template-rows .35s cubic-bezier(.4, 0, .2, 1), margin-bottom .35s cubic-bezier(.4, 0, .2, 1), opacity .175s cubic-bezier(.4, 0, .2, 1);
+  }
+  :root[data-sidebar="collapsed"] .side-group > .side-roll { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+  :root[data-sidebar="collapsed"] .chip { gap: 0; padding-right: 9px; }
+  :root[data-sidebar="collapsed"] .chip > span { max-width: 0; opacity: 0; }
+  :root[data-sidebar="collapsed"] .side-group > .side-item.current { background: var(--side-sel); }
+  :root[data-sidebar="collapsed"] .side-group > .side-item.current::before { content: ""; position: absolute; left: -8px; top: 50%; width: 2px; height: 20px; translate: 0 -50%; border-radius: 8px; background: var(--accent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .side-title, .side-item, .side-item > span, .side-item .chev, .chip, .chip > span, .side-roll { transition: none; }
+}
+.main-col { flex: 1; min-width: 0; }
 
 /* ---------- Page ---------- */
-.content { padding: 0 20px 48px; max-width: 1600px; margin: 0 auto; }
+.content { padding: 0 24px 48px; max-width: 1600px; margin: 0 auto; }
 .breadcrumb {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  margin: 0 -20px; padding: 9px 20px; background: var(--bg-soft); color: var(--ink-2); font-size: 13px;
+  margin: 0; padding: 20px 0 0; color: var(--ink-2); font-size: 14px;
 }
 .breadcrumb .sep { color: var(--ink-3); }
-.page-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin: 18px 0 14px; }
-.page-header h1 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 28px; font-weight: 400; letter-spacing: -.01em; }
-.page-actions { display: flex; align-items: center; gap: 8px; }
-.section-title { font-size: 20px; font-weight: 400; margin: 6px 0 4px; }
+.page-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin: 12px 0 18px; }
+.page-header h1 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 34px; line-height: 1.15; font-weight: 400; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.page-header > * { min-width: 0; }
+.page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Template.pdf's *Separations*: a medium header over a grey rule. */
+.section-title { font-size: 20px; font-weight: 500; margin: 24px 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .subsection-title { font-size: 15px; font-weight: 600; margin: 14px 0 4px; }
 
 /* ---------- Buttons & inputs ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 34px; padding: 0 14px; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--line-2); background: var(--surface); color: var(--ink);
+  min-height: 36px; padding: 0 18px; border-radius: var(--r-pill); cursor: pointer; white-space: nowrap;
+  border: 1.5px solid var(--accent); background: transparent; color: var(--accent); font-weight: 500;
 }
-.btn:hover { background: var(--bg-soft); }
+.btn:hover { background: var(--hover); color: var(--accent-hover); border-color: var(--accent-hover); }
 /* Links styled as buttons (*Launch Stack*) look and hover like them: no underline. */
 a.btn, a.btn:hover { text-decoration: none; }
-.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
-.btn-primary:hover { background: var(--primary-dark); }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 500; }
+.btn-primary:hover { background: var(--primary-dark); border-color: var(--primary-dark); color: #fff; }
 .btn-primary:disabled { opacity: .6; cursor: progress; }
-.btn-icon { width: 34px; padding: 0; }
+.btn-icon { width: 36px; padding: 0; }
 
 /* ---------- Tables ---------- */
 .table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 8px; }
@@ -234,15 +328,15 @@ a.btn, a.btn:hover { text-decoration: none; }
 .table-footer { padding: 8px 2px; }
 .filter {
   display: flex; align-items: center; gap: 6px;
-  padding: 0 10px; min-height: 34px; min-width: 260px;
-  border: 1px solid var(--line-2); border-radius: 6px; color: var(--ink-3); background: var(--surface);
+  padding: 0 12px; min-height: 38px; min-width: 280px;
+  border: 1px solid var(--line-2); border-radius: var(--r-input); color: var(--ink-3); background: var(--surface);
 }
 .filter:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
 .filter input { flex: 1; border: 0; outline: 0; font: inherit; color: var(--ink); background: transparent; min-width: 0; }
 /* Server-paged lists: the filter bar in the toolbar, Previous / Next under the table. */
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
 .filter-bar select, .filter-bar .filter-value {
-  min-height: 34px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px;
+  min-height: 38px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r-input);
   font: inherit; color: var(--ink); background: var(--surface);
 }
 .filter-bar .filter-value { min-width: 200px; }
@@ -274,10 +368,10 @@ a.btn, a.btn:hover { text-decoration: none; }
 .table th {
   position: sticky; top: 0; text-align: left; line-height: 1.25;
   padding: 0 12px; height: 40px; background: var(--th-bg); border-bottom: 1px solid var(--line);
-  font-size: 12.5px; font-weight: 700; color: var(--ink);
+  font-size: 12.5px; font-weight: 500; color: var(--ink-2); text-transform: uppercase; letter-spacing: .03em;
 }
 .table th.num { text-align: right; }
-.th-sort { display: inline-flex; align-items: center; gap: 4px; text-align: inherit; border: 0; background: none; padding: 0; font-weight: 700; color: inherit; cursor: pointer; }
+.th-sort { display: inline-flex; align-items: center; gap: 4px; text-align: inherit; border: 0; background: none; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
 .sort-ind { color: var(--ink-3); font-size: 10px; }
 th[aria-sort="ascending"] .sort-ind, th[aria-sort="descending"] .sort-ind { color: var(--accent); }
 .table td { padding: 10px 12px; border-bottom: 1px solid var(--row-line); vertical-align: top; }
@@ -287,15 +381,15 @@ th[aria-sort="ascending"] .sort-ind, th[aria-sort="descending"] .sort-ind { colo
 
 .ip-list { list-style: none; margin: 0; padding: 0; }
 .ip-list li { display: flex; align-items: center; gap: 6px; }
-.tag { font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: var(--info-bg); color: var(--info); }
+.tag { font-size: 11.5px; font-weight: 500; padding: 1px 8px; border-radius: var(--r-pill); background: var(--info-bg); color: var(--info); }
 /* In a list's Image cell the tag is a block of its own under the name, never beside it. */
 .tag.from-volume { display: table; margin-top: 2px; }
 
 .pill {
-  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px;
-  border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; min-height: 24px;
+  border-radius: var(--r-pill); font-size: 13px; font-weight: 500; white-space: nowrap;
 }
-.pill-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .85; }
+.pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .pill.ok { background: var(--ok-bg); color: var(--ok); }
 .pill.off { background: var(--off-bg); color: var(--off); }
 .pill.warn { background: var(--warn-bg); color: var(--warn); }
@@ -308,7 +402,7 @@ details.raw-schema { margin-top: 16px; }
 details.raw-schema summary { cursor: pointer; color: var(--accent); margin-bottom: 6px; }
 
 /* ---------- Alerts / skeleton ---------- */
-.alert { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; padding: 12px 14px; border-radius: var(--radius); margin: 12px 0; }
+.alert { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; padding: 14px 18px; border-radius: 4px; margin: 16px 0; }
 .alert-lines { flex-direction: column; gap: 4px; }
 .alert-lines p { margin: 0; }
 .alert code { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
@@ -357,23 +451,35 @@ details.raw-schema summary { cursor: pointer; color: var(--accent); margin-botto
 /* Tabs wrap, as Horizon's do, instead of scrolling: with `overflow-x: auto`,
    `overflow-y` computed to `auto` too and the tabs' `margin-bottom: -1px` (their underline over
    the bar's border) overflowed by 1px, so every bar showed a useless vertical scroll control. */
-.tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line-2); margin-bottom: 16px; }
-.tabs button {
-  min-height: 42px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
-  background: none; color: var(--ink-2); cursor: pointer; white-space: nowrap; font-weight: 500;
+/* Mística's tabs (measured on its Storybook): 58px with the 2px underline, 18px medium, the
+   selected one in the text colour over a blue line. Buttons, or links (Project › Network ›
+   Firewall). */
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 24px; }
+.tabs button, .tabs a {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 108px; min-height: 58px; padding: 0 32px;
+  border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--ink-2);
+  font-size: 18px; line-height: 24px; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer;
 }
-.tabs button:hover { color: var(--accent); }
-.tabs button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 700; }
-/* Tabs that are links (Project › Network › Firewall). */
-.tabs a {
-  display: inline-flex; align-items: center; min-height: 42px; padding: 0 14px; border-bottom: 2px solid transparent;
-  margin-bottom: -1px; color: var(--ink-2); text-decoration: none; white-space: nowrap; font-weight: 500;
+.tabs button:hover, .tabs a:hover { color: var(--ink); background: var(--side-hover); text-decoration: none; }
+.tabs button.active, .tabs a.active { position: relative; color: var(--ink); }
+/* The selected tab's line slides over from the previous one (`slide_tab_line`), 0.3s as Mística's. */
+.tabs button.active::after, .tabs a.active::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--accent);
+  transform-origin: left; animation: tab-line .3s ease;
 }
-.tabs a:hover { color: var(--accent); }
-.tabs a.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 700; }
+@keyframes tab-line { from { transform: translate(var(--line-dx, 0), var(--line-dy, 0)) scaleX(var(--line-scale, 1)); } }
+@media (prefers-reduced-motion: reduce) { .tabs .active::after { animation: none; } }
+@media (max-width: 720px) {
+  .page-header h1 { font-size: 28px; }
+  /* One row that scrolls sideways, as Mística's tabs on a phone; a page that opens on a tab further
+     along starts scrolled to it (where the browser supports `scroll-initial-target`). */
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tabs button, .tabs a { flex: none; min-width: 0; min-height: 48px; margin-bottom: 0; padding: 0 16px; font-size: 16px; }
+  .tabs .active { scroll-initial-target: nearest; }
+}
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
-.card { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
-.card h2 { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
+.card { border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; background: var(--surface); }
+.card h2 { margin: 0 0 12px; font-size: 16px; font-weight: 500; }
 .kv { display: grid; grid-template-columns: minmax(120px, 38%) 1fr; gap: 6px 14px; margin: 0; font-size: 13.5px; }
 .kv dt { color: var(--ink-2); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
@@ -401,7 +507,10 @@ details.raw-schema summary { cursor: pointer; color: var(--accent); margin-botto
   width: 100%; max-width: 400px; background: var(--surface); border-radius: 12px; padding: 28px 28px 22px;
   box-shadow: 0 20px 50px var(--shadow-strong);
 }
-.login-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; margin-bottom: 18px; }
+.login-brand { display: flex; align-items: center; gap: 8px; font-size: 20px; margin-bottom: 18px; color: var(--accent); }
+.login-brand .brand-mark { width: 28px; height: 28px; }
+.login-brand .brand-name { font-weight: 500; color: var(--ink); }
+.login-brand .brand-product { font-weight: 300; color: var(--ink); }
 .login-card h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
 .login-form { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; }
 .login-form label, .login-form .login-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
@@ -424,48 +533,42 @@ details.raw-schema summary { cursor: pointer; color: var(--accent); margin-botto
 .login-fields-inner { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: hidden; padding: 3px; margin: -3px; }
 .login-form a.btn { text-decoration: none; }
 
-/* ---------- Phone header ----------
-   Both headers are rendered; this media query picks one (`display: none` also keeps the hidden
-   one out of the tab order and the accessibility tree). */
-.mobile-bar { display: none; }
+/* ---------- Narrow screens ----------
+   Below 900px the sidebar is a drawer over the page, opened by the top bar's menu button
+   (`.shell.nav-open`); the collapsed rail does not apply. Below 720px the top bar keeps the
+   mark, the project, the badge's eye and the icons. */
+.nav-scrim { display: none; }
+@media (max-width: 900px) {
+  .sidebar {
+    position: fixed; width: 280px; left: 0; top: 56px; z-index: 25; translate: -100% 0; box-shadow: none;
+    transition: translate var(--motion) var(--ease);
+  }
+  .shell.nav-open .sidebar { translate: 0 0; box-shadow: 0 12px 32px var(--shadow); }
+  .shell.nav-open .nav-scrim { display: block; position: fixed; inset: 56px 0 0; z-index: 24; background: var(--backdrop); }
+}
 @media (max-width: 720px) {
-  .utility-bar, .primary-bar, .secondary-bar { display: none; }
-  .mobile-bar {
-    display: flex; align-items: center; gap: 2px; min-height: 48px; padding: 0 4px;
-    /* The panel groups' blue (`.primary-bar`), not the utility bar's grey. */
-    background: var(--primary); color: var(--primary-ink); font-size: 13px;
-  }
-  .mobile-bar .menu > summary { color: var(--primary-ink); }
-  .mobile-bar .menu > summary:hover, .mobile-bar .menu[open] > summary { background: rgba(0,0,0,.20); }
-  .mobile-bar .brand { margin: 0 4px; }
-  .mobile-place { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-  .mobile-project, .mobile-panel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mobile-project { color: #fff; font-weight: 600; }
-  .mobile-panel { font-size: 12px; }
+  .topbar { gap: 2px; padding: 0 4px; }
+  .brand-name, .brand-product, .region-menu .menu-label { display: none; }
+  .brand { padding: 0 4px; }
+  .project-name { max-width: 34vw; }
+  .menu > summary { padding: 0 8px; }
   /* The safety badge stays, as its eye alone. */
-  .mobile-bar .badge-ro { padding: 4px 6px; margin: 0 2px; }
+  .badge-ro { padding: 0 9px; margin: 0; }
   .badge-ro-text { display: none; }
-  .mobile-sheet { position: static; }
-  .mobile-sheet > summary { padding: 10px; }
-  .mobile-sheet > .menu-list.sheet {
-    position: fixed; left: 0; right: 0; top: 48px; min-width: 0; max-height: calc(100dvh - 48px);
-    padding: 8px; border-radius: 0; border-width: 0 0 1px; overscroll-behavior: contain;
-  }
-  .sheet .menu-item { padding: 10px; }
+  .menu-list { position: fixed; left: 8px; right: 8px; top: 60px; min-width: 0; max-height: calc(100dvh - 72px); }
   .filter { min-width: 0; flex: 1 1 100%; }
-  .content { padding: 0 12px 32px; }
-  .breadcrumb { margin: 0 -12px; padding: 8px 12px; }
+  .content { padding: 0 14px 32px; }
 }
 
 /* ---------- Write controls ---------- */
-.badge-ro.dry { border-color: #fbbf24; color: #fde68a; }
-.btn-sm { min-height: 28px; padding: 0 10px; font-size: 12.5px; }
-.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
-.btn-danger:hover { background: var(--danger-dark); }
-.btn-danger-ghost { color: var(--danger-ink); }
+.badge-ro.dry { background: #EAC344; color: #031A34; }
+.btn-sm { min-height: 30px; padding: 0 12px; font-size: 13.5px; }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 500; }
+.btn-danger:hover { background: var(--danger-dark); border-color: var(--danger-dark); color: #fff; }
+.btn-danger-ghost, .btn-danger-ghost:hover { color: var(--danger-ink); border-color: var(--danger-ink); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .subtable-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; margin: 4px 0 -2px; }
-.subtable-title { margin: 22px 0 4px; font-size: 14px; font-weight: 700; color: var(--ink); }
+.subtable-title { margin: 22px 0 4px; font-size: 15px; font-weight: 500; color: var(--ink); }
 td.actions, th.actions { width: 1%; white-space: nowrap; text-align: right; }
 /* Bulk selection */
 td.select, th.select { width: 1%; padding-right: 0; }
@@ -492,7 +595,7 @@ td.drawer-toggle, th.drawer-toggle { width: 1%; padding-right: 0; }
 
 .row-actions { display: inline-flex; align-items: stretch; position: relative; }
 .row-actions > .btn:first-child:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.row-menu > summary.btn-caret { list-style: none; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding: 0 7px; }
+.row-menu > summary.btn-caret { list-style: none; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1.5px; padding: 0 9px 0 7px; }
 .row-menu > summary::-webkit-details-marker { display: none; }
 .row-menu { position: relative; }
 /* Fixed: positioned by place_menu() so scrolling tables cannot clip it. */
@@ -500,11 +603,7 @@ td.drawer-toggle, th.drawer-toggle { width: 1%; padding-right: 0; }
 .menu-list button.danger { color: var(--danger-ink); }
 .menu-list a.menu-item { color: var(--ink); text-decoration: none; }
 .menu-list a.menu-item.selected { background: var(--selected-bg); color: var(--accent-hover); font-weight: 600; }
-.menu .sheet-user { display: block; color: var(--ink); }
-.sheet-dashboards { display: flex; gap: 4px; padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
-.sheet-dashboards a { flex: 1; padding: 8px; border-radius: 6px; text-align: center; color: var(--ink); text-decoration: none; }
-.sheet-dashboards a.active { background: var(--selected-bg); color: var(--accent); font-weight: 600; }
-.page-actions .row-actions .btn { min-height: 34px; }
+.page-actions .row-actions .btn { min-height: 36px; }
 .vol-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
 .vol-line .row-actions { margin-left: auto; }
 
@@ -525,11 +624,13 @@ td.drawer-toggle, th.drawer-toggle { width: 1%; padding-right: 0; }
 .btn-close { border: 0; background: none; font-size: 24px; line-height: 1; color: var(--ink-3); cursor: pointer; padding: 4px 8px; border-radius: 6px; }
 .btn-close:hover { background: var(--bg-soft); color: var(--ink); }
 .modal-body { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; min-height: 0; overflow-y: auto; }
-.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px; flex: none; }
+.modal-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 6px; flex: none; }
 /* In a form only the fields scroll, so Cancel / Next / submit never leave the window. The side
    padding (taken back by the margin) keeps focus rings from being clipped by the scroll box. */
 form.modal-body { overflow: hidden; }
-form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding: 0 4px 4px; margin: 0 -4px; }
+/* The pane reaches into the dialog's right padding, so an overlay scrollbar doesn't cover the
+   fields' edge. */
+form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding: 0 14px 4px 4px; margin: 0 -14px 0 -4px; }
 .intro { margin: 0; }
 .intro.danger:last-of-type { color: var(--err); }
 /* Selected resources and the "I understand" box of destructive dialogs */
@@ -561,22 +662,7 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 /* Wizard (Launch Instance, Create Network) */
 .modal.s { max-width: 460px; }
 .modal.l { max-width: 1040px; }
-.modal-body.wizard { display: grid; grid-template-columns: 190px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 0 22px; padding-top: 0; }
-.wizard-nav { grid-row: 1 / span 2; border-right: 1px solid var(--line); margin-right: 0; padding: 14px 14px 14px 0; }
-.wizard-nav ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.wizard-nav button {
-  width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 6px;
-  font: inherit; font-size: 13.5px; color: var(--ink-2); cursor: pointer;
-}
-/* Not on the current step: this selector is more specific than `.current`, and its light
-   background under white text made the current step unreadable on hover. */
-.wizard-nav button:hover:not(:disabled, .current) { background: var(--bg-soft); }
-.wizard-nav button.current { background: var(--primary); color: #fff; font-weight: 600; }
-.wizard-nav button.current .req { color: #fff; }
-.wizard-nav button.bad:not(.current) { color: var(--danger-ink); }
-.wizard-nav button.bad:not(.current)::after { content: " !"; font-weight: 700; }
-.wizard-nav button.done:not(.current)::after { content: " ✓"; color: var(--ok); }
-.wizard-nav button:disabled { opacity: .45; cursor: not-allowed; }
+.modal-body.wizard { display: flex; flex-direction: column; gap: 0; padding-top: 0; }
 /* A six-column grid: everything spans the row, `Field::short` fields two columns (three a line). */
 .wizard-pane { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: start; gap: 14px; min-width: 0; }
 .wizard-pane > * { grid-column: 1 / -1; }
@@ -594,16 +680,9 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 /* Only the wizard keeps a steady height while switching steps, unless the window is too short
    for it: then the `.modal` cap wins and the pane scrolls. */
 .modal-body.wizard .wizard-pane { padding-top: 16px; min-height: min(380px, calc(100dvh - 240px)); }
-.modal-body.wizard .modal-foot { grid-column: 2; border-top: 1px solid var(--line); padding-top: 12px; }
+.modal-body.wizard .modal-foot { border-top: 1px solid var(--line); margin: 0 -24px; padding: 16px 24px 0; }
 .step-help { margin: 0; color: var(--ink-2); font-size: 13.5px; }
 .foot-spacer { flex: 1; }
-@media (max-width: 760px) {
-  .modal-body.wizard { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; }
-  .wizard-nav { grid-row: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 10px 0; }
-  .wizard-nav ol { flex-direction: row; flex-wrap: wrap; }
-  .wizard-nav button { width: auto; }
-  .modal-body.wizard .modal-foot { grid-column: 1; }
-}
 
 /* Yes / No toggle */
 .yes-no { display: inline-flex; border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden; width: max-content; }
@@ -626,10 +705,7 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .combo-hint { color: var(--ink-3); font-weight: 400; margin-left: 6px; }
 .combo-veil { position: fixed; inset: 0; z-index: 60; }
 /* Date and time pickers: a text input and a button opening a themed popup. */
-.picker { display: flex; gap: 6px; align-items: stretch; }
-.picker input { flex: 1; min-width: 0; }
-.picker-btn { flex: none; color: var(--ink-2); }
-.picker-now { flex: none; }
+.picker { display: flex; gap: 6px; align-items: center; }
 .picker-pop { position: fixed; z-index: 61; background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px;
   box-shadow: 0 12px 32px var(--shadow); padding: 10px; }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
@@ -649,13 +725,10 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
   font-family: var(--mono); font-size: 13px; cursor: pointer; }
 .time-opt:hover { background: var(--bg-soft); }
 .time-opt.selected { background: var(--primary); color: var(--primary-ink); }
-/* An example under a field's help (Access Rules' JSON and YAML). */
-.help-code { margin: 4px 0 0; padding: 8px 10px; background: var(--bg-soft); border-radius: 6px; font-size: 12px;
-  color: var(--ink-2); white-space: pre; overflow-x: auto; }
 /* A read-only value in a dialog (Create Project's domain). */
 .field-info { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; background: var(--bg-soft); border-radius: 6px; }
-/* A risky option (Unrestricted). */
-.field.danger > label, .field.danger > label span { color: var(--danger-ink); font-weight: 600; }
+/* A risky option (Unrestricted); its box is red too, see the checkbox rules at the end. */
+.field.check.danger label { color: var(--danger-ink); }
 .combo-pop {
   position: fixed; z-index: 61; display: flex; flex-direction: column; max-height: 300px; min-width: 180px;
   background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 12px 32px var(--shadow); overflow: hidden;
@@ -665,7 +738,7 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .combo-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; }
 .combo-list li { padding: 7px 10px; border-radius: 5px; cursor: pointer; font-size: 13.5px; }
 .combo-list li.active { background: var(--bg-soft); }
-.combo-list li[aria-selected=true] { color: var(--accent); font-weight: 600; }
+.combo-list li[aria-selected=true] { color: var(--accent-hover); font-weight: 600; }
 .combo-list li[aria-selected=true]::after { content: " ✓"; }
 .combo-foot { padding: 6px; border-top: 1px solid var(--line-2); display: flex; justify-content: flex-end; }
 .combo-empty { color: var(--ink-3); cursor: default; }
@@ -806,7 +879,10 @@ small.over { color: var(--danger-ink); }
 .field-head > label, .field-head > .field-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .info-tip { display: inline-flex; border-bottom: none; color: var(--ink-3); border-radius: 50%; }
 .info-tip:hover, .info-tip:focus-visible { color: var(--accent); }
-.tip-card { max-width: 420px; font-weight: 400; line-height: 1.45; }
+/* As wide as its text up to 420px, wherever it is placed, so `InfoTip` can measure it before
+   moving it; taller than the window, it scrolls. */
+.tip-card { box-sizing: border-box; width: max-content; max-width: min(420px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; font-weight: 400; line-height: 1.45; }
+.tip-code { display: block; margin: 0 0 6px; padding: 8px 10px; background: var(--bg-soft); border: 1px solid var(--line); border-radius: 8px; font-family: var(--mono); font-size: 11.5px; line-height: 1.4; white-space: pre; overflow-x: auto; }
 .tip-card p { margin: 0 0 6px; }
 .tip-card ul { margin: 0 0 6px; padding-left: 18px; }
 .tip-card li { margin: 2px 0; }
@@ -855,7 +931,6 @@ small.over { color: var(--danger-ink); }
 .error-text { margin: 0; color: var(--ink-2); max-width: 520px; }
 .error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 20px 0 8px; }
 a.btn-primary, a.btn-primary:hover { color: #fff; }
-a.btn:not(.btn-primary) { color: var(--ink); }
 .error-details { width: 100%; margin-top: 14px; text-align: left; font-size: 13px; }
 .error-details summary { cursor: pointer; color: var(--ink-2); text-align: center; }
 .error-details .kv { margin-top: 10px; }
@@ -869,7 +944,7 @@ a.btn:not(.btn-primary) { color: var(--ink); }
 .topo-toolbar .seg { display: inline-flex; }
 .topo-toolbar .seg .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .topo-toolbar .seg .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
-.topo-toolbar .btn[aria-pressed="true"], .table-toolbar .btn[aria-pressed="true"] { background: var(--selected-bg); border-color: var(--accent); color: var(--accent); }
+.topo-toolbar .btn[aria-pressed="true"], .table-toolbar .btn[aria-pressed="true"] { background: var(--selected-bg); border-color: var(--accent); color: var(--accent-hover); }
 .topo-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 13px; }
 .topo-empty { padding: 28px 0; text-align: center; }
 .topo-empty-actions { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
@@ -922,7 +997,7 @@ a.btn:not(.btn-primary) { color: var(--ink); }
 .stack-form .seg { display: inline-flex; align-self: flex-start; }
 .stack-form .seg .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .stack-form .seg .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
-.stack-form .seg .btn[aria-pressed="true"] { background: var(--selected-bg); border-color: var(--accent); color: var(--accent); }
+.stack-form .seg .btn[aria-pressed="true"] { background: var(--selected-bg); border-color: var(--accent); color: var(--accent-hover); }
 .stack-form .form-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .stack-form .file-load { align-self: flex-start; }
 .preview-list li { padding: 3px 0; }
@@ -1041,14 +1116,14 @@ a.btn:not(.btn-primary) { color: var(--ink); }
 .job-running .job-dot { animation: job-pulse 1.6s ease-in-out infinite; }
 @keyframes job-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .job-running .job-dot { animation: none; } }
-.job-card progress { appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; background: var(--bg-soft); overflow: hidden; }
-.job-card progress::-webkit-progress-bar { background: var(--bg-soft); border-radius: 3px; }
+.job-card progress { appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; background: var(--donut-track); overflow: hidden; }
+.job-card progress::-webkit-progress-bar { background: var(--donut-track); border-radius: 3px; }
 .job-card progress::-webkit-progress-value { background: var(--job); border-radius: 3px; }
 .job-card progress::-moz-progress-bar { background: var(--job); border-radius: 3px; }
 .job-count { font-variant-numeric: tabular-nums; }
 .job-running .job-count { align-self: flex-end; }
 .job-running small { font-size: .85em; }
-.job-stop { color: var(--alert-err-ink); }
+.job-stop { color: var(--danger-ink); }
 .job-failures { margin: 0; padding-left: 18px; max-height: 8em; overflow-y: auto; font-size: 0.9em; }
 .job-requests summary { cursor: pointer; }
 .job-actions { display: flex; justify-content: flex-end; gap: 8px; }
@@ -1087,10 +1162,10 @@ a.btn:not(.btn-primary) { color: var(--ink); }
 /* ---------- Motion ----------
    Barely noticeable and never in the way: colours, opacity and transform only (no layout), one-shot
    on open, nothing on table rows, all 0ms under prefers-reduced-motion (the tokens on :root). */
-.tabs button, .tabs a, .secondary-bar .panel {
+.tabs button, .tabs a, .side-panels a {
   transition: color var(--motion) var(--ease), border-bottom-color var(--motion) var(--ease);
 }
-.primary-bar .group, .dashboards > *, .menu > summary {
+.menu > summary {
   transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
 }
 .btn {
@@ -1108,3 +1183,310 @@ details[open] .menu-list, .combo-pop { animation: motion-drop var(--motion) var(
 @keyframes motion-fade { from { opacity: 0; } }
 @keyframes motion-drop { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes motion-rise { from { opacity: 0; transform: scale(.98); } }
+
+/* ---------- Mística controls ----------
+   Measured on mistica-web's Storybook (skin `telefonica`, 2026-12-01) and its skin tokens: the
+   states, sizes and motion of each control. Kept last so they win over the older rules above. */
+:root {
+  --control: light-dark(#6E7894, #6E7894);          /* control (grey5) */
+  --control-on: light-dark(#0066FF, #227AFF);       /* controlActivated */
+  --btn2-hover: light-dark(#E5F0FF, rgba(255,255,255,.15));
+  --btn2-ink: light-dark(#0066FF, #FFFFFF);
+  --btn2-ink-pressed: light-dark(#0356C9, #FFFFFF);
+  --btn2-line: light-dark(#0066FF, #FFFFFF);
+  --btn2-line-pressed: light-dark(#0356C9, #FFFFFF);
+  --link-pressed: light-dark(#F7F7FF, rgba(128,179,255,.16));
+  --pop-ring: light-dark(#D1D5E4, #6E7894);
+  --spring: cubic-bezier(.68, -.6, .32, 1.6);
+  --ease-out: cubic-bezier(0, 0, .2, 1);
+}
+
+/* Buttons: pill, 1.5px border, medium label; colours ease in 0.1s. 40px (Mística's default is 48,
+   too tall for tables), 32px small. */
+.btn {
+  min-height: 40px; padding: 0 20px; border: 1.5px solid var(--btn2-line); border-radius: var(--r-pill);
+  background: transparent; color: var(--btn2-ink); font-size: 15px; font-weight: 500;
+  transition: background-color .1s ease-in-out, color .1s ease-in-out, border-color .1s ease-in-out;
+}
+.btn:hover:not(:disabled) { background: var(--btn2-hover); color: var(--btn2-ink); border-color: var(--btn2-line); }
+.btn:active:not(:disabled) { background: var(--btn2-hover); color: var(--btn2-ink-pressed); border-color: var(--btn2-line-pressed); }
+.btn-primary, .btn-primary:hover:not(:disabled), .btn-primary:active:not(:disabled) { border-color: transparent; color: #fff; }
+.btn-primary { background: #0066FF; }
+.btn-primary:hover:not(:disabled), .btn-primary:active:not(:disabled) { background: #0356C9; }
+.btn-danger, .btn-danger:hover:not(:disabled), .btn-danger:active:not(:disabled) { border-color: transparent; color: #fff; }
+.btn-danger { background: #D22A1E; }
+.btn-danger:hover:not(:disabled), .btn-danger:active:not(:disabled) { background: #C82C1E; }
+/* Mística's danger link: coral text, no border, a coral wash when pressed. */
+.btn-danger-ghost, .btn-danger-ghost:hover:not(:disabled), .btn-danger-ghost:active:not(:disabled) { border-color: transparent; color: var(--danger-ink); }
+.btn-danger-ghost:hover:not(:disabled), .btn-danger-ghost:active:not(:disabled) { background: light-dark(#F9EEED, rgba(210,42,30,.16)); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn-sm { min-height: 32px; padding: 0 14px; font-size: 14px; }
+.btn-icon { width: 40px; padding: 0; }
+.btn-sm.btn-icon { width: 32px; }
+.btn[aria-pressed="true"] { background: var(--btn2-hover); }
+.page-actions .row-actions .btn { min-height: 40px; }
+.btn-close { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 26px; transition: background-color .1s ease-in-out; }
+.btn-close:hover { background: var(--hover); }
+
+/* Checkbox: 18px, 4px corners, a 2px ring that fills by growing the inset shadow (0.3s); the tick
+   springs in. Native inputs keep their keyboard and form behaviour. */
+input[type=checkbox] {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; display: inline-grid; place-content: center;
+  width: 18px; height: 18px; margin: 0; border: 0; border-radius: 4px; vertical-align: middle; cursor: pointer;
+  background: var(--surface); box-shadow: inset 0 0 0 2px var(--control); transition: box-shadow .3s;
+}
+input[type=checkbox]::after {
+  content: ""; width: 14px; height: 10px; background: #fff; transform: scale(0); transition: transform .3s var(--spring);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 10'%3E%3Cpath d='M5 10L0 5.192l1.4-1.346L5 7.308 12.6 0 14 1.346z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 10'%3E%3Cpath d='M5 10L0 5.192l1.4-1.346L5 7.308 12.6 0 14 1.346z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+input[type=checkbox]:checked, input[type=checkbox]:indeterminate { box-shadow: inset 0 0 0 12px var(--control-on); }
+input[type=checkbox]:checked::after { transform: scale(1); }
+input[type=checkbox]:indeterminate::after { -webkit-mask: none; mask: none; width: 10px; height: 2px; border-radius: 1px; transform: scale(1); }
+input[type=checkbox]:disabled { opacity: .5; cursor: default; }
+input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ack input[type=checkbox]:checked { box-shadow: inset 0 0 0 12px var(--danger); }
+td.select input, th.select input { width: 18px; height: 18px; margin: 1px 0 0; }
+
+/* Radio: 20px ring; the dot scales in (0.2s). */
+input[type=radio] {
+  appearance: none; -webkit-appearance: none; flex: none; display: inline-grid; place-content: center;
+  width: 20px; height: 20px; margin: 0; border-radius: 50%; vertical-align: middle; cursor: pointer;
+  background: var(--surface); box-shadow: inset 0 0 0 2px var(--control); transition: background .3s, box-shadow .3s;
+}
+input[type=radio]::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--control-on); opacity: 0; transform: scale(0); transition: transform .2s, opacity .2s; }
+input[type=radio]:checked { box-shadow: inset 0 0 0 2px var(--control-on); }
+input[type=radio]:checked::after { opacity: 1; transform: none; }
+input[type=radio]:disabled { opacity: .5; cursor: default; }
+input[type=radio]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Text fields and selects: 12px corners, a grey (control) border, blue when focused. */
+.field input[type=text], .field input[type=password], .field input[type=number], .field input[type=email],
+.field input[type=url], .field input[type=date], .field input:not([type]), .field select, .field textarea,
+.combo-trigger, .filter, .filter-bar select, .filter-bar .filter-value, .menu-search, .usage-form input[type=date] {
+  min-height: 44px; border: 1px solid var(--control); border-radius: var(--r-input);
+  transition: border-color .15s var(--ease-out), box-shadow .15s var(--ease-out);
+}
+.field input:focus, .field select:focus, .field textarea:focus, .combo-trigger:focus, .combo-trigger[aria-expanded=true],
+.filter:focus-within, .filter-bar select:focus, .filter-bar .filter-value:focus, .menu-search:focus {
+  outline: none; border-color: var(--control-on); box-shadow: 0 0 0 1px var(--control-on);
+}
+.field input::placeholder, .filter input::placeholder { color: var(--ink-3); opacity: .8; }
+.field > label, .field-head > label, .field-head > .field-label, .field .field-label { font-size: 14px; font-weight: 400; color: var(--ink-2); }
+.field.invalid input, .field.invalid textarea, .field.invalid .combo-trigger { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+
+/* Menus, select popups, the custom dropdown: 12px corners, 8px padding, a thin ring and a short
+   shadow; they open by fading and growing from their trigger (0.12s). Items: 8px corners, a 0.15s
+   background fade. */
+.menu-list, .combo-pop, .row-menu .menu-list {
+  padding: 8px; border: 0; border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--pop-ring), 0 2px 4px rgba(0,0,0,.2), 0 12px 32px var(--shadow);
+}
+.menu-list button, .menu-item, .combo-list li {
+  min-height: 40px; display: flex; align-items: center; padding: 8px 12px; border-radius: 8px;
+  transition: background-color .15s cubic-bezier(.4, 0, .2, 1);
+}
+.menu-list button:hover, .menu-item:hover, .combo-list li.active { background: var(--hover); }
+.menu-list button.selected, .menu-list a.menu-item.selected { background: var(--selected-bg); color: var(--accent-hover); font-weight: 500; }
+.combo-list { padding: 0; }
+.combo-list li[aria-selected=true] { font-weight: 500; }
+.combo-search { min-height: 40px; margin: 0 0 6px; }
+.menu-list .segmented button { min-height: 32px; border-radius: 0; }
+details[open] .menu-list, .combo-pop { transform-origin: top; animation: mistica-pop .12s var(--ease-out); }
+details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
+@keyframes mistica-pop { from { opacity: 0; transform: scale(.94); } }
+
+/* Tooltips (popover cards): Mística's white card, 8px corners, fading and lifting into place. */
+.popover {
+  border: 0; border-radius: 8px; padding: 12px 14px; font-size: 14px;
+  box-shadow: 0 0 0 1px var(--pop-ring), 0 2px 4px rgba(0,0,0,.2), 0 12px 32px var(--shadow);
+  transform: translateY(4px);
+  transition: opacity .15s var(--ease-out) .15s, transform .15s var(--ease-out) .15s, visibility 0s linear .3s;
+}
+.popover-host:hover .popover, .popover-host:focus-within .popover, .popover-host:focus .popover { transform: none; }
+.tip-card code { border-radius: 4px; }
+
+/* Dialogs: the backdrop fades, the dialog fades and grows from 0.8 (0.3s). */
+.modal { border-radius: 16px; animation: mistica-dialog .3s cubic-bezier(.77, 0, .175, 1); }
+.modal-head { padding: 20px 24px 16px; border-bottom: 0; }
+.modal-head h2 { font-size: 22px; font-weight: 500; }
+.modal-body { padding: 8px 24px 24px; }
+.modal-backdrop { animation: motion-fade .3s ease-out; }
+@keyframes mistica-dialog { from { opacity: 0; transform: scale(.8); } }
+
+@media (prefers-reduced-motion: reduce) {
+  input[type=checkbox], input[type=checkbox]::after, input[type=radio], input[type=radio]::after, .btn, .popover,
+  .menu-list button, .menu-item, .combo-list li { transition: none; }
+  details[open] .menu-list, .combo-pop, .modal, .modal-backdrop { animation: none; }
+}
+/* Tables stay dense: 14px rows, small row buttons. */
+.table { font-size: 14px; }
+.table th { font-size: 12px; padding: 0 10px; }
+.table td { padding: 10px; }
+.table .row-actions .btn, .table td.actions .btn { min-height: 32px; padding: 0 14px; font-size: 14px; }
+.table .row-menu > summary.btn-caret { padding: 0 9px 0 7px; }
+
+/* ---------- Wizard: Mística's Stepper ----------
+   A circle per step and a bar to the next that takes the free width; labels hang under the
+   circles (first and last flush). The bar fills (1s) as the wizard moves past a step; the
+   current circle fills blue (0.3s); a step left without problems shrinks its fill away to a
+   tick, one with problems turns coral with `!`; a switched-off step is faded. */
+.stepper { flex: none; margin: 0 0 4px; padding: 8px 0 54px; border-bottom: 1px solid var(--line); }
+.stepper ol { display: flex; align-items: flex-start; margin: 0; padding: 0; list-style: none; }
+.step { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.step:last-child { flex: 0 0 auto; }
+.step-btn { position: relative; flex: none; display: block; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.step-btn:disabled { cursor: not-allowed; }
+.step-btn:focus-visible { outline: none; }
+.step-btn:focus-visible .step-circle { outline: 2px solid var(--accent); outline-offset: 3px; }
+.step-circle {
+  position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  border: 2px solid var(--control); background: var(--surface); color: var(--ink-2); font-size: 14px; font-weight: 500;
+  transition: border-color .3s ease-in-out, background-color .3s ease-in-out, box-shadow .2s;
+}
+.step-circle > * { grid-area: 1 / 1; }
+.step-num { transition: color .3s ease-in-out; }
+.step-tick, .step-bang { opacity: 0; transform: scale(0); transition: transform .3s var(--spring), opacity .2s; }
+.step-bang { font-weight: 700; color: var(--danger-ink); }
+.step-btn:hover:not(:disabled) .step-circle { box-shadow: 0 0 0 6px var(--hover); }
+.step.passed .step-circle { border-color: var(--control-on); color: var(--accent); }
+.step.current .step-circle { border-color: var(--control-on); background: var(--control-on); animation: step-current .3s ease-in-out; }
+.step.current .step-num { color: #fff; }
+@keyframes step-current { from { border-color: var(--control); background-color: transparent; } }
+.step.done .step-circle { border-color: var(--control-on); color: var(--accent); }
+.step.done .step-circle::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; background: var(--control-on); transform: scale(0); animation: step-fill-out .3s ease-in-out; }
+@keyframes step-fill-out { from { transform: scale(1); } }
+.step.done .step-num, .step.bad .step-num { opacity: 0; }
+.step.done .step-tick, .step.bad .step-bang { opacity: 1; transform: scale(1); }
+.step.bad .step-circle { border-color: var(--danger); }
+.step.off { opacity: .45; }
+.step-label {
+  position: absolute; top: 42px; left: 16px; transform: translateX(-50%); width: max-content; max-width: 108px;
+  text-align: center; font-size: 13.5px; line-height: 17px; color: var(--ink-3); transition: color .3s;
+}
+.step:first-child .step-label { left: 0; transform: none; text-align: left; }
+.step:last-child .step-label { left: auto; right: 0; transform: none; text-align: right; }
+.step.current .step-label, .step.passed .step-label, .step.done .step-label { color: var(--ink); }
+.step.current .step-label { font-weight: 500; }
+.step.bad .step-label { color: var(--danger-ink); }
+.step-label .req { color: var(--danger-ink); }
+.step-bar { flex: 1; min-width: 8px; height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.step-bar i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--control-on); transition: width 1s cubic-bezier(.75, 0, .27, 1); }
+.step.passed .step-bar i { width: 100%; }
+.step-title { margin: 0; font-size: 20px; font-weight: 500; }
+.step-help { margin: -8px 0 0; color: var(--ink-2); font-size: 14px; }
+/* The pane slides in as the step changes (keyed by the title, which is re-rendered). */
+.wizard-pane > .step-title, .wizard-pane > .step-help { animation: step-in .35s cubic-bezier(.77, 0, .175, 1); }
+@keyframes step-in { from { opacity: 0; transform: translateX(24px); } }
+/* Narrow: circles only; the pane's title names the step. */
+@media (max-width: 760px) {
+  .stepper { padding-bottom: 12px; }
+  .step-label { display: none; }
+  .step { gap: 4px; }
+  .step-circle { width: 28px; height: 28px; font-size: 13px; }
+}
+
+/* ---------- Wizard pane controls, Mística style ---------- */
+/* Transfer pickers (Source, Flavor, Networks…): a 44px filter field, tables in 12px boxes with
+   uppercase heads, rows that fade on hover, the picked rows blue. */
+.pick-title { font-size: 15px; font-weight: 500; }
+.pick-title .badge { min-width: 22px; padding: 0 8px; border-radius: var(--r-pill); background: var(--selected-bg); color: var(--accent-hover); font-weight: 500; line-height: 20px; }
+.pick-filter { min-height: 40px; padding: 0 12px 0 36px; border: 1px solid var(--control); border-radius: var(--r-input); width: 280px;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236E7894' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") 12px center / 16px no-repeat;
+  transition: border-color .15s var(--ease-out), box-shadow .15s var(--ease-out); }
+.pick-filter:focus { outline: none; border-color: var(--control-on); box-shadow: 0 0 0 1px var(--control-on); }
+.pick-scroll { border: 1px solid var(--line); border-radius: 12px; }
+.pick-table { font-size: 14px; }
+.pick-table th { padding: 10px 12px; background: var(--th-bg); font-size: 12px; font-weight: 500; letter-spacing: .03em; text-transform: uppercase; }
+.pick-table td { padding: 8px 12px; transition: background-color .15s cubic-bezier(.4, 0, .2, 1); }
+.pick-table tbody tr:hover td { background: var(--hover); }
+.pick-table td.strong { font-weight: 500; }
+.pick-chosen td, .pick-chosen { background: var(--selected-bg); }
+/* Blue text on the selected background: #227AFF is 3.8:1 there in dark, the selected blue 7.1. */
+.pick-chosen a { color: var(--accent-hover); }
+.pick-hint { font-style: normal; color: var(--ink-3); padding: 18px 12px; }
+.pick-table .pick-act .btn { min-height: 32px; }
+.pick-table .pick-act .btn-icon { width: 32px; }
+/* Checkbox lists (security groups…): a boxed list of 40px rows. */
+.multi { gap: 0; max-height: 220px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
+.multi-item { min-height: 40px; gap: 12px; padding: 0 10px; border-radius: 8px; transition: background-color .15s cubic-bezier(.4, 0, .2, 1); }
+.multi-item:hover { background: var(--hover); }
+.multi-filter { gap: 12px; }
+/* Yes / No: two pills, the picked one blue (as Mística's chips). */
+.yes-no { gap: 8px; border: 0; border-radius: 0; overflow: visible; }
+.yes-no button, .yes-no button + button { min-height: 36px; padding: 0 18px; border: 1px solid var(--line-2); border-radius: var(--r-pill);
+  background: var(--surface); color: var(--ink); transition: background-color .2s, border-color .2s, color .2s; }
+.yes-no button:hover { border-color: var(--control-on); }
+.yes-no button.on { background: var(--selected-bg); border-color: var(--control-on); color: var(--accent-hover); font-weight: 500; box-shadow: none; }
+.yes-no button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Date picker and key/value rows: fields like the others. */
+.picker input, .kv-row input, .kv-row select, .kv-add select, .kv-add input { min-height: 44px; border: 1px solid var(--control); border-radius: var(--r-input); padding: 0 12px; font: inherit; color: var(--ink); background: var(--surface); }
+.picker input:focus, .kv-row input:focus, .kv-row select:focus, .kv-add select:focus, .kv-add input:focus { outline: none; border-color: var(--control-on); box-shadow: 0 0 0 1px var(--control-on); }
+.picker-pop { border: 0; border-radius: 12px; padding: 8px; box-shadow: 0 0 0 1px var(--pop-ring), 0 2px 4px rgba(0,0,0,.2), 0 12px 32px var(--shadow); transform-origin: top; animation: mistica-pop .12s var(--ease-out); }
+.kv-custom { min-height: 44px; }
+.file-load label.btn { min-height: 40px; }
+@media (prefers-reduced-motion: reduce) {
+  .step-circle, .step-tick, .step-bang, .step-bar i, .step-label { transition: none; }
+  .step.current .step-circle, .step.done .step-circle::before, .wizard-pane > .step-title, .wizard-pane > .step-help, .picker-pop { animation: none; }
+}
+
+/* ---------- Section pages (Project › Compute…): Mística's DataCard ---------- */
+.section-hero { display: flex; align-items: center; gap: 16px; margin: 4px 0 8px; max-width: 78ch; }
+/* All the sections' leads share one cell, so the header keeps the longest one's height and the full
+   width whichever is shown. */
+.section-hero-text { display: grid; flex: 1; min-width: 0; align-items: center; }
+.section-hero-text p { grid-area: 1 / 1; margin: 0; font-size: 18px; line-height: 28px; color: var(--ink-2); visibility: hidden; }
+.section-hero-text p.current { visibility: visible; }
+/* A section short enough not to scroll keeps the scrollbar's room, so switching doesn't shift the
+   page sideways where scrollbars take space. */
+:root:has(.section-hero) { scrollbar-gutter: stable; }
+.section-hero-icon, .section-card-icon {
+  display: grid; place-items: center; flex: none; border-radius: 50%; background: var(--selected-bg); color: var(--accent);
+}
+.section-hero-icon { width: 56px; height: 56px; }
+.section-card-icon { width: 40px; height: 40px; }
+.section-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.section-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 16px; color: var(--ink); text-decoration: none;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 20px;
+  transition: background-color .1s;
+}
+.section-card:hover { background: var(--side-hover); color: var(--ink); text-decoration: none; }
+.section-card:active { background: var(--side-press); }
+.section-card-head { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.section-card h3 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 400; }
+.section-card p { margin: 0; flex: 1; font-size: 16px; line-height: 24px; color: var(--ink-2); }
+.section-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; min-height: 28px; }
+.section-card-go { display: inline-flex; align-items: center; gap: 2px; font-weight: 500; color: var(--accent); }
+.skeleton-chip { display: inline-block; width: 84px; height: 24px; border-radius: 24px; background: var(--th-bg); }
+@media (prefers-reduced-motion: reduce) { .section-card { transition: none; } }
+
+/* A split button whose first action is destructive: red outline on both halves (Mística's danger tone). */
+.row-actions.danger-split > .btn, .row-actions.danger-split .row-menu > summary.btn {
+  color: var(--danger-ink); border-color: var(--danger-ink); background: transparent;
+}
+.row-actions.danger-split > .btn:hover:not(:disabled), .row-actions.danger-split .row-menu > summary.btn:hover,
+.row-actions.danger-split .row-menu[open] > summary.btn { background: light-dark(#F9EEED, rgba(210,42,30,.16)); }
+
+/* A checkbox in a form keeps its own ring and fill while focused: the text-field focus rules
+   (`.field input:focus` and kin) must not replace its inset shadow, or it shows white until it blurs. */
+:is(.field, .picker, .kv-row, .kv-add) input[type=checkbox]:focus { border-color: transparent; box-shadow: inset 0 0 0 2px var(--control); }
+:is(.field, .picker, .kv-row, .kv-add) input[type=checkbox]:is(:checked, :indeterminate):focus { box-shadow: inset 0 0 0 12px var(--control-on); }
+.ack input[type=checkbox]:checked:focus { box-shadow: inset 0 0 0 12px var(--danger); }
+
+/* Date and time pickers, as Mística's date field: the popup's button inside the field, its 20px
+   icon 16px from the edge. *Now*, beside the time, is a chip (the sidebar's view switch look). */
+.picker-field { position: relative; flex: 1; min-width: 0; display: flex; }
+.picker .picker-field input { flex: 1; min-width: 0; padding-right: 48px; }
+.picker-btn, .picker-now { display: grid; place-items: center; padding: 0; border-radius: 50%; cursor: pointer; transition: background-color .1s, border-color .1s; }
+.picker-btn { position: absolute; top: 50%; right: 10px; width: 32px; height: 32px; transform: translateY(-50%); border: 0; background: transparent; color: var(--ink-2); }
+.picker-btn:hover, .picker-btn[aria-expanded=true] { background: var(--hover); color: var(--accent); }
+.picker-now { flex: none; width: 44px; height: 44px; border: 1px solid var(--control); background: var(--surface); color: var(--accent); }
+.picker-now:hover { border-color: var(--control-on); background: var(--hover); }
+.picker-now:active { background: var(--selected-bg); }
+
+/* A risky checkbox (*Unrestricted*): red ring and fill, focused too. After the rules above, which
+   would repaint it in the control colour. */
+.field.check.danger input[type=checkbox], .field.check.danger input[type=checkbox]:focus { border-color: transparent; box-shadow: inset 0 0 0 2px var(--danger); }
+.field.check.danger input[type=checkbox]:checked, .field.check.danger input[type=checkbox]:checked:focus { box-shadow: inset 0 0 0 12px var(--danger); }
+.field.check.danger input[type=checkbox]:focus-visible { outline-color: var(--danger); }

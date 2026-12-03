@@ -117,7 +117,7 @@ pub fn InstanceDetailPage() -> impl IntoView {
                             <button type="button" role="tab"
                                 aria-selected=move || (tab.get() == t).to_string()
                                 class:active=move || tab.get() == t
-                                on:click=move |_| tab.set(t)>
+                                on:click=move |ev| { crate::pages::details::slide_tab_line(&ev); tab.set(t); }>
                                 {move || i18n.t(k)}
                             </button>
                         }).collect_view()}

@@ -109,7 +109,7 @@ pub fn IdentityProjectsPage() -> impl IntoView {
 /// each row's menu.
 fn user_columns() -> Vec<Col<IdentityUser>> {
     vec![
-        col(K::UserName, |u: &IdentityUser, _| {
+        col(K::Name, |u: &IdentityUser, _| {
             link(format!("/identity/users/{}", u.id), u.name.clone())
         })
         .sort_text(|u| u.name.clone()),
@@ -406,7 +406,7 @@ fn project_overview(d: &IdentityProjectDetail) -> AnyView {
 /// through groups.
 fn member_columns() -> Vec<Col<ProjectMember>> {
     vec![
-        col(K::UserName, |m: &ProjectMember, _| {
+        col(K::Name, |m: &ProjectMember, _| {
             link(format!("/identity/users/{}", m.id), m.name.clone())
         })
         .sort_text(|m| m.name.clone()),
@@ -594,7 +594,7 @@ pub fn IdentityGroupDetailPage() -> impl IntoView {
 /// A group's *Members* table: name (linked), email, ID and enabled.
 fn group_member_columns() -> Vec<Col<IdentityUser>> {
     vec![
-        col(K::UserName, |u: &IdentityUser, _| {
+        col(K::Name, |u: &IdentityUser, _| {
             link(format!("/identity/users/{}", u.id), u.name.clone())
         })
         .sort_text(|u| u.name.clone()),

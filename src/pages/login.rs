@@ -6,7 +6,7 @@ use leptos::prelude::*;
 use leptos_meta::Title;
 
 use crate::api::{Login, get_login_prefs};
-use crate::components::layout::{LanguageMenu, MoonMark, ThemeMenu};
+use crate::components::layout::{BrandMark, LanguageMenu, ThemeMenu};
 use crate::components::select::Combo;
 use crate::i18n::Lang;
 use crate::i18n::{K, use_i18n};
@@ -61,8 +61,9 @@ pub fn LoginPage() -> impl IntoView {
             </div>
             <div class="login-card">
                 <div class="login-brand">
-                    <MoonMark/>
-                    <span>"Moonlight"</span>
+                    <BrandMark/>
+                    <span class="brand-name">"Telefónica"</span>
+                    <span class="brand-product">"Cloud Compute"</span>
                 </div>
                 <h1>{move || i18n.t(K::LoginTitle)}</h1>
                 <p class="muted">{move || i18n.t(K::LoginSubtitle)}</p>

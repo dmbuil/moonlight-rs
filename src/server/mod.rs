@@ -41,6 +41,10 @@ pub async fn security_headers(mut r: axum::response::Response) -> axum::response
 ///   `script-src`: Leptos hydration uses inline scripts.
 /// * `nosniff`, and no `Referer` to other origins (URLs carry resource IDs).
 /// * `https`: HSTS for a year, so the browser never tries plain HTTP again.
+/// * The WASM, JS and CSS bundles keep fixed names (`/pkg/moonlight.css`), so they get
+///   `Cache-Control: no-cache`: the browser revalidates (a 304 when unchanged) instead of
+///   reusing a copy by heuristic. Without it a router in front adds `private` and, after a
+///   deploy, a browser keeps the old CSS next to the new markup: an unstyled page.
 pub fn add_security_headers(h: &mut http::HeaderMap, https: bool) {
     use http::header::{
         CONTENT_SECURITY_POLICY, HeaderValue, REFERRER_POLICY, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
@@ -57,6 +61,10 @@ pub fn add_security_headers(h: &mut http::HeaderMap, https: bool) {
     if https {
         h.entry(STRICT_TRANSPORT_SECURITY)
             .or_insert(HeaderValue::from_static("max-age=31536000"));
+    }
+    if compressible(h) {
+        h.entry(http::header::CACHE_CONTROL)
+            .or_insert(HeaderValue::from_static("no-cache"));
     }
 }
 
@@ -279,5 +287,17 @@ mod tests {
         super::add_security_headers(&mut h, true);
         assert_eq!(h["strict-transport-security"], "max-age=31536000");
         assert_eq!(h["x-frame-options"], "SAMEORIGIN", "a header set earlier wins");
+    }
+
+    #[test]
+    fn bundles_are_revalidated_and_pages_are_left_alone() {
+        let mut css = http::HeaderMap::new();
+        css.insert("content-type", http::HeaderValue::from_static("text/css"));
+        super::add_security_headers(&mut css, false);
+        assert_eq!(css["cache-control"], "no-cache");
+        let mut html = http::HeaderMap::new();
+        html.insert("content-type", http::HeaderValue::from_static("text/html"));
+        super::add_security_headers(&mut html, false);
+        assert!(!html.contains_key("cache-control"));
     }
 }

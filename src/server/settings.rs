@@ -347,6 +347,9 @@ impl Default for ApiAccess {
 pub struct Plugins {
     /// Opt-in panels (`load-balancer`, `orchestration`); none when unset.
     pub enabled: Vec<String>,
+    /// Enabled plugins whose panel and writes need the `admin` role (`qos`,
+    /// `trunk`); none when unset.
+    pub admin_managed: Vec<String>,
 }
 
 /// `[key_manager]`: the Key Manager panels (`key-manager` plugin).
@@ -564,6 +567,7 @@ const ENV: &[(&str, &str, &str)] = &[
     ("MOONLIGHT_HELP_URL", "ui", "help_url"),
     ("MOONLIGHT_CHANGE_PASSWORD_URL", "ui", "change_password_url"),
     ("MOONLIGHT_PLUGINS", "plugins", "enabled"),
+    ("MOONLIGHT_PLUGINS_ADMIN_MANAGED", "plugins", "admin_managed"),
     ("MOONLIGHT_TRUSTED_PROXIES", "log", "trusted_proxies"),
     ("MOONLIGHT_LOG_FILE", "log", "file"),
     ("RUST_LOG", "log", "filter"),
@@ -635,7 +639,7 @@ fn env_layer(get: &dyn Fn(&str) -> Option<String>) -> Table {
             // Not a number: left a string, so loading names the setting.
             "trusted_proxies" => v.parse().map_or(toml::Value::String(v), toml::Value::Integer),
             // Comma-separated: `load-balancer,orchestration`.
-            "enabled" => toml::Value::Array(
+            "enabled" | "admin_managed" => toml::Value::Array(
                 v.split(',')
                     .map(str::trim)
                     .filter(|p| !p.is_empty())
@@ -765,13 +769,36 @@ fn websso(
     Ok(Some((ws, choices, initial)))
 }
 
-/// Known plugin names, each once; anything else is a typo worth stopping for.
-fn plugins(names: &[String]) -> Result<Vec<Plugin>, String> {
+/// `[plugins] admin_managed`: enabled plugins that can be managed by admins only.
+/// Anything else stops start-up: the operator would believe a panel is restricted.
+fn admin_managed(names: &[String], enabled: &[Plugin]) -> Result<Vec<Plugin>, String> {
+    let out = plugins("admin_managed", names)?;
+    for p in &out {
+        if !Plugin::ADMIN_MANAGEABLE.contains(p) {
+            let can: Vec<_> = Plugin::ADMIN_MANAGEABLE.iter().map(|p| p.name()).collect();
+            return Err(format!(
+                "[plugins] admin_managed: {:?} can't be admin managed (only: {})",
+                p.name(),
+                can.join(", ")
+            ));
+        }
+        if !enabled.contains(p) {
+            return Err(format!(
+                "[plugins] admin_managed: {:?} is not in [plugins] enabled",
+                p.name()
+            ));
+        }
+    }
+    Ok(out)
+}
+
+/// Known plugin names of `[plugins] <key>`, each once; anything else is a typo worth stopping for.
+fn plugins(key: &str, names: &[String]) -> Result<Vec<Plugin>, String> {
     let mut out = Vec::new();
     for n in names {
         let p = Plugin::parse(n).ok_or_else(|| {
             let known: Vec<_> = Plugin::ALL.iter().map(|p| p.name()).collect();
-            format!("[plugins] enabled: unknown plugin {n:?} (known: {})", known.join(", "))
+            format!("[plugins] {key}: unknown plugin {n:?} (known: {})", known.join(", "))
         })?;
         if !out.contains(&p) {
             out.push(p);
@@ -966,7 +993,8 @@ impl Settings {
                 .ok_or_else(|| format!("[writes] mode must be off, dry-run or on (got {mode:?})"))?,
             help_url: url_setting("[ui] help_url", self.ui.help_url.as_deref())?,
             change_password_url: url_setting("[ui] change_password_url", self.ui.change_password_url.as_deref())?,
-            plugins: plugins(&self.plugins.enabled)?,
+            plugins: plugins("enabled", &self.plugins.enabled)?,
+            admin_managed: admin_managed(&self.plugins.admin_managed, &plugins("enabled", &self.plugins.enabled)?)?,
             interface: interface.to_string(),
             ca_file: ca_file.map(str::to_string),
             verify_tls: self.tls.verify,
@@ -1682,6 +1710,7 @@ mod tests {
             },
             plugins: Plugins {
                 enabled: enabled.iter().map(|s| s.to_string()).collect(),
+                ..Default::default()
             },
             ..Default::default()
         };
@@ -1709,6 +1738,39 @@ mod tests {
             "the environment replaces the list"
         );
         assert_eq!(load(&[f], &no_env).unwrap().plugins.enabled, ["orchestration"]);
+    }
+
+    #[test]
+    fn admin_managed_plugins_are_enabled_ones_that_can_be() {
+        let with = |managed: &str| {
+            parse(&format!(
+                "[plugins]\nenabled = [\"qos\", \"trunk\", \"firewall\"]\nadmin_managed = [{managed}]\n"
+            ))
+        };
+        assert!(
+            parse("").unwrap().admin_managed.is_empty(),
+            "nobody restricted by default"
+        );
+        assert_eq!(
+            with(r#""trunk", "qos", "trunk""#).unwrap().admin_managed,
+            [Plugin::Trunk, Plugin::Qos]
+        );
+        for (bad, why) in [
+            (r#""qoss""#, "[plugins] admin_managed: unknown plugin \"qoss\""),
+            (r#""firewall""#, "can't be admin managed (only: qos, trunk)"),
+        ] {
+            let e = with(bad).unwrap_err();
+            assert!(e.contains(why), "{bad}: {e}");
+        }
+        let e = parse("[plugins]\nenabled = [\"trunk\"]\nadmin_managed = [\"qos\"]\n").unwrap_err();
+        assert!(e.contains("\"qos\" is not in [plugins] enabled"), "{e}");
+        let env: HashMap<&str, &str> = [
+            ("MOONLIGHT_PLUGINS", "qos,trunk"),
+            ("MOONLIGHT_PLUGINS_ADMIN_MANAGED", " qos, ,trunk "),
+        ]
+        .into();
+        let s = load(&[], &|k| env.get(k).map(|v| v.to_string())).unwrap();
+        assert_eq!(s.plugins.admin_managed, ["qos", "trunk"], "comma-separated, as enabled");
     }
 
     #[test]

@@ -141,8 +141,6 @@ pub struct Field {
     /// A text area that can be filled from a local file of at most this many
     /// bytes, with a size counter (the customization script).
     pub from_file: Option<usize>,
-    /// A monospace example shown under the help (e.g. Access Rules' JSON/YAML).
-    pub help_code: Option<String>,
     /// A longer explanation behind an (i) beside the label ([`InfoTip`] text:
     /// lines, `- ` for list items), for fields that need examples.
     pub tip: Option<String>,
@@ -191,7 +189,6 @@ impl Field {
             show_if: None,
             empty_label: None,
             from_file: None,
-            help_code: None,
             tip: None,
             danger: false,
             short: false,
@@ -282,11 +279,6 @@ impl Field {
     /// An (i) beside the label that shows `text` on hover or focus.
     pub fn tip(mut self, text: impl Into<String>) -> Self {
         self.tip = Some(text.into());
-        self
-    }
-    /// A monospace example under the help text.
-    pub fn help_code(mut self, code: impl Into<String>) -> Self {
-        self.help_code = Some(code.into());
         self
     }
     /// The members editor (`member_rows::MemberRows`), starting with `rows`.
@@ -1113,6 +1105,14 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
     // Steps, shown fields and the result change the box's height: ease it rather than jump.
     let modal_ref = NodeRef::<leptos::html::Div>::new();
     crate::components::resize::ease_height(modal_ref);
+    // A new step starts at its top (its title and help), not where the last one was scrolled.
+    let pane_ref = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move |_| {
+        step.track();
+        if let Some(p) = pane_ref.get_untracked() {
+            p.set_scroll_top(0);
+        }
+    });
 
     view! {
         <div class="modal-backdrop" on:click=move |_| close()>
@@ -1164,33 +1164,50 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                                 ev.prevent_default();
                                 if ack.get_untracked() { submit() }
                             }>
+                                // Mística's Stepper: a circle per step (its number; a tick once left
+                                // without problems, `!` with some) and a bar to the next one that fills
+                                // as the wizard moves past it. Any enabled step can be clicked.
                                 {wizard.then(|| view! {
-                                    <nav class="wizard-nav" aria-label=move || i18n.t(K::Steps)>
+                                    <nav class="stepper" aria-label=move || i18n.t(K::Steps)>
                                         <ol>
                                             {steps.with_value(|st| st.iter().enumerate().map(|(i, s)| {
                                                 let (label, req) = (s.title.clone(), s.required);
+                                                let last = i + 1 == n_steps;
+                                                let visited = move || attempted.with(|a| a.contains(&i)) && step.get() != i;
                                                 view! {
-                                                    <li>
-                                                        <button type="button"
-                                                            class:current=move || step.get() == i
-                                                            class:bad=move || attempted.with(|a| a.contains(&i)) && step_bad(i)
-                                                            class:done=move || attempted.with(|a| a.contains(&i)) && !step_bad(i)
+                                                    <li class="step"
+                                                        class:current=move || step.get() == i
+                                                        class:passed=move || i < step.get()
+                                                        class:bad=move || visited() && step_bad(i)
+                                                        class:done=move || visited() && !step_bad(i)
+                                                        class:off=move || !enabled(i)>
+                                                        <button type="button" class="step-btn"
                                                             disabled=move || !enabled(i)
                                                             aria-current=move || (step.get() == i).then_some("step")
                                                             on:click=move |_| {
                                                                 attempted.update(|a| { a.insert(step.get_untracked()); });
                                                                 step.set(i);
                                                             }>
-                                                            {label}
-                                                            {req.then(|| view! { <span class="req" aria-hidden="true">" *"</span> })}
+                                                            <span class="step-circle" aria-hidden="true">
+                                                                <span class="step-num">{i + 1}</span>
+                                                                <svg class="step-tick" viewBox="0 0 14 10" width="14" height="10">
+                                                                    <path fill="currentColor" d="M5 10L0 5.192l1.4-1.346L5 7.308 12.6 0 14 1.346z"></path>
+                                                                </svg>
+                                                                <span class="step-bang">"!"</span>
+                                                            </span>
+                                                            <span class="step-label">
+                                                                {label}
+                                                                {req.then(|| view! { <span class="req" aria-hidden="true">" *"</span> })}
+                                                            </span>
                                                         </button>
+                                                        {(!last).then(|| view! { <span class="step-bar" aria-hidden="true"><i></i></span> })}
                                                     </li>
                                                 }
                                             }).collect_view())}
                                         </ol>
                                     </nav>
                                 })}
-                                <div class="wizard-pane">
+                                <div class="wizard-pane" node_ref=pane_ref>
                                     {intro.into_iter().enumerate().map(|(i, p)| view! {
                                         <p class=if danger { "intro danger" } else { "intro" }>{p}</p>
                                         {(i == 0 && !selection.is_empty()).then(|| view! {
@@ -1199,6 +1216,8 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                                             </ul>
                                         })}
                                     }).collect_view()}
+                                    // The step's title over its help: the stepper's labels hide on a phone.
+                                    {move || wizard.then(|| { let h = steps.with_value(|st| st[step.get()].title.clone()); view! { <h3 class="step-title">{h}</h3> } })}
                                     {move || wizard.then(|| steps.with_value(|st| st[step.get()].help.clone()).map(|h| view! { <p class="step-help">{h}</p> }))}
                                     {fields.iter().cloned().map(|f| {
                                         let name = f.name;
@@ -1405,7 +1424,6 @@ fn FieldView(
     let label = field.label.clone();
     let req = field.required;
     let help = field.help.clone();
-    let help_code = field.help_code.clone();
     let tip = field.tip.clone().map(|text| {
         let aria = format!("{}: {}", field.label, i18n.t(K::MoreInfo));
         view! { <InfoTip text=text label=aria id=id.clone()/> }
@@ -1643,7 +1661,6 @@ fn FieldView(
             {label_view}
             {control}
             {help.map(|h| view! { <small class="muted">{h}</small> })}
-            {help_code.map(|c| view! { <pre class="help-code">{c}</pre> })}
             {error_view}
         </div>
     }.into_any()
@@ -2096,7 +2113,9 @@ pub fn RowActions(items: Vec<MenuItem>) -> impl IntoView {
             </details>
         }
     });
-    view! { <div class="row-actions">{primary}{menu}</div> }.into_any()
+    // A destructive first action with a menu beside it: the whole split button is red, caret included.
+    let danger_split = first.danger && menu.is_some();
+    view! { <div class="row-actions" class:danger-split=danger_split>{primary}{menu}</div> }.into_any()
 }
 
 /// Where a `position: fixed` row menu opens, in viewport pixels: `(left, top,

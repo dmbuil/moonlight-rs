@@ -155,6 +155,9 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 140 | ✅ *Create Port* to Horizon parity: port security, MAC address, VNIC type, device ID and owner ([#23], [#26]) | — | S | 44 |
 | 141 | ✅ Network detail › *Ports*: row checkboxes and a *Delete Ports* button, as Horizon ([#27]) | — | S | 137 |
 | 142 | ✅ Load balancer detail: row checkboxes and bulk delete on *Listeners*, *Pools*, *Members*, *Health Monitors* and *L7 Policies*, as Horizon ([#28]) | — | M | 54 |
+| 143 | ✅ Mística branding (Telefónica design system) with a Cloud Portal layout: blue top bar, left sidebar | — | L | 18 |
+| 144 | ✅ *Create Application Credential*: Mística controls, access rule example in the (i), a red *Unrestricted* check, *Now* as an icon chip | — | S | 143 |
+| 145 | ✅ Plugins managed by admins only: everyone still uses what they offer (a QoS policy in a select), only admins get the panel and its writes | — | M | 5 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -190,7 +193,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 53, 55, 54, 56, 57, 60, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 78, 80, 81, 82, 83, 84,
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
-138, 141, 140, 139, 142, 102**.
+138, 141, 140, 139, 142, 102, 144, 143, 145**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -9282,8 +9285,443 @@ row's *Delete* in its menu. Add the same bulk delete to each tab, as items 136, 
 - Browser check on the test cloud (writes on): a throwaway load balancer with two listeners
   and two pools, delete both of each at once, then the load balancer.
 
+## 143. Mística branding, with a Cloud Portal layout
+
+> ✅ **Done** (2026-12-03; the last round is at the end of these notes). Branch
+> `mistica-branding`. Mockup: `new-branding/mockup/index.html`
+> (static HTML; light and dark, collapsible sidebar, *Instances*, *Overview*, a dialog), approved
+> with the changes under **Decisions**. Built so far:
+>
+> - `style/main.css`: `@font-face` for Telefonica Sans (`public/fonts/`, 300 to 700); the
+>   `:root` tokens are the Mística palette as `light-dark()` pairs (same variable names, plus
+>   `--topbar`, `--hover`, `--r-pill`, `--r-input`, `--sidebar-w`); the top bar, the sidebar
+>   (`.sidebar`, `.dash-switch`, `.side-item`, `.side-group`, `.side-panels`, `.side-rail`), the
+>   rail when `<html data-sidebar="collapsed">`, and a drawer below 900px (`.shell.nav-open`);
+>   pill buttons, tags and status pills, Cloud Portal alerts, 16px cards, uppercase table heads.
+> - `src/components/layout.rs`: `Layout` renders `header.topbar` (`NavToggle`, `BrandMark`,
+>   *Telefónica Cloud Compute*, `ProjectMenu`, `WriteBadge`, `RegionMenu`, `UserMenu` as an icon)
+>   and `.shell` with `Sidebar` and the page. `Sidebar` reads `nav.rs` (`groups_of`, the
+>   `Group::visible` gating as before): the first group flat under *General*, the others as
+>   `<details>` under *Infrastructure*, open on the active group. `MobileBar`, `NavSheet` and
+>   `PrimaryNav` are gone. The ☰ collapses the sidebar (cookie `ml_sidebar`, rendered by
+>   `app::shell` as `data-sidebar`, read by `initial_sidebar_collapsed`) or, narrow, opens the
+>   drawer, which any navigation closes. Tests: `every_sidebar_entry_has_its_own_icon`,
+>   `groups_of_matches_the_dashboard_of_its_paths`. `BrandMark` is one `<path>`: five
+>   `<circle>`s failed to hydrate.
+> - Login card and `<title>`: *Telefónica Cloud Compute*. i18n: `K::General`,
+>   `K::Infrastructure`.
+> - Clippy (ssr and hydrate) clean, 676 tests pass. Login page checked in the browser.
+>
+> Second round (user's review):
+>
+> - The project menu sits left of the region, on the right of the top bar.
+> - A rail icon of the collapsed sidebar is a button: it expands the sidebar (`set_collapsed`,
+>   also used by the ☰) and opens that group (`opened` signal in `Sidebar`).
+> - Controls follow Mística as measured on its Storybook (skin `telefonica`): the *Mística
+>   controls* block at the end of `style/main.css`. Pill buttons with the skin's hover/pressed
+>   colours (secondary fills `#E5F0FF`, danger `#C82C1E`, 0.1s ease); checkboxes fill by an inset
+>   shadow (0.3s) with a springy tick, radios scale their dot (0.2s), both native inputs; 12px
+>   text fields and selects with a blue focus ring; menus and the dropdown open by fading and
+>   growing (0.12s) with 8px items; tooltips fade and lift; dialogs grow from 0.8 (0.3s). Tables
+>   stay at 14px; the sidebar is 256px.
+> - Fix: *Show deleted* hid every live instance not changed in the window for non-admins
+>   (`changes-since` alone). `fetch::servers_with_deleted` now lists as usual plus the
+>   `DELETED` servers of the window (`with_deleted`, test
+>   `show_deleted_keeps_the_live_servers_and_adds_the_deleted_ones`); the paged list adds them
+>   to its first page. Checked on the test cloud: 4 live instances stay listed.
+> - Mockup of the *Launch Instance* wizard with Mística's Stepper:
+>   `new-branding/mockup/launch-wizard.html` (the 9 steps of `ops::instances`, the stepper's
+>   animations: the bar fills over 1s, the current circle fills, a finished one shows a tick;
+>   panes slide by direction; floating labels, select popups, chips, a loading button and a
+>   snackbar). To view it with the fonts, copy it to `target/site/mockup/` and open
+>   `http://localhost:3000/mockup/launch-wizard.html`.
+> - Clippy (ssr and hydrate) clean, 677 tests pass.
+>
+> Third round: every wizard (`Dialog::wizard`, `components/dialog.rs`) shows Mística's Stepper
+> instead of the left step list: `nav.stepper` with one `li.step` per step (classes `current`,
+> `passed`, `done`, `bad`, `off`), a circle (number, tick, `!`) and a bar to the next step.
+> Everything the list did stays: the required `*`, a click on any enabled step, `bad`/`done`
+> only after a step was left (`attempted`), switched-off steps (`enabled_if`) faded and not
+> clickable, Back / Next skipping them, submit only once valid. The pane gets the step's title
+> (`h3.step-title`) over its help, slides in, and starts at its top (`pane_ref`). Pane controls
+> restyled: transfer pickers (`.pick*`: filter field with a search icon, boxed tables, count
+> badge), checkbox lists (`.multi`), Yes / No as two pills, date picker, key/value rows, file
+> loader. Checked in the browser (dry run, nothing submitted): *Launch Instance* (states, a
+> picker's filter 18 → 1 rows, jump to step 6) and *Create Network* (*Create Subnet* off fades
+> the two subnet steps).
+>
+> Parity check against the previous build (the test cloud's deployment, same project):
+> the controls of 54 Project, Admin and Identity pages, fetched as the server renders them (headings,
+> buttons, inputs, selects, tabs, `<details>`, alerts outside table rows), are the same in
+> both; the only difference was a session alert (SSO vs Keystone sign-in). The header menus
+> hold the same items (*Help* and *Change password* come from `[ui] help_url` /
+> `change_password_url`, empty in the local `moonlight.conf`). The one control lost was the
+> dashboard switch when the sidebar is collapsed: it now stays as a column of icons
+> (`dashboard_icon`, test `each_dashboard_has_its_own_icon`). The phone bar's *Group › Panel*
+> line is gone; the breadcrumb says the same on every page.
+>
+> Fourth round: the sidebar follows Mística's SideNavigationBar as measured on its Storybook
+> (`components-sidenavbar-bar--controlled-selection`, skin `telefonica`): 256px expanded, a 72px
+> rail collapsed, the width easing over 0.35s (`cubic-bezier(.4, 0, .2, 1)`); the icons (20px)
+> keep one x position, labels and chevrons shrink and fade, the *Infrastructure* title folds
+> its height away, the dividers stay. A group's icon is the group's own row: clicking it on the
+> rail expands the sidebar with the group open (`opened`); the separate rail buttons are gone.
+> Project / Admin / Identity are the last rows (`.side-dash`, under a divider). Icons are `Icon`
+> (a line path or filled paths); three are Mística's own, from `mistica-icons`: `IconApiFilled`
+> (*API Access*; only the Vivo icon sets of that repo have the filled one, it is what the
+> Telefónica skin renders), `IconSettingsCloudLight` (Admin), `IconPeopleNetworkLight`
+> (Identity).
+>
+> Dark theme review against Mística (skin `telefonica` dark tokens in `mistica-web`; the
+> Brandfactory *Theming* page: light, dark and OS-driven *auto*, WCAG 2.2 and EN 301 549) with
+> contrast computed on every pair and an in-page audit of the live dark pages (overview,
+> instances, the *Launch Instance* wizard open: 414 text elements, none under 4.5:1). Kept: page
+> `#000522`, containers `#00182F`, text `#F7F7FF` / `#B0B6CA`, link `#227AFF` (4.52:1 on a
+> container, Mística's own value), selected text `#80B3FF`, control `#6E7894`, top bar in the
+> brand dark. Changed: status text and low backgrounds are Mística's turquoise `#75C0C7`,
+> yellow `#E4C35C`, coral `#D6786B` on the flat `#00264D`; alerts show their kind by the border;
+> dividers are white 20 % (was 14 %), `--line-2` is `borderHigh`; blue text on the selected
+> background (pressed toggles, links in picked rows, the selected dropdown item) uses `#80B3FF`
+> (`#227AFF` is 3.8:1 there, below AA).
+>
+> Left then: topology, Heat graph and jobs tray in dark and phone widths (both done in the
+> seventh round). Help texts and the version line still say *Moonlight*.
+>
+> Sidebar highlight now as in Mística's sidenavbar (measured on the story): selected leaf = 2px
+> accent bar at the rail edge plus a 8 % blue fill, hover 5 %, pressed 8 %; a closed or collapsed
+> group holding the page shows the same. API access uses `IconTerminalConsoleLight`.
+> Project/Admin/Identity keep their own look.
+>
+> Section pages: clicking a sidebar group opens `/project/section/<name>` or `/admin/section/<name>`
+> (Mística DataCard-style cards: icon, description, live count of what the project owns, link), the
+> breadcrumb's group links to it, Mística icons throughout. Column titles lose the entity prefix
+> (*Name*, *Image*, *Type*). In Spanish the Compute section is *Cómputo*. Sidebar selection follows
+> `data-sel` (the router's `A` ignored a reactive `class`). A destructive first row action with a
+> menu is red on both halves. Left: counts for the Admin panels without a paged list. The
+> mockup's *Where to start* strip is not wanted (user, 2026-12-02).
+>
+> Fifth round (2026-12-02, user's request):
+>
+> - A *Management* section (*Gestión*) under *Infrastructure*, in both views: *Identity* (now a
+>   group with its panels), *API Access* and *Quotas*; *General* keeps the Overview. `nav.rs`
+>   keeps its tables (breadcrumbs and gating unchanged): `managed`, `sections`, `view_of` split
+>   them for the sidebar. The *Management* pages keep the view the user came from (a direct load
+>   of one shows Project's).
+> - Identity has a section page, `/identity/section/identity` (cards without counts; new
+>   `LeadIdentity` and six blurbs); the *Identity* crumb links to it.
+> - The bottom switch is two Mística chips, *Project* and *Admin* (40px, radius 24, the current
+>   one filled), icons as before, icon-only and stacked on the collapsed sidebar; hidden for
+>   users without the admin role.
+> - Collapsed, a group's icon goes to its page and the sidebar stays collapsed (`opened` is
+>   gone). Expanded, one group is open at a time: the page's after every navigation.
+> - Groups roll open and shut as Mística's sidenavbar (`.side-roll`: `grid-template-rows` and
+>   opacity over 0.35s, measured on the story); `<details>` became a link row plus a panel box.
+> - Tests: `every_section_has_a_slug_that_finds_it`, `management_pages_keep_the_current_view`,
+>   `each_view_has_its_own_icon`. Clippy (ssr and hydrate) clean, 683 tests pass. Checked in
+>   the browser (Spanish, a session without the admin role): the roll-out and the switch between
+>   groups mid-animation, folding on the group's own page, collapsed clicks (group, *Identity*,
+>   *Quotas*) staying collapsed, no console errors.
+>
+> Sixth round (2026-12-02):
+>
+> - The view chips are stacked in both sidebar states (padding 16px, icon on the 26px column), so
+>   collapsing only narrows them; checked with an admin session, along with the Admin view staying
+>   on *Identity* and *Quotas*.
+> - Project › Overview: *Limit Summary* and *Usage Summary* are two tabs, both mounted; a period
+>   (`?start=&end=`) opens on *Usage Summary*.
+> - Every tab bar follows Mística's tabs (58px, 18px medium, divider; 48px / 16px below 720px),
+>   the selected line sliding 0.3s from the previous one (`details::slide_tab_line` and the
+>   `tab-line` keyframes). Link tabs (Firewall) remount with their page, so they don't slide.
+> - Link buttons no longer take the text colour (an old `a.btn` rule): *Download CSV Summary*,
+>   API Access's downloads and the others are Mística secondary buttons; the CSV one has the
+>   download icon.
+> - Clippy (ssr and hydrate) clean, 683 tests pass.
+>
+> Seventh round (2026-12-02): dark theme, tabs and phone width checked in the browser.
+>
+> - Dark: network topology, a stack's Heat graph, the Template Generator and the jobs tray (mock
+>   cards in the page) read well. Fixed: the job progress track was the card's own colour
+>   (now `--donut-track`), and a job's stop message was plain ink (now `--danger-ink`).
+> - Tabs: the line slides on instance, stack, topology and Overview tabs. *Firewall*'s link tabs
+>   no longer mark two as `aria-current` (`exact=true`).
+> - Phone (390px), fixed: tab bars wrapped to two rows (now one, scrolling sideways;
+>   `scroll-initial-target` shows the selected one in browsers that have it); `.page-actions` and
+>   long titles widened the page; titles are 28px below 720px; the wizard footer pushed
+>   *Cancel* off screen (it wraps); the closed drawer's shadow showed at the left edge.
+> - Fix found on the way: closing a dialog on a later wizard step threw *closure invoked
+>   recursively or after being dropped*; `resize::ease_height` now removes its transition
+>   listeners before dropping them (three open / step / *Cancel* rounds with no error).
+> - The WASM, JS and CSS bundles are sent with `Cache-Control: no-cache`, so a browser
+>   revalidates them after a deploy instead of keeping the old stylesheet (test
+>   `bundles_are_revalidated_and_pages_are_left_alone`).
+> - Clippy (ssr and hydrate) clean, 683 tests pass. Not checked: Admin pages and the view chips
+>   at phone width (the session had moved to a project without the admin role).
+>
+> Section headers keep one size (2026-12-03): the leads wrap to one, two or three lines, so
+> everything under them jumped when switching sections. `SectionPage` now lays every lead
+> (`section::LEADS`) in one grid cell (`.section-hero-text`) and shows the current one, centred
+> on the icon: the header is as tall as the longest at any width and in either language. Section
+> pages also keep the scrollbar's room (`scrollbar-gutter: stable`). Test
+> `every_section_lead_sizes_the_header`. Clippy (ssr and hydrate) clean, 684 tests pass.
+> Measured on the six Project sections: the header and the title below it have the same position
+> and size at 1502px (English, with *Identity* too), 1100px (Spanish) and 390px (English), and
+> on the four Admin sections at 1502px (English). Not checked: classic scrollbars.
+>
+> Identity section cards (2026-12-03, user's request): *Projects* uses `IconFolderLight`
+> (`mistica_icons::FOLDER`, now also the top bar's project menu) and *Users*
+> `IconUserAccountLight` (`USER_ACCOUNT`). Clippy (ssr and hydrate) clean, 684 tests pass;
+> checked in the browser.
+>
+> Last round (2026-12-03):
+>
+> - `public/favicon.svg` is the five-dot mark, white on a blue circle.
+> - The user menu's icon is `IconUserAccountFilled` (`mistica_icons::USER_ACCOUNT_FILLED`,
+>   user's request).
+> - Every Admin section card with something to count now does (`fetch::panel_count`):
+>   Hypervisors, Host Aggregates, Volume Types, Storage Pools, Group Types, RBAC Policies and
+>   Metadata Definitions. Volume types, pools (`volume_pools_raw`) and RBAC policies are listed
+>   alone, without the per-row and name requests of their panels. *Defaults* and *System
+>   Information* have no count.
+> - Fix: below 900px the closed drawer still cast the sidebar's shadow on the left edge.
+> - README describes the new look; `CHANGELOG.md` is complete again, 0.4.6 to 1.0.3.
+> - Help texts and the user menu's version line still say *Moonlight*, the software's name.
+> - Clippy (ssr and hydrate) clean, 686 tests pass. Checked in the browser, nothing submitted,
+>   at 390px with an admin session: the counts on the four Admin sections, the view chips in the
+>   drawer, the new user icon, and the 20 Admin panels open without widening the page. The
+>   drawer's shadow rule and the favicon were checked on the served files. Not checked: classic
+>   scrollbars.
+
+**Goal.** Moonlight looks like a Telefónica product: Mística, the Telefónica design system
+(`mistica-web`, skin `telefonica`), as documented in `new-branding/` (`Template.pdf` /
+`Template.svg`: blue cover header with the Telefónica mark, bold section headers over a grey
+rule; `container.pdf`), and a layout that resembles the Telefónica Cloud Portal:
+
+- A 56 px top bar in Telefónica blue `#0066FF`: menu button, the Telefónica mark and
+  *Moonlight*, a divider, the current project as a dropdown; on the right the dry-run /
+  read-only badge, region, jobs, help and the user menu as white icons.
+- A 320 px left sidebar instead of today's utility, primary and secondary bars: a head block
+  (large mark, cloud name, project) with a round blue collapse button on its edge, a
+  *Project · Admin · Identity* switch, uppercase section labels (*General*, *Infrastructure*,
+  *Related*), 40 px items with a blue icon and a chevron that open the panel group in place;
+  the active item filled with `#0356C9` and white text. Collapsed, only the icons remain.
+- Content: breadcrumb, uppercase pretitle, a 40 px regular-weight title, Mística pill buttons
+  (radius 32 px, medium weight; primary fills blue, hover `#0356C9`), 48 px inputs with a 12 px
+  radius, status tags as 24 px pills (turquoise ok, yellow warning, coral error, orchid
+  building), alerts as the Cloud Portal boxes (blue 10 % fill with a blue border; yellow for
+  warnings), cards with a 20 px radius.
+- Dark theme from Mística's dark skin (`#000522` background, `#00182F` containers, `#227AFF`
+  links), keeping today's `system | light | dark` switch (item 18).
+
+**Implementation.**
+
+- Tokens: replace the `:root` palette of `style/main.css` with the Mística values (from
+  `mistica-web` `src/skins/telefonica.tsx`: `telefonicaBlue` `#0066FF`, `Blue70` `#0356C9`,
+  `Blue10` `#E5F0FF`, greys `#F7F7FF` … `#031A34`, coral, turquoise, yellow, orchid), still as
+  `light-dark()` pairs so the rest of the CSS keeps its variable names (`--primary`,
+  `--accent`, `--ok`, `--err`, …). New tokens for the radii (`--r-button`, `--r-input`,
+  `--r-container`, `--r-tag`). The mockup's `<style>` is the reference for every value.
+- Layout: `src/components/layout.rs` `Layout` builds a top bar and an `aside` instead of
+  `utility-bar` + `PrimaryNav` (`primary-bar`, `secondary-bar`). The sidebar reads the same
+  `nav.rs` tables (dashboards, groups and panels, `Requires` gating), so nothing changes in
+  routing or gating. The open group and the collapsed state live in a cookie or `prefs.rs`
+  so SSR renders them without a flash. `MobileBar` becomes the menu button that opens the
+  sidebar as a drawer below 900 px.
+- Mark: the five-dot Telefónica mark (from `Template.svg`) replaces `MoonMark` in the header,
+  the login page and `public/favicon.svg`.
+- Font: `--font` already starts with `"Telefonica Sans"`; bundle it as `@font-face` rules
+  over `public/fonts/Telefonica_Sans_{Light,Regular,Medium,Bold}.woff2` (300 to 700).
+- Check every page in both themes and at phone width, and the contrast of `#0066FF` text on
+  white (4.6:1) and `#227AFF` on `#000522`.
+
+**Decisions** (user, 2026-12-01): a hard replace of the current look, no selectable brand (one
+stylesheet, one layout); the top bar reads *Telefónica* (medium) *Cloud Compute* (light); the
+Telefonica Sans files ship in `public/fonts/` (from `mistica-web` `assets/fonts`, MIT); the
+sidebar has no head block (no mark, no cloud name, no round collapse button): the top bar's
+menu button collapses it; no dry-run banner on the pages, the top bar pill is enough; the
+login background images stay for now.
+
+## 144. *Create Application Credential*: a Mística look for the dialog
+
+> ✅ **Done** (2026-12-03), with two requests the user added while it was built: an (i) on
+> *Expiration Date*, and the calendar and clock buttons inside their fields, as Mística's date
+> field.
+>
+> - Pickers (`components/datetime.rs`): the popup's button sits inside the input (`.picker-field`,
+>   a 20px icon 16px from the edge, measured on the story) with `IconCalendarLight` and
+>   `IconTimeLight`; the popups are unchanged. *Now* is a round 44px chip with
+>   `IconAlarmClockLight`, its tooltip and `aria-label` `K::NowUtcHelp` (`K::Now` is gone).
+> - `K::TipExpiration` is now `TipExpirationDate` and `TipExpirationTime`, each about its own
+>   field, in this dialog, *Store Secret* and *Order Key*.
+> - Access rule examples: in the (i), as two code blocks (`TipBlock::Code`, fenced, verbatim),
+>   from `ACCESS_RULES_EXAMPLE` in `ops/identity.rs`. `Field::help_code` and `.help-code` are
+>   gone.
+> - `InfoTip` measures its card (`widgets::tip_position`): right of the icon, under it or over it,
+>   inside the window, scrolling when the window is shorter. This applies to every (i).
+> - *Unrestricted*: red label, ring and fill, focused too (the old label rule never matched a
+>   check's markup).
+> - One-step dialogs' panes reach 14px into the right padding, so an overlay scrollbar no longer
+>   covers the fields' right edge.
+> - Not built: the mockup's floating labels and chips for *Roles* (they would reach other
+>   dialogs; ask first).
+> - Tests: `tip_code_blocks_keep_their_indentation`, `tips_stay_inside_the_window`. Clippy (ssr
+>   and hydrate) clean, 686 tests pass. Checked in the browser, nothing submitted: the dialog in
+>   English (light, 1502px) and Spanish (dark, 390px), the (i) card at 1502×758, 390×740 and
+>   1200×420 (scrolls), the box ticked and focused unticked, *Now*, the time popup, *Store
+>   Secret* with its calendar, and *Order Key*'s fields. Not checked: copying from the card with
+>   a real mouse (a hit test at the code block lands in the card), classic scrollbars.
+
+**Goal.** Identity › Application Credentials › *Create Application Credential* is brought up to
+the look of item 143. The user calls it a wizard; it is a one-step dialog (`Dialog::form`,
+`DialogSize::Medium`) and stays one. Four changes:
+
+- **Mística controls** throughout: whatever in the dialog is still plain next to the *Launch
+  Instance* wizard of item 143.
+- **The access rule examples** (the JSON and the YAML block now printed under *Access Rules*, which
+  take about ten lines of the dialog) move into the field's (i) tooltip.
+- ***Unrestricted (dangerous)*** is red: the checkbox itself (ring, and fill when ticked) and its
+  label.
+- ***Now*** beside *Expiration Time* becomes an icon-only Mística chip with
+  `IconAlarmClockLight`.
+
+Horizon's fields, their order, the request and the one-time secret dialog do not change.
+
+**Implementation.**
+
+- *Controls.* Inputs, checkboxes, `.multi` lists, popups and buttons already take the *Mística
+  controls* styles of `style/main.css`. Compare the open dialog with
+  `new-branding/mockup/launch-wizard.html` and Mística's Storybook (skin `telefonica`), then fix
+  what differs: the likely ones are the pickers' calendar and clock buttons and their hand-drawn
+  glyphs (`components/datetime.rs`, `calendar_icon`, `clock_icon`), the *Roles* checkbox list
+  and the *Access Rules* textarea. Open question: whether "Mística controls" also means the
+  mockup's floating labels, or chips for *Roles*; neither exists in the app yet, and both would
+  reach other dialogs, so ask before building them.
+- *Examples.* In `ops/identity.rs::create_app_credential_dialog` drop `.help_code(…)` and add the
+  two examples to the tooltip. `widgets::tip_blocks` trims every line and has no code block, so
+  YAML's indentation would be lost: add a `TipBlock::Code` (fenced by lines of three backticks,
+  kept verbatim, rendered as `<pre>` and styled under `.tip-card`), with a test. The example is
+  the same in both languages: keep it in one place rather than twice in `K::TipAccessRules`.
+  `K::AccessRulesHelp` loses its "For example:" in both languages and must stay within the
+  footnote limits (AGENTS.md, *Add a dialog field*). This is the only `help_code` caller: remove
+  `Field::help_code` and `.help-code` if nothing else uses them.
+- *Tooltip fit.* `InfoTip` keeps the card on screen assuming about 340px of height; the longer
+  card must not be clipped on a short window or a phone (measure it, or let it scroll). Open
+  question: the example can be copied today; check that the pointer can move into the card to
+  select it, and say so if it can't.
+- *Red check.* `Field::danger` is only used here, and its rule
+  (`.field.danger > label` in `style/main.css`) does not match a check's markup
+  (`.field.check.danger > .check-head > label`), so check what shows today. Style the label with
+  `--danger-ink` and the box with a `--danger` ring and fill, as `.ack input[type=checkbox]` does
+  when ticked, including the focus rules at the end of the file, which would otherwise repaint
+  it in the control colour.
+- *Now chip.* `components/datetime.rs::TimePicker`: add `ALARM_CLOCK` to
+  `components/mistica_icons.rs` from `IconAlarmClockLight` (`Telefonica/mistica-icons`, branch
+  `production`, light, Telefónica skin; copy the SVG paths, don't draw them) and make the button
+  a round chip with that icon, keeping `title` and adding `aria-label` (`K::Now`, `K::NowUtcHelp`,
+  which says it fills the UTC time). `.chip` is the sidebar's view switch: reuse its look under a
+  picker class without its sidebar sizing. The clock button next to it (`clock_icon`) must stay
+  clearly different. `TimePicker` is shared, so Key Manager's *Store Secret* and *Order Key* get
+  the chip too.
+- *Verify.* Dry run, nothing submitted: the dialog in English and Spanish, light and dark, phone
+  width; the tooltip's two examples with their indentation; the box ticked, unticked and focused;
+  *Now* in the three dialogs that have a time.
+
+## 145. Plugins that only admins manage
+
+> ✅ **Done.** `[plugins] admin_managed` (env `MOONLIGHT_PLUGINS_ADMIN_MANAGED`; `qos` and `trunk`
+> only, each also in `enabled`, else start-up fails) as designed below, with two differences.
+> `needs::QOS` and `needs::TRUNK` now use a new `Requires::Manages` (the panels were their only
+> uses; `QOS_GATEWAY` and `QOS_FIP` still use `Requires::Plugin`). `run_action` gates the new
+> `OsAction::managed_plugins`, not `plugins()`, which also lists a router or floating IP *given* a
+> QoS policy and would have refused members that use. The server gate is `api::manage_gate` /
+> `may_manage` (role from the scoped token), on the QoS and trunk list and detail functions,
+> `count_rows` and `panel_count`, which now takes each panel's plugins from the menu, so every
+> plugin panel is gated there. `get_session_info` fills the roles from the token when detection
+> fails, so admins keep the panels. The `ops/qos.rs` and `ops/trunks.rs` menus have no check of
+> their own: only the gated pages show them. System Information marks the plugins *(managed by
+> admins)*.
+>
+> Verified: both clippy variants and both `cargo doc` variants clean, `cargo nextest` 692/692,
+> `rumdl` clean. In the browser on ttcp-dev (writes on, nothing submitted), as an admin with
+> `admin_managed = ["qos", "trunk"]`: the Network section shows both cards with counts and System
+> Information marks both plugins. **Not checked in the browser:** the view of a user without the
+> `admin` role (covered by the `nav` and `api` tests only).
+
+**Goal.** `[plugins] enabled` is one list for every user: enabling `qos` or `trunk` gives each
+member the panel with its create, edit and delete actions. An operator wants some features
+*managed* by admins and only *used* by others: a user picks a QoS policy for a router gateway or
+a floating IP, but gets no Network QoS panel and creates, edits or deletes no policy.
+
+**Design (agreed with the user, 2026-12-03).** The user first suggested two plugin lists, one
+for admins and one for the rest. Agreed instead: keep `enabled` as the list of what the
+dashboard offers and add the plugins whose management needs the `admin` role:
+
+```toml
+[plugins]
+enabled = ["load-balancer", "orchestration", "qos", "trunk"]
+admin_managed = ["qos", "trunk"]
+```
+
+With two lists, leaving `qos` out of the users' one would also take away their QoS selects, so
+"use but not manage" needs a third state anyway; and two lists can disagree in ways that mean
+nothing (on for users, off for admins). `admin_managed` is empty by default, so today's
+configurations behave as before. Only `qos` and `trunk` may be listed, for now. Any other name,
+or one of the two that is not in `enabled`, stops start-up, as unknown plugin names do. Env:
+`MOONLIGHT_PLUGINS_ADMIN_MANAGED`.
+
+For a user without the role, in an `admin_managed` plugin:
+
+- the panel (Network QoS, Trunks) is hidden: not in the menu or its section page, not linked
+  from other pages, and its list, detail and count server functions answer *Forbidden*. No
+  read-only variant;
+- its write actions (`OsAction::plugins` names the plugin) are refused;
+- what only *uses* the feature stays: the *QoS Policy* selects (`ChoiceSet::QosPolicies`, the
+  project's own and the shared ones) and the policy shown on a router.
+
+Admins see and do what they do today.
+
+**This is not the security boundary**, and the user knows it: that layer is the roles and
+Neutron's `policy.yaml`, since anyone with a token can call Neutron directly. By default (check
+it on the target release) Neutron already lets only admins create QoS policies, while members
+may create trunks: the setting makes Moonlight stop offering what Neutron would refuse, or what
+the operator does not want offered, and `CONFIGURATION.md` and `SECURITY.md` must say that
+restricting trunks for real needs the Neutron policy too. A user still sees the policies shared
+with the project, in the selects: that is what sharing is for. Hiding a policy from users is
+done in Neutron, by not sharing it.
+
+**Implementation.**
+
+- `server/settings.rs`: `Plugins::admin_managed`, parsed by `plugins()`, checked to be a subset
+  of `enabled`, in the env table, with tests. `moonlight.conf.example`, `CONFIGURATION.md`.
+- `model`: `Capabilities` carries the list (set beside `plugins` in `api.rs::get_session_info`).
+  `needs::QOS` and `needs::TRUNK` gate both panels and uses today, so split them: the panels and
+  management actions need a new `Requires` (plugin enabled, and the role when admin managed;
+  like `Requires::Plugin`, the configuration part must not fail open), while `QOS_GATEWAY` and
+  `QOS_FIP` keep needing only the plugin and extensions. `components/nav.rs` uses the former,
+  and so must the actions in `ops/qos.rs`, `ops/trunks.rs` and wherever a policy or trunk is
+  linked.
+- `api.rs`: one gate beside `plugin_enabled` that also reads the role from the token
+  (`require_admin`, as the Admin dashboard does, not the cached capabilities). Call it in the
+  QoS and trunk list and detail functions, in `count_rows` and `panel_count`, and in
+  `run_action` for `action.plugins()`. Choice sets are not gated by it.
+- `panel_count` today checks no plugin for `/project/qos` (nor for some other plugin panels):
+  gate every plugin panel there while at it.
+- Admin › System › System Information lists the enabled plugins (`pages/admin.rs`): mark the
+  admin managed ones.
+- Tests: settings; `Requires` for member and admin, detection failed included; each refused
+  write; the QoS selects still offered to a member; nav and section cards for both.
+
+**Out of scope.** QoS is managed where it is today, Project › Network, shown to admins only; an
+Admin panel for every project's policies would be a separate item. Other plugins as admin
+managed (`firewall`, `load-balancer`…): later, if asked; their uses elsewhere need the same
+split of panel and use.
+
 ## Also pending (from the PoC)
 
+- Keep an eye on two advisories silenced in `deny.toml` on 2026-12-02; drop each entry as soon
+  as an upgrade allows it. RUSTSEC-2026-0543: `chrono` is unmaintained, no safe version; it comes
+  from Moonlight and from `openstack_sdk`, so watch the SDK's releases. RUSTSEC-2026-0620:
+  `curve25519-dalek` 4.1.3 (via `ssh-key` → `ed25519-dalek`) is wrong on AVX-512 when built with
+  nightly Rust only, so never ship a nightly build while it is there; watch `ssh-key` releases.
 - Validate `MOONLIGHT_WRITES=on` end to end on DevStack or a lab project.
 - OIDC login (Keystone WebSSO, Horizon's `WEBSSO_*` settings): item 80. Token renewal: item 77, discarded.
 - The login page's `<Title text=…>` closure (`pages/login.rs`) sometimes panics during SSR

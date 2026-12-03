@@ -314,6 +314,41 @@ async fn servers_since(os: &AsyncOpenStack, since: Option<&str>) -> R<Vec<Value>
     )
     .await
 }
+/// The servers of Compute › Instances with *Show deleted* on (`since`, [`deleted_since`]). From
+/// the epoch (admins) `changes-since` already lists every server, live and deleted. A shorter
+/// window (everyone else) lists only the servers that changed in it, so alone it would drop
+/// every live server left untouched: the usual list instead, plus the deleted servers of the
+/// window ([`with_deleted`]).
+async fn servers_with_deleted(os: &AsyncOpenStack, since: Option<&str>) -> R<Vec<Value>> {
+    match since {
+        Some(s) if s != super::paging::SINCE_EVER => {
+            let (live, changed) = tokio::join!(servers(os), servers_since(os, Some(s)));
+            Ok(with_deleted(live?, changed?))
+        }
+        since => servers_since(os, since).await,
+    }
+}
+
+/// Whether Nova says a server is deleted (`status` `DELETED`; a `SOFT_DELETED` one is still
+/// listed as usual).
+fn is_deleted_server(v: &Value) -> bool {
+    v.get("status").and_then(Value::as_str) == Some("DELETED")
+}
+
+/// `live` plus the deleted servers of `changed` it lacks, newest first as Nova lists them.
+fn with_deleted(mut live: Vec<Value>, changed: Vec<Value>) -> Vec<Value> {
+    let id = |v: &Value| v.get("id").and_then(Value::as_str).map(str::to_owned);
+    let known: std::collections::HashSet<String> = live.iter().filter_map(id).collect();
+    live.extend(
+        changed
+            .into_iter()
+            .filter(|v| is_deleted_server(v) && id(v).is_some_and(|i| !known.contains(&i))),
+    );
+    let created = |v: &Value| v.get("created").and_then(Value::as_str).unwrap_or("").to_owned();
+    live.sort_by_key(|v| std::cmp::Reverse(created(v)));
+    live
+}
+
 /// `GET servers` (ID and name only): for pages that only name instances.
 async fn servers_brief(os: &AsyncOpenStack) -> R<Vec<Value>> {
     list_all!(os, openstack_sdk::api::compute::v2::server::list_21, "servers").await
@@ -425,7 +460,7 @@ fn soft(r: R<Vec<Value>>) -> Vec<Value> {
 pub async fn instances(os: &AsyncOpenStack, since: Option<&str>) -> R<Timed<Vec<Instance>>> {
     let t = Instant::now();
     let (sv, fl, im, vo) = tokio::join!(
-        servers_since(os, since),
+        servers_with_deleted(os, since),
         lookup("flavors", flavors(os)),
         lookup("images", images_raw(os)),
         lookup("volumes", volumes_raw(os))
@@ -2719,6 +2754,89 @@ pub async fn count_rows(
     ))
 }
 
+/// The images the project owns (Glance `images?owner=`), not the public or shared ones it can only see.
+async fn project_image_count(os: &AsyncOpenStack, project_id: &str) -> R<u64> {
+    let own = list_where!(os, openstack_sdk::api::image::v2::image::list, "images?owner", |b| b
+        .owner(project_id))
+    .await?;
+    Ok(own.len() as u64)
+}
+
+/// How many rows the panel at `href` lists, for its card on a section page: the project's own rows
+/// in a Project panel (an image counts only when the project owns it), every project's in an Admin
+/// panel. `None` for a panel with nothing to count. A paged list is counted like *Count all*
+/// (one request when the API gives `count`), the others by listing them. GETs only.
+pub async fn panel_count<'a>(
+    os: &AsyncOpenStack,
+    project_id: &'a str,
+    cinder_mv: Option<(u16, u16)>,
+    href: &str,
+) -> R<Option<RowCount>> {
+    let q = ListQuery::default();
+    let n = |len: usize| {
+        Some(RowCount {
+            count: len as u64,
+            more: false,
+        })
+    };
+    let paged = |list: PagedList, project: Option<&'a str>, mv| {
+        let q = q.clone();
+        async move { count_rows(os, list, project, &q, mv).await.map(|t| Some(t.data)) }
+    };
+    let pid = Some(project_id);
+    Ok(match href {
+        "/project/instances" => paged(PagedList::Instances, pid, None).await?,
+        "/project/images" => Some(RowCount {
+            count: project_image_count(os, project_id).await?,
+            more: false,
+        }),
+        "/project/key_pairs" => n(keypairs(os).await?.data.len()),
+        "/project/server_groups" => n(server_groups(os).await?.data.len()),
+        "/project/volumes" => paged(PagedList::Volumes, pid, cinder_mv).await?,
+        "/project/snapshots" => paged(PagedList::Snapshots, pid, cinder_mv).await?,
+        "/project/backups" => n(backups(os).await?.data.len()),
+        "/project/volume_groups" => n(volume_groups(os).await?.data.len()),
+        "/project/vg_snapshots" => n(group_snapshots(os).await?.data.len()),
+        "/project/networks" => n(networks(os, project_id).await?.data.len()),
+        "/project/routers" => paged(PagedList::Routers, pid, None).await?,
+        "/project/security_groups" => n(security_groups(os, project_id).await?.data.len()),
+        "/project/floating_ips" => paged(PagedList::FloatingIps, pid, None).await?,
+        "/project/trunks" => n(trunks(os, project_id).await?.data.len()),
+        "/project/firewall" => n(firewall_groups(os, project_id).await?.data.len()),
+        "/project/qos" => n(qos_policies(os, project_id).await?.data.len()),
+        "/project/load_balancers" => n(load_balancers(os, project_id).await?.data.len()),
+        "/project/key_manager/secrets" => n(secrets(os).await?.data.len()),
+        "/project/key_manager/containers" => n(containers(os).await?.data.len()),
+        "/project/key_manager/orders" => n(orders(os).await?.data.len()),
+        "/project/stacks" => n(stacks(os).await?.data.len()),
+        "/project/alarms" => n(alarms(os, project_id).await?.data.len()),
+        "/admin/instances" => paged(PagedList::Instances, None, None).await?,
+        "/admin/images" => paged(PagedList::Images, None, None).await?,
+        "/admin/flavors" => n(admin_flavors(os).await?.data.len()),
+        // The lists alone where the panel asks more per row or beside it.
+        "/admin/hypervisors" => n(admin_hypervisors(os, false).await?.data.hypervisors.len()),
+        "/admin/aggregates" => n(admin_aggregates(os).await?.data.aggregates.len()),
+        "/admin/volume_types" => n(volume_types_raw(os).await?.len()),
+        "/admin/storage_pools" => n(volume_pools_raw(os).await?.len()),
+        "/admin/group_types" => n(group_types_raw(os).await?.len()),
+        "/admin/rbac_policies" => n(
+            list_all!(os, openstack_sdk::api::network::v2::rbac_policy::list, "rbac-policies")
+                .await?
+                .len(),
+        ),
+        "/admin/metadata_defs" => n(metadef_namespaces(os).await?.data.len()),
+        "/admin/volumes" => paged(PagedList::Volumes, None, cinder_mv).await?,
+        "/admin/snapshots" => paged(PagedList::Snapshots, None, cinder_mv).await?,
+        "/admin/volume_groups" => paged(PagedList::VolumeGroups, None, cinder_mv).await?,
+        "/admin/vg_snapshots" => paged(PagedList::GroupSnapshots, None, cinder_mv).await?,
+        "/admin/networks" => paged(PagedList::Networks, None, None).await?,
+        "/admin/routers" => paged(PagedList::Routers, None, None).await?,
+        "/admin/floating_ips" => paged(PagedList::FloatingIps, None, None).await?,
+        "/admin/trunks" => paged(PagedList::Trunks, None, None).await?,
+        _ => None,
+    })
+}
+
 /// Glance's images with these IDs (`images?id=in:a,b`), 50 per request: a page
 /// names the images of its rows without listing every image of the cloud.
 async fn images_by_ids(os: &AsyncOpenStack, ids: Vec<String>) -> R<Vec<Value>> {
@@ -3238,8 +3356,27 @@ pub async fn instances_page(
     page_size: u32,
 ) -> R<Timed<Page<Instance>>> {
     let t = Instant::now();
-    let RawPage { rows: sv, next, .. } =
-        page_raw(os, PagedList::Instances, Some(project_id), q, page_size, None).await?;
+    // *Show deleted* with a window shorter than ever (see [`servers_with_deleted`]): the usual
+    // page, and on the first one the deleted servers of the window that match the filter.
+    let windowed = deleted_since(os, PagedList::Instances, q).filter(|s| s != super::paging::SINCE_EVER);
+    let RawPage { rows: mut sv, next, .. } = match windowed {
+        Some(_) => {
+            let live = ListQuery {
+                deleted: false,
+                ..q.clone()
+            };
+            page_raw(os, PagedList::Instances, Some(project_id), &live, page_size, None).await?
+        }
+        None => page_raw(os, PagedList::Instances, Some(project_id), q, page_size, None).await?,
+    };
+    if windowed.is_some() && q.marker.is_none() {
+        let first = ListQuery {
+            marker: None,
+            ..q.clone()
+        };
+        let changed = page_raw(os, PagedList::Instances, Some(project_id), &first, 1000, None).await?;
+        sv = with_deleted(sv, changed.rows);
+    }
     let im = images_by_ids(os, mapping::image_ids(&sv)).await;
     Ok(timed(
         t,
@@ -3416,6 +3553,16 @@ pub async fn admin_volumes(os: &AsyncOpenStack) -> R<Timed<Vec<Owned<Volume>>>> 
     ))
 }
 
+/// Cinder's pools with their capabilities (`scheduler-stats/get_pools?detail`).
+async fn volume_pools_raw(os: &AsyncOpenStack) -> R<Vec<Value>> {
+    use openstack_sdk::api::block_storage::v3::scheduler_stat::pool::list as m;
+    let ep = m::Request::builder()
+        .detail(true)
+        .build()
+        .map_err(sfe("build volume pools"))?;
+    counted(ep.query_async(os)).await.map_err(sfe("GET volume pools"))
+}
+
 /// Admin › Volume › Storage Pools: Cinder's pools with their capabilities
 /// (`scheduler-stats/get_pools?detail=true`, admin policy), and every
 /// project's volumes and snapshots to count them per pool, all three in
@@ -3423,17 +3570,8 @@ pub async fn admin_volumes(os: &AsyncOpenStack) -> R<Timed<Vec<Owned<Volume>>>> 
 /// count of our own.
 pub async fn admin_storage_pools(os: &AsyncOpenStack) -> R<Timed<StoragePools>> {
     let t = Instant::now();
-    let pools = async {
-        use openstack_sdk::api::block_storage::v3::scheduler_stat::pool::list as m;
-        let ep = m::Request::builder()
-            .detail(true)
-            .build()
-            .map_err(sfe("build volume pools"))?;
-        let v: Vec<Value> = counted(ep.query_async(os)).await.map_err(sfe("GET volume pools"))?;
-        Ok::<_, AppError>(v)
-    };
     let (po, vo, sn) = tokio::join!(
-        pools,
+        volume_pools_raw(os),
         all_volumes(os),
         list_where!(
             os,
@@ -4946,5 +5084,25 @@ mod tests {
         ]);
         assert_eq!(out.len(), 3);
         assert_eq!(out[0]["src"], 1);
+    }
+
+    #[test]
+    fn show_deleted_keeps_the_live_servers_and_adds_the_deleted_ones() {
+        let s = |id: &str, status: &str, created: &str| json!({"id": id, "status": status, "created": created});
+        let live = vec![
+            s("b", "ACTIVE", "2026-11-02T00:00:00Z"),
+            s("a", "SHUTOFF", "2026-01-01T00:00:00Z"),
+        ];
+        // `changes-since` of the window: a live server that changed, and two deleted ones.
+        let changed = vec![
+            s("b", "ACTIVE", "2026-11-02T00:00:00Z"),
+            s("c", "DELETED", "2026-11-03T00:00:00Z"),
+            s("d", "DELETED", "2026-06-01T00:00:00Z"),
+        ];
+        let ids: Vec<_> = with_deleted(live, changed)
+            .iter()
+            .map(|v| v["id"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(ids, ["c", "b", "d", "a"], "every live server stays, newest first");
     }
 }

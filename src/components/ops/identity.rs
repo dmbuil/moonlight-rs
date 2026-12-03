@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// Horizon's example access rule, in both formats it accepts, as fenced code blocks
+/// of a tip; the same in every language.
+const ACCESS_RULES_EXAMPLE: &str = r#"```
+[
+  {"service": "compute",
+   "method": "POST",
+   "path": "/v2.1/servers"}
+]
+```
+```
+- service: compute
+  method: POST
+  path: /v2.1/servers
+```"#;
+
 /// Horizon's *Create Application Credential*: name, description, secret (empty
 /// = generated), expiration date and time (UTC; a time alone means today),
 /// roles (a subset of the user's in the current project; none = all), access
@@ -15,14 +30,20 @@ pub fn create_app_credential_dialog(lang: Lang) -> Dialog {
         Field::text("description", tr(K::Description)),
         Field::password("secret", tr(K::Secret)).help(tr(K::SecretHelp)),
         // One value, so on one line: date left, time right.
-        Field::date("expiration_date", tr(K::ExpirationDate), true).half(),
-        Field::time("expiration_time", tr(K::ExpirationTime)).half().help(tr(K::ExpirationHelp)).tip(tr(K::TipExpiration)),
+        Field::date("expiration_date", tr(K::ExpirationDate), true)
+            .half()
+            .tip(tr(K::TipExpirationDate)),
+        Field::time("expiration_time", tr(K::ExpirationTime))
+            .half()
+            .help(tr(K::ExpirationHelp))
+            .tip(tr(K::TipExpirationTime)),
         Field::multi("roles", tr(K::Roles), Source::Set(ChoiceSet::TokenRoles)).help(tr(K::AppCredRolesHelp)),
-        // Horizon's examples, in both of the formats it accepts.
-        Field::area("access_rules", tr(K::AccessRules)).help(tr(K::AccessRulesHelp)).tip(tr(K::TipAccessRules)).help_code(
-            "[\n  {\"service\": \"compute\",\n   \"method\": \"POST\",\n   \"path\": \"/v2.1/servers\"}\n]\n\n- service: compute\n  method: POST\n  path: /v2.1/servers",
-        ),
-        Field::check("unrestricted", tr(K::UnrestrictedDangerous), false).help(tr(K::UnrestrictedHelp)).danger(),
+        Field::area("access_rules", tr(K::AccessRules))
+            .help(tr(K::AccessRulesHelp))
+            .tip(format!("{}\n{ACCESS_RULES_EXAMPLE}", tr(K::TipAccessRules))),
+        Field::check("unrestricted", tr(K::UnrestrictedDangerous), false)
+            .help(tr(K::UnrestrictedHelp))
+            .danger(),
     ];
     let mut d = Dialog::form(
         tr(K::CreateAppCredential),
