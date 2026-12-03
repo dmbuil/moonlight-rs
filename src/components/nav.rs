@@ -562,6 +562,56 @@ mod tests {
     }
 
     #[test]
+    fn admin_managed_plugins_show_their_panels_to_admins_only() {
+        let with = |roles: &[&str]| Capabilities {
+            plugins: vec![Plugin::Qos, Plugin::Trunk],
+            admin_managed: vec![Plugin::Qos, Plugin::Trunk],
+            roles: roles.iter().map(|r| r.to_string()).collect(),
+            ..caps(&["compute", "network"], &["qos", "qos-fip", "qos-gateway-ip", "trunk"])
+        };
+        // The menu and the section page's cards both list `Group::visible`.
+        let network = |c: &Capabilities| -> Vec<&'static str> {
+            let g = PROJECT_NAV.iter().find(|g| g.label == K::NetworkGroup).unwrap();
+            g.visible(c).unwrap().iter().map(|p| p.href).collect()
+        };
+        let (member, admin) = (with(&["member"]), with(&["admin", "member"]));
+        for href in ["/project/qos", "/project/trunks"] {
+            assert!(!network(&member).contains(&href), "{href}");
+            assert!(network(&admin).contains(&href), "{href}");
+            assert_eq!(
+                unavailable(&format!("{href}/x"), &member),
+                Some(ErrorKind::Forbidden),
+                "the detail page too, as a missing role"
+            );
+            assert_eq!(unavailable(href, &admin), None);
+            let unrestricted = Capabilities {
+                admin_managed: vec![],
+                ..member.clone()
+            };
+            assert!(available(href, &unrestricted), "{href}: not listed, everyone manages");
+            // Detection failed: the restriction is configuration, so it stays.
+            let unknown = |c: &Capabilities| Capabilities {
+                known: false,
+                ..c.clone()
+            };
+            assert!(!available(href, &unknown(&member)), "{href}");
+            assert!(available(href, &unknown(&admin)), "{href}");
+        }
+        for uses in [crate::model::needs::QOS_GATEWAY, crate::model::needs::QOS_FIP] {
+            assert!(uses.met(&member), "a member still picks a QoS policy");
+        }
+        let disabled = Capabilities {
+            plugins: vec![],
+            ..member
+        };
+        assert_eq!(
+            unavailable("/project/qos", &disabled),
+            Some(ErrorKind::ServiceUnavailable),
+            "off is off, not a missing role"
+        );
+    }
+
+    #[test]
     fn backups_need_the_backup_plugin_even_with_cinder() {
         let backups = |c: &Capabilities| available("/project/backups/b1", c);
         let cinder = caps(&["block-storage"], &[]);

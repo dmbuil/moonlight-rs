@@ -450,6 +450,7 @@ pub async fn capabilities(session: &Session, os: &AsyncOpenStack) -> Capabilitie
         volume_mv,
         lb_mv,
         plugins: vec![],
+        admin_managed: vec![],
         roles: token_roles(os),
         multidomain: false,
         image_import,
@@ -481,7 +482,7 @@ pub fn token_role_names(os: &AsyncOpenStack) -> Vec<String> {
 }
 
 /// [`token_role_names`], lowercase, for comparisons.
-fn token_roles(os: &AsyncOpenStack) -> Vec<String> {
+pub fn token_roles(os: &AsyncOpenStack) -> Vec<String> {
     token_role_names(os).into_iter().map(|r| r.to_lowercase()).collect()
 }
 

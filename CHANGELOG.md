@@ -6,6 +6,20 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.4] - 2026-12-03
+
+### Added
+
+- `[plugins] admin_managed` (`MOONLIGHT_PLUGINS_ADMIN_MANAGED`; `qos` and `trunk`): only admins
+  get the *Network QoS* and *Trunks* panels and their writes, while everyone still picks a QoS
+  policy for a router gateway or a floating IP. It limits what Moonlight offers, not Neutron's
+  API. *System Information* marks the plugins managed by admins [145].
+
+### Fixed
+
+- Section page counts are refused for every plugin panel whose plugin is not enabled, not only
+  for *Trunks*, *Load Balancers* and Key Manager's [145].
+
 ## [1.0.3] - 2026-12-03
 
 ### Added

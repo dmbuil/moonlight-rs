@@ -1228,6 +1228,7 @@ translations! {
     // Load balancers (Octavia)
     LoadBalancers => "Load Balancers", "Balanceadores de carga";
     Plugins => "Enabled plugins", "Plugins habilitados";
+    AdminManaged => "managed by admins", "gestionado por administradores";
     ReportBug => "Report a Bug", "Informar de un error";
     // Floating IP port forwarding
     PortForwarding => "Port Forwarding", "Reenvío de puertos";

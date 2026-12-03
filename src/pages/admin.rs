@@ -1910,6 +1910,24 @@ fn agent_search(a: &NetworkAgent) -> String {
     )
 }
 
+/// *Enabled plugins* in the modules card: their names, `-` for none, marking those
+/// `[plugins] admin_managed` restricts.
+fn enabled_plugins(lang: Lang, c: &Capabilities) -> String {
+    let names: Vec<String> = c
+        .plugins
+        .iter()
+        .map(|p| match c.admin_managed.contains(p) {
+            true => format!("{} ({})", p.name(), t(lang, K::AdminManaged)),
+            false => p.name().to_string(),
+        })
+        .collect();
+    if names.is_empty() {
+        "-".to_string()
+    } else {
+        names.join(", ")
+    }
+}
+
 /// What Moonlight detected in this project and region, and which panels it
 /// hides because of it: operator information, so an Admin tab
 /// rather than part of Project › API Access.
@@ -1931,12 +1949,13 @@ pub fn ModulesCard() -> impl IntoView {
             .collect();
         let mut exts = c.network_extensions.clone();
         exts.sort();
+        let plugins = enabled_plugins(i18n.lang(), &c);
         view! {
             <Card title=K::Modules>
                 <Kv label=K::ComputeApi>{format!("≤ {}", mv(c.compute_mv))}</Kv>
                 <Kv label=K::VolumeApi>{format!("≤ {}", mv(c.volume_mv))}</Kv>
                 <Kv label=K::LoadBalancerApi>{format!("≤ {}", mv(c.lb_mv))}</Kv>
-                <Kv label=K::Plugins>{if c.plugins.is_empty() { "-".to_string() } else { c.plugins.iter().map(|p| p.name()).collect::<Vec<_>>().join(", ") }}</Kv>
+                <Kv label=K::Plugins>{plugins}</Kv>
                 <Kv label=K::HiddenPanels>{if hidden.is_empty() { "-".to_string() } else { hidden.join(", ") }}</Kv>
                 <Kv label=K::NetworkExtensions><span class="mono small">{exts.join(" ")}</span></Kv>
             </Card>
@@ -1954,6 +1973,15 @@ mod tests {
             rows: vec![],
             error: None,
         })
+    }
+
+    #[test]
+    fn enabled_plugins_mark_the_admin_managed_ones() {
+        let mut c = Capabilities::default();
+        assert_eq!(enabled_plugins(Lang::EnUs, &c), "-");
+        c.plugins = vec![Plugin::Qos, Plugin::Firewall];
+        c.admin_managed = vec![Plugin::Qos];
+        assert_eq!(enabled_plugins(Lang::EnUs, &c), "qos (managed by admins), firewall");
     }
 
     #[test]

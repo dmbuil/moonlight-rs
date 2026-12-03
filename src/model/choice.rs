@@ -278,6 +278,7 @@ mod launch_rules_tests {
                 compute_mv: Some((2, 79)),
                 volume_mv: Some((3, 70)),
                 plugins: vec![],
+                admin_managed: vec![],
                 roles: vec!["member".into()],
                 multidomain: false,
                 image_import: None,

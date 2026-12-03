@@ -275,6 +275,12 @@ clouds_yaml_profile = ""
 # catalog can't tell), firewall (FWaaS v2: Network › Firewall, where Neutron has fwaas_v2).
 # Env: MOONLIGHT_PLUGINS="load-balancer,orchestration,qos,trunk,key-manager,alarming,backup,firewall"
 enabled = ["load-balancer", "orchestration", "qos", "trunk"]
+# Enabled plugins that only the admin role manages: everyone else gets no panel and no create,
+# edit or delete, but still uses what they offer (a QoS policy on a router or floating IP).
+# Only qos and trunk, each also in `enabled`. Moonlight is not the security boundary: to restrict
+# these for real, set Neutron's policy.yaml too. None when unset.
+# Env: MOONLIGHT_PLUGINS_ADMIN_MANAGED="qos,trunk"
+#admin_managed = ["qos", "trunk"]
 
 [key_manager]
 # Show Payload on a secret's page: the secret material reaches the browser (fetched on click

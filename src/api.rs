@@ -130,6 +130,12 @@ pub async fn get_session_info() -> Result<SessionInfo, AppError> {
         _ => Capabilities::default(),
     };
     capabilities.plugins = cfg().plugins.clone();
+    capabilities.admin_managed = cfg().admin_managed.clone();
+    // The token has the roles even when detection failed: without them an admin
+    // would lose the `admin_managed` panels (`Requires::Manages` doesn't fail open).
+    if let (false, Some(c)) = (capabilities.known, &scoped) {
+        capabilities.roles = os::token_roles(c);
+    }
     capabilities.multidomain = cfg().multidomain;
     Ok(SessionInfo {
         user: s.user.clone(),
@@ -558,6 +564,12 @@ pub async fn run_action(action: OsAction) -> Result<ActionOutcome, AppError> {
         .identity_safety(&s.user_id, &s.project_id)
         .map_err(AppError::invalid)?;
     action.plugins().into_iter().try_for_each(plugin_enabled)?;
+    // Writes on an `admin_managed` plugin's resources: the token's role, as below.
+    for p in action.managed_plugins() {
+        if cfg().admin_managed.contains(&p) {
+            may_manage(p, &os::scoped(&s).await?)?;
+        }
+    }
     // Admin-dashboard writes and another project's quotas: the
     // token's role, not only the menu or the services' policy. A
     // rescope, so also in dry-run.
@@ -745,10 +757,10 @@ pub async fn get_port(id: String) -> Result<Timed<PortRow>, AppError> {
 #[server(input = GetUrl)]
 pub async fn list_trunks() -> Result<Timed<Vec<TrunkRow>>, AppError> {
     plugin_enabled(Plugin::Trunk)?;
-    scoped(
-        "list_trunks",
-        |s, c| async move { fetch::trunks(&c, &s.project_id).await },
-    )
+    scoped("list_trunks", |s, c| async move {
+        may_manage(Plugin::Trunk, &c)?;
+        fetch::trunks(&c, &s.project_id).await
+    })
     .await
 }
 
@@ -757,6 +769,7 @@ pub async fn list_trunks() -> Result<Timed<Vec<TrunkRow>>, AppError> {
 pub async fn get_trunk(id: String) -> Result<Timed<TrunkRow>, AppError> {
     plugin_enabled(Plugin::Trunk)?;
     scoped_id("get_trunk", id, |s, c, id| async move {
+        may_manage(Plugin::Trunk, &c)?;
         fetch::trunk(&c, &s.project_id, &id).await
     })
     .await
@@ -827,6 +840,7 @@ pub async fn get_firewall_rule(id: String) -> Result<Timed<FirewallRuleRow>, App
 pub async fn list_qos_policies() -> Result<Timed<Vec<QosPolicyRow>>, AppError> {
     plugin_enabled(Plugin::Qos)?;
     scoped("list_qos_policies", |s, c| async move {
+        may_manage(Plugin::Qos, &c)?;
         fetch::qos_policies(&c, &s.project_id).await
     })
     .await
@@ -837,6 +851,7 @@ pub async fn list_qos_policies() -> Result<Timed<Vec<QosPolicyRow>>, AppError> {
 pub async fn get_qos_policy(id: String) -> Result<Timed<QosPolicyRow>, AppError> {
     plugin_enabled(Plugin::Qos)?;
     scoped_id("get_qos_policy", id, |s, c, id| async move {
+        may_manage(Plugin::Qos, &c)?;
         fetch::qos_policy(&c, &s.project_id, &id).await
     })
     .await
@@ -1015,6 +1030,31 @@ fn plugin_enabled(p: Plugin) -> Result<(), AppError> {
             ),
         ))
     }
+}
+
+/// `[plugins] admin_managed`: managing plugin `p` (its panel's reads and its writes)
+/// needs the `admin` role when the setting names it. Not for what only uses the
+/// plugin, such as the choices of a select.
+#[cfg(feature = "ssr")]
+fn manage_gate(p: Plugin, admin_managed: &[Plugin], is_admin: bool) -> Result<(), AppError> {
+    if is_admin || !admin_managed.contains(&p) {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            ErrorKind::Forbidden,
+            format!(
+                "managing the {} plugin needs the admin role ([plugins] admin_managed in moonlight.conf)",
+                p.name()
+            ),
+        ))
+    }
+}
+
+/// [`manage_gate`] with the configuration and the role read from the scoped token
+/// itself, as `require_admin` does: the capabilities only hide the menu.
+#[cfg(feature = "ssr")]
+fn may_manage(p: Plugin, c: &openstack_sdk::AsyncOpenStack) -> Result<(), AppError> {
+    manage_gate(p, &cfg().admin_managed, os::token_is_admin(c))
 }
 
 /// Project › Network › Load Balancers (`load-balancer` plugin).
@@ -1412,6 +1452,9 @@ pub async fn count_rows(list: PagedList, scope: ListScope, q: ListQuery) -> Resu
         if scope == ListScope::Admin {
             require_admin(&c)?;
         }
+        if list == PagedList::Trunks {
+            may_manage(Plugin::Trunk, &c)?;
+        }
         let project = (scope == ListScope::Project).then_some(s.project_id.as_str());
         let mv = if list.is_cinder() {
             os::capabilities(&s, &c).await.volume_mv
@@ -1423,22 +1466,28 @@ pub async fn count_rows(list: PagedList, scope: ListScope, q: ListQuery) -> Resu
     .await
 }
 
+/// The plugins of the panel at `href`, from the menu, so a new plugin panel's count is
+/// gated without a list of its own here.
+#[cfg(feature = "ssr")]
+fn panel_plugins(href: &str) -> Vec<Plugin> {
+    crate::components::nav::active(href)
+        .map(|(g, p)| [g.requires.plugins(), p.requires.plugins()].concat())
+        .unwrap_or_default()
+}
+
 /// A section page's card: how many rows the panel at `href` lists (the project's own in a Project
 /// panel, every project's in an Admin one), or `None` for a panel with nothing to count. Asked per
 /// card, so one slow or failing panel doesn't hold the others back. An Admin panel needs the role,
-/// and the plugin panels their plugin.
+/// and the plugin panels their plugin (and the role too, when it is `admin_managed`).
 #[server(input = GetUrl)]
 pub async fn panel_count(href: String) -> Result<Option<RowCount>, AppError> {
-    match href.as_str() {
-        "/project/trunks" | "/admin/trunks" => plugin_enabled(Plugin::Trunk)?,
-        "/project/load_balancers" => plugin_enabled(Plugin::LoadBalancer)?,
-        h if h.starts_with("/project/key_manager/") => plugin_enabled(Plugin::KeyManager)?,
-        _ => {}
-    }
+    let plugins = panel_plugins(&href);
+    plugins.iter().copied().try_for_each(plugin_enabled)?;
     scoped("panel_count", |s, c| async move {
         if href.starts_with("/admin/") {
             require_admin(&c)?;
         }
+        plugins.into_iter().try_for_each(|p| may_manage(p, &c))?;
         let mv = if href.contains("volume") || href.contains("snapshots") || href.contains("vg_") {
             os::capabilities(&s, &c).await.volume_mv
         } else {
@@ -1810,9 +1859,119 @@ pub async fn get_keypair(name: String) -> Result<Timed<KeyPairDetail>, AppError>
 
 #[cfg(test)]
 mod tests {
-    use super::{login_domain, quota_edit_gate};
-    use crate::model::{OsAction, QuotaService};
+    use super::{login_domain, manage_gate, panel_plugins, quota_edit_gate};
+    use crate::model::{ErrorKind, OsAction, Plugin, QosRuleSpec, QuotaService};
     use crate::prefs::{LoginPrefs, QuotaEdit};
+
+    #[test]
+    fn admin_managed_plugins_refuse_members_every_write_on_their_resources() {
+        let id = || "x".to_string();
+        let rule = || QosRuleSpec {
+            kind: "bandwidth_limit".into(),
+            ..Default::default()
+        };
+        let managed = [Plugin::Qos, Plugin::Trunk];
+        let writes = [
+            OsAction::QosPolicyCreate {
+                name: id(),
+                description: None,
+                shared: false,
+            },
+            OsAction::QosPolicyUpdate {
+                id: id(),
+                name: id(),
+                description: id(),
+                shared: false,
+            },
+            OsAction::QosPolicyDelete { id: id() },
+            OsAction::QosRuleCreate {
+                policy_id: id(),
+                spec: rule(),
+            },
+            OsAction::QosRuleUpdate {
+                policy_id: id(),
+                id: id(),
+                spec: rule(),
+            },
+            OsAction::QosRuleDelete {
+                policy_id: id(),
+                kind: id(),
+                id: id(),
+            },
+            OsAction::TrunkCreate {
+                name: id(),
+                description: None,
+                port_id: id(),
+                admin_up: true,
+                subports: vec![],
+            },
+            OsAction::TrunkUpdate {
+                id: id(),
+                name: id(),
+                description: id(),
+                admin_up: true,
+            },
+            OsAction::TrunkDelete { id: id() },
+            OsAction::TrunkAddSubports {
+                id: id(),
+                subports: vec![],
+            },
+            OsAction::TrunkRemoveSubports {
+                id: id(),
+                port_ids: vec![],
+            },
+        ];
+        for a in writes {
+            for a in [a.clone(), OsAction::Batch(vec![(id(), a)])] {
+                let plugins = a.managed_plugins();
+                assert_eq!(plugins.len(), 1, "{a:?}");
+                let e = manage_gate(plugins[0], &managed, false).unwrap_err();
+                assert_eq!(e.kind, ErrorKind::Forbidden, "{a:?}");
+                assert!(manage_gate(plugins[0], &managed, true).is_ok(), "admins: {a:?}");
+                assert!(manage_gate(plugins[0], &[], false).is_ok(), "not restricted: {a:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn using_a_qos_policy_is_not_managing_the_plugin() {
+        for a in [
+            OsAction::RouterCreate {
+                name: "r".into(),
+                admin_up: true,
+                external_network_id: Some("n".into()),
+                qos_policy_id: Some("q".into()),
+            },
+            OsAction::FloatingIpAllocate {
+                network_id: "n".into(),
+                port_id: None,
+                description: None,
+                qos_policy_id: Some("q".into()),
+            },
+        ] {
+            assert_eq!(a.plugins(), [Plugin::Qos], "still needs the plugin: {a:?}");
+            assert!(a.managed_plugins().is_empty(), "a member may: {a:?}");
+            assert!(OsAction::Batch(vec![("x".into(), a)]).managed_plugins().is_empty());
+        }
+    }
+
+    #[test]
+    fn panel_counts_are_gated_by_their_panels_plugins() {
+        for (href, plugin) in [
+            ("/project/qos", Plugin::Qos),
+            ("/project/trunks", Plugin::Trunk),
+            ("/admin/trunks", Plugin::Trunk),
+            ("/project/firewall", Plugin::Firewall),
+            ("/project/load_balancers", Plugin::LoadBalancer),
+            ("/project/key_manager/secrets", Plugin::KeyManager),
+            ("/project/stacks", Plugin::Orchestration),
+            ("/project/alarms", Plugin::Alarming),
+            ("/project/backups", Plugin::Backup),
+        ] {
+            assert_eq!(panel_plugins(href), [plugin], "{href}");
+        }
+        assert!(panel_plugins("/project/networks").is_empty());
+    }
 
     #[test]
     fn quota_edit_gates_the_own_projects_quota_updates() {

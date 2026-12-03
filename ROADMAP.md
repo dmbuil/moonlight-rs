@@ -157,7 +157,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 142 | ✅ Load balancer detail: row checkboxes and bulk delete on *Listeners*, *Pools*, *Members*, *Health Monitors* and *L7 Policies*, as Horizon ([#28]) | — | M | 54 |
 | 143 | ✅ Mística branding (Telefónica design system) with a Cloud Portal layout: blue top bar, left sidebar | — | L | 18 |
 | 144 | ✅ *Create Application Credential*: Mística controls, access rule example in the (i), a red *Unrestricted* check, *Now* as an icon chip | — | S | 143 |
-| 145 | Plugins managed by admins only: everyone still uses what they offer (a QoS policy in a select), only admins get the panel and its writes | P2 | M | 5 |
+| 145 | ✅ Plugins managed by admins only: everyone still uses what they offer (a QoS policy in a select), only admins get the panel and its writes | — | M | 5 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -193,7 +193,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 53, 55, 54, 56, 57, 60, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 78, 80, 81, 82, 83, 84,
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
-138, 141, 140, 139, 142, 102, 144, 143**.
+138, 141, 140, 139, 142, 102, 144, 143, 145**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -9626,6 +9626,25 @@ Horizon's fields, their order, the request and the one-time secret dialog do not
   *Now* in the three dialogs that have a time.
 
 ## 145. Plugins that only admins manage
+
+> ✅ **Done.** `[plugins] admin_managed` (env `MOONLIGHT_PLUGINS_ADMIN_MANAGED`; `qos` and `trunk`
+> only, each also in `enabled`, else start-up fails) as designed below, with two differences.
+> `needs::QOS` and `needs::TRUNK` now use a new `Requires::Manages` (the panels were their only
+> uses; `QOS_GATEWAY` and `QOS_FIP` still use `Requires::Plugin`). `run_action` gates the new
+> `OsAction::managed_plugins`, not `plugins()`, which also lists a router or floating IP *given* a
+> QoS policy and would have refused members that use. The server gate is `api::manage_gate` /
+> `may_manage` (role from the scoped token), on the QoS and trunk list and detail functions,
+> `count_rows` and `panel_count`, which now takes each panel's plugins from the menu, so every
+> plugin panel is gated there. `get_session_info` fills the roles from the token when detection
+> fails, so admins keep the panels. The `ops/qos.rs` and `ops/trunks.rs` menus have no check of
+> their own: only the gated pages show them. System Information marks the plugins *(managed by
+> admins)*.
+>
+> Verified: both clippy variants and both `cargo doc` variants clean, `cargo nextest` 692/692,
+> `rumdl` clean. In the browser on ttcp-dev (writes on, nothing submitted), as an admin with
+> `admin_managed = ["qos", "trunk"]`: the Network section shows both cards with counts and System
+> Information marks both plugins. **Not checked in the browser:** the view of a user without the
+> `admin` role (covered by the `nav` and `api` tests only).
 
 **Goal.** `[plugins] enabled` is one list for every user: enabling `qos` or `trunk` gives each
 member the panel with its create, edit and delete actions. An operator wants some features

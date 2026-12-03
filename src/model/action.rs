@@ -1286,6 +1286,17 @@ impl OsAction {
         }
     }
 
+    /// The plugins whose own resources it creates, changes or deletes, the ones
+    /// `[plugins] admin_managed` restricts. Unlike [`Self::plugins`], not an action
+    /// that only uses one: a router or floating IP given a QoS policy.
+    pub fn managed_plugins(&self) -> Vec<Plugin> {
+        match self {
+            OsAction::RouterCreate { .. } | OsAction::FloatingIpAllocate { .. } => vec![],
+            OsAction::Batch(items) => items.iter().flat_map(|(_, a)| a.managed_plugins()).collect(),
+            _ => self.plugins(),
+        }
+    }
+
     /// Whether it changes the quotas of a project other than `session_project`
     /// (Identity › *Modify Quotas*): `run_action` then requires the
     /// `admin` role. The session's own project stays editable by whoever the
