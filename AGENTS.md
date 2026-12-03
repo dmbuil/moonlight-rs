@@ -42,6 +42,9 @@ hard way while building the PoC.
 6. **Never write tokens to disk.** Every SDK connection is built with `auth_cache: Some(false)`
    and `.disable_auth_cache(true)` (`server/os.rs`). Keep it that way.
 7. Don't commit or push unless asked. `moonlight.conf` is git-ignored and holds a cookie key.
+8. **`main` is protected.** Every change, documentation included, is made on a branch of its own,
+   started from an up-to-date `main`, and reaches `main` through a pull request. Never commit on
+   or push to `main`.
 
 ---
 
