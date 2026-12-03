@@ -158,6 +158,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 143 | ✅ Mística branding (Telefónica design system) with a Cloud Portal layout: blue top bar, left sidebar | — | L | 18 |
 | 144 | ✅ *Create Application Credential*: Mística controls, access rule example in the (i), a red *Unrestricted* check, *Now* as an icon chip | — | S | 143 |
 | 145 | ✅ Plugins managed by admins only: everyone still uses what they offer (a QoS policy in a select), only admins get the panel and its writes | — | M | 5 |
+| 146 | ✅ 🐞 FIX: deleting a resource from its own detail page goes back to the list, not to *This resource does not exist* | — | S | — |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -193,7 +194,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 53, 55, 54, 56, 57, 60, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 78, 80, 81, 82, 83, 84,
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
-138, 141, 140, 139, 142, 102, 144, 143, 145**.
+138, 141, 140, 139, 142, 102, 144, 143, 145, 146**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -9714,6 +9715,70 @@ done in Neutron, by not sharing it.
 Admin panel for every project's policies would be a separate item. Other plugins as admin
 managed (`firewall`, `load-balancer`…): later, if asked; their uses elsewhere need the same
 split of panel and use.
+
+## 146. 🐞 FIX: deleting from a detail page leaves you on *This resource does not exist*
+
+> ✅ **Done.** `components/leave.rs`: `Removal::of(&OsAction)` is one table of delete (and release)
+> actions, each with its detail route and list. The dialog's submit (`components/dialog.rs`),
+> after a run with `WriteMode::On`, leaves with `replace` when the current URL is the removed
+> resource's own page. This replaced the design below (`OsAction::removes()` recorded by
+> `DetailHeader`): nothing to register or clean up, the instance page's own header needs no
+> change, and a child's row never matches. **A new detail page with a delete needs a line in that
+> table** (a test checks each route against `app.rs`). Subnet and port pages go to their network
+> (`ops::subnet_detail_items`, `port_detail_items` set `then_go`); the server group's detail
+> items are gone. A delete from a page reached through an Admin list still shows the Project list.
+>
+> Verified: both clippy variants and both `cargo doc` variants clean, `cargo nextest` 696/696. In
+> the browser on ttcp-dev with the server forced to dry-run: a real dry-run answer leaves a
+> secret's page as it is; with the `run_action` response faked in the browser as a real run
+> (nothing sent), a secret's page and an instance's go to their list, *Back* does not return, the
+> result stays in the dialog, a subnet deleted from its network's row stays there, and from its
+> own page goes to the network. **Not checked:** a real delete; the other pages in the browser.
+
+**Goal.** Deleting a resource from the actions menu of its own detail page (seen with a secret,
+Key Manager › Secrets) keeps the browser on that page: the action succeeds, the page refetches and
+shows *This resource does not exist, or it was deleted. It may also belong to another project or
+region.* Horizon goes back to the list. Moonlight should too, for every resource with a detail
+page. In dry-run nothing is deleted, so the page stays.
+
+**Cause.** The mechanism exists but is barely used. `Dialog::then_go` (`components/dialog.rs`)
+navigates after a real run, before `Dialogs::version` is bumped, and only *Delete Server Group* on
+its detail page (`ops/images.rs::server_group_detail_items`) and the Heat launch and change pages
+set it. Every other detail menu reuses the list row's items, which have nowhere to go back to.
+
+**Implementation.** Decide it in one place rather than add a `*_detail_items` function per
+resource, which the next detail page would forget:
+
+- `model/action.rs`: `OsAction::removes() -> Option<&str>`, the ID (key pairs: the name) of the
+  resource the action makes disappear, `None` for everything else. Check the variants that carry
+  more than an ID (`LoadBalancerDelete`, `VolumeGroupDelete`, `StackDelete`, `FloatingIpRelease`).
+- `pages/details.rs::DetailHeader`: record in `Dialogs` the page's resource ID (route parameter)
+  and its list `href`. In the dialog's submit, after a run with `WriteMode::On`, an action whose
+  `removes()` is that ID goes to that `href`. A child's row (a subnet on the network's page, a
+  listener on the load balancer's) has another ID, so the page stays. Clear the record when the
+  page is left.
+- Use `replace` in `NavigateOptions`, so *Back* does not return to the page that is gone.
+- `pages/instance_detail.rs` builds its own header: record the same there (`/project/instances`).
+- `server_group_detail_items` and the `back` argument of `group_items` then go away. The Heat
+  pages keep `then_go`.
+
+Detail pages with a delete (or release) in their menu, to check one by one: instances, images,
+key pairs, server groups, volumes, snapshots, backups, volume groups, group snapshots, networks,
+subnets, ports, routers, security groups, floating IPs, trunks, firewall groups, policies and
+rules, QoS policies, load balancers, secrets, containers, stacks, metadata definitions, and
+Identity's projects, users, groups and application credentials.
+
+Instances and stacks (and load balancers) are removed asynchronously: leave at once all the same,
+as Horizon does; the list shows the *Deleting* state and polls.
+
+Tests: `removes()` for each delete variant and `None` for a few others; the ID match (own
+resource, child row, dry-run). In the browser, dry-run only shows that the page stays; the
+redirect itself needs a real delete on the test cloud, with the user's go-ahead.
+
+**Open questions.** A subnet's or port's page links back to *Networks* in its header: going to the
+parent network's page would be more useful (proposed, if the ID is at hand). Admin lists link into
+the Project detail pages, so after a delete from one reached that way the Project list shows;
+going back in history instead would keep the user in Admin.
 
 ## Also pending (from the PoC)
 

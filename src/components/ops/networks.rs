@@ -502,8 +502,23 @@ fn network_menu(lang: Lang, net: &NetworkRow, admin: bool) -> Vec<MenuItem> {
     items
 }
 
-/// A subnet's menu (edit, delete).
+/// A subnet row's menu (edit, delete).
 pub fn subnet_items(lang: Lang, s: &SubnetRow) -> Vec<MenuItem> {
+    subnet_menu(lang, s, None)
+}
+
+/// The subnet detail page's menu: the same, going to its network after deleting.
+pub fn subnet_detail_items(lang: Lang, s: &SubnetRow) -> Vec<MenuItem> {
+    subnet_menu(lang, s, Some(network_page(&s.network_id)))
+}
+
+/// A network's detail page.
+fn network_page(id: &str) -> String {
+    format!("/project/networks/{id}")
+}
+
+/// `back`: where a delete goes from the subnet's own page, `None` on a row.
+fn subnet_menu(lang: Lang, s: &SubnetRow, back: Option<String>) -> Vec<MenuItem> {
     let (i, n, dhcp, dns) = (
         s.id.clone(),
         s.name.clone(),
@@ -534,12 +549,13 @@ pub fn subnet_items(lang: Lang, s: &SubnetRow) -> Vec<MenuItem> {
     })];
     let (i, n) = (s.id.clone(), s.name.clone());
     items.push(MenuItem::danger(t(lang, K::DeleteSubnet), move || {
-        Dialog::confirm(
+        let d = Dialog::confirm(
             lang,
             t(lang, K::DeleteSubnet),
             n.clone(),
             OsAction::SubnetDelete { id: i.clone() },
-        )
+        );
+        going_to(d, back.as_deref())
     }));
     items
 }
@@ -618,8 +634,26 @@ pub fn port_deletable(p: &PortRow) -> bool {
         .is_some_and(|o| o.starts_with("network:") || o == "Octavia")
 }
 
-/// A port's menu: *Edit Port*, and *Delete Port* when [`port_deletable`].
+/// A port row's menu: *Edit Port*, and *Delete Port* when [`port_deletable`].
 pub fn port_items(lang: Lang, p: &PortRow) -> Vec<MenuItem> {
+    port_menu(lang, p, None)
+}
+
+/// The port detail page's menu: the same, going to its network after deleting.
+pub fn port_detail_items(lang: Lang, p: &PortRow) -> Vec<MenuItem> {
+    port_menu(lang, p, Some(network_page(&p.network_id)))
+}
+
+/// `d`, going to `back` after a delete when there is one.
+fn going_to(d: Dialog, back: Option<&str>) -> Dialog {
+    match back {
+        Some(href) => d.then_go(href),
+        None => d,
+    }
+}
+
+/// `back` as in [`subnet_menu`].
+fn port_menu(lang: Lang, p: &PortRow, back: Option<String>) -> Vec<MenuItem> {
     let (i, settings) = (p.id.clone(), p.settings());
     let mut items = vec![MenuItem::dialog(t(lang, K::EditPort), move || {
         edit_port_dialog(lang, &i, &settings, false)
@@ -636,12 +670,13 @@ pub fn port_items(lang: Lang, p: &PortRow) -> Vec<MenuItem> {
         },
     );
     items.push(MenuItem::danger(t(lang, K::DeletePort), move || {
-        Dialog::confirm(
+        let d = Dialog::confirm(
             lang,
             t(lang, K::DeletePort),
             label.clone(),
             OsAction::PortDelete { id: i.clone() },
-        )
+        );
+        going_to(d, back.as_deref())
     }));
     items
 }
@@ -651,6 +686,31 @@ mod tests {
     use super::super::testing::*;
     use super::*;
     use crate::components::dialog::Kind;
+
+    #[test]
+    fn deleting_from_a_subnets_own_page_goes_to_its_network() {
+        let s = SubnetRow {
+            id: "s1".into(),
+            name: "sub".into(),
+            network_id: "n1".into(),
+            network_name: None,
+            cidr: "10.0.0.0/24".into(),
+            ip_version: 4,
+            gateway_ip: None,
+            enable_dhcp: true,
+            allocation_pools: vec![],
+            dns_nameservers: vec![],
+            host_routes: vec![],
+            description: None,
+        };
+        let label = t(Lang::EnUs, K::DeleteSubnet);
+        let page = dialog_of(&subnet_detail_items(Lang::EnUs, &s), label);
+        assert_eq!(page.then_go.as_deref(), Some("/project/networks/n1"));
+        assert_eq!(dialog_of(&subnet_items(Lang::EnUs, &s), label).then_go, None);
+        // Only the delete goes anywhere.
+        let edit = dialog_of(&subnet_detail_items(Lang::EnUs, &s), t(Lang::EnUs, K::EditSubnet));
+        assert_eq!(edit.then_go, None);
+    }
 
     #[test]
     fn create_port_sends_only_what_was_filled() {
