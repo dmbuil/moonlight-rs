@@ -11,6 +11,7 @@ pub mod hot;
 pub mod hot_icons;
 pub mod jobs;
 pub mod layout;
+pub mod leave;
 pub mod member_rows;
 pub mod mistica_icons;
 pub mod nav;

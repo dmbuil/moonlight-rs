@@ -540,31 +540,16 @@ pub fn create_server_group_dialog(lang: Lang) -> Dialog {
     )
 }
 
-/// A server group's menu (only *Delete Server Group*).
+/// A server group's menu (only *Delete Server Group*, `OsAction::ServerGroupDelete`).
 pub fn server_group_items(lang: Lang, g: &ServerGroup) -> Vec<MenuItem> {
-    group_items(lang, g, None)
-}
-
-/// The detail page's menu: the same, going back to the list after deleting.
-pub fn server_group_detail_items(lang: Lang, g: &ServerGroup) -> Vec<MenuItem> {
-    group_items(lang, g, Some("/project/server_groups"))
-}
-
-/// A server group's menu: *Delete Server Group* (`OsAction::ServerGroupDelete`). `back` is where a
-/// detail page goes once the group is gone (the list), `None` on a list row.
-fn group_items(lang: Lang, g: &ServerGroup, back: Option<&'static str>) -> Vec<MenuItem> {
     let (i, n) = (g.id.clone(), g.name.clone());
     vec![MenuItem::danger(t(lang, K::DeleteServerGroup), move || {
-        let d = Dialog::confirm(
+        Dialog::confirm(
             lang,
             t(lang, K::DeleteServerGroup),
             n.clone(),
             OsAction::ServerGroupDelete { id: i.clone() },
-        );
-        match back {
-            Some(href) => d.then_go(href),
-            None => d,
-        }
+        )
     })]
 }
 

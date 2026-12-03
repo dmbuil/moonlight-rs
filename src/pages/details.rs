@@ -413,7 +413,7 @@ pub fn SubnetDetailPage() -> impl IntoView {
             {move || render(data.get(), move |td| {
                 let s = td.data;
                 let s2 = s.clone();
-                let items = Signal::derive(move || ops::subnet_items(i18n.lang(), &s2));
+                let items = Signal::derive(move || ops::subnet_detail_items(i18n.lang(), &s2));
                 let net = s.network_name.clone().unwrap_or_else(|| s.network_id.clone());
                 view! {
                     <DetailHeader group=K::NetworkGroup panel=K::Networks href="/project/networks"
@@ -450,7 +450,7 @@ pub fn PortDetailPage() -> impl IntoView {
             {move || render(data.get(), move |td| {
                 let p = td.data;
                 let p2 = p.clone();
-                let items = Signal::derive(move || ops::port_items(i18n.lang(), &p2));
+                let items = Signal::derive(move || ops::port_detail_items(i18n.lang(), &p2));
                 let net = p.network_name.clone().unwrap_or_else(|| p.network_id.clone());
                 let status = p.status.clone();
                 let device = device_cell(&p, i18n.lang());
@@ -911,7 +911,7 @@ pub fn ServerGroupDetailPage() -> impl IntoView {
             {move || render(data.get(), move |td| {
                 let d = td.data;
                 let g = d.group.clone();
-                let items = Signal::derive(move || ops::server_group_detail_items(i18n.lang(), &g));
+                let items = Signal::derive(move || ops::server_group_items(i18n.lang(), &g));
                 let policy = d.group.policies.clone();
                 let rules: Vec<String> = d.rules.iter().map(|(k, v)| format!("{k} = {v}")).collect();
                 let columns = vec![

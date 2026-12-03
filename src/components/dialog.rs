@@ -7,8 +7,11 @@ use std::sync::Arc;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::NavigateOptions;
+use leptos_router::location::Url;
 
 use crate::api::{get_choices, list_metadata_options, run_action};
+use crate::components::leave::Removal;
 use crate::components::pick::PickTable;
 use crate::components::select::Combo;
 use crate::components::upload::{self, Picked};
@@ -551,8 +554,9 @@ pub struct Dialog {
     pub fixed_size: Option<DialogSize>,
     /// The wizard step shown first (0 unless `starting_at`).
     pub first_step: usize,
-    /// Where to go once the action really ran (not in dry-run), e.g. the list
-    /// after deleting from a detail page, which would otherwise show "not found".
+    /// Where to go once the action really ran (not in dry-run). Deleting the
+    /// page's own resource needs none: it goes to the list ([`Removal`]), and
+    /// this only overrides where.
     pub then_go: Option<String>,
     /// Shown instead of the service's error when it refuses with 403: for
     /// actions whose permission can't be known beforehand.
@@ -1020,6 +1024,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
         }
     };
     let navigate = leptos_router::hooks::use_navigate();
+    let pathname = leptos_router::hooks::use_location().pathname;
     let then_go = dialog.then_go.clone();
     let d = dialog.clone();
     let submit = move || {
@@ -1053,6 +1058,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                     (_, action) => action,
                 };
                 phase.set(Phase::Running);
+                let removal = Removal::of(&action);
                 let (navigate, then_go, forbidden) = (navigate.clone(), then_go.clone(), d.forbidden.clone());
                 // *Create Image* › *File*: the image's name and the picked file, taken now so a
                 // dialog opened while this one sends can pick another.
@@ -1065,8 +1071,23 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                         Ok(out) => {
                             if out.mode == WriteMode::On {
                                 // Leave first, so the deleted resource's page isn't refetched.
-                                if let Some(href) = &then_go {
-                                    navigate(href, Default::default());
+                                // Read the URL now: the user may have moved on meanwhile.
+                                let gone = removal.filter(|r| {
+                                    pathname
+                                        .try_get_untracked()
+                                        .is_some_and(|p| r.leaves(&Url::unescape(&p)))
+                                });
+                                match (gone, &then_go) {
+                                    // `replace`: *Back* must not return to the page that is gone.
+                                    (Some(r), href) => navigate(
+                                        href.as_deref().unwrap_or(r.list),
+                                        NavigateOptions {
+                                            replace: true,
+                                            ..Default::default()
+                                        },
+                                    ),
+                                    (None, Some(href)) => navigate(href, Default::default()),
+                                    (None, None) => {}
                                 }
                                 dialogs.version.update(|v| *v += 1);
                             }
