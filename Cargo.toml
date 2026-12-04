@@ -1,6 +1,6 @@
 [package]
 name = "moonlight"
-version = "1.0.7"
+version = "1.0.8"
 edition = "2024"
 description = "Moonlight: a fast, read-only OpenStack dashboard (Horizon replacement PoC) in Rust + Leptos"
 license = "Apache-2.0"
@@ -56,8 +56,9 @@ url = { version = "2", optional = true }
 tracing-appender = { version = "0.2", optional = true }
 rustix = { version = "1", default-features = false, features = ["std", "fs", "process"], optional = true }
 # The HTTPS listener (`[server] tls_cert_file`): all already in the tree through
-# reqwest, with the same aws-lc-rs provider (don't add `ring`).
-rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws_lc_rs"], optional = true }
+# reqwest, with the same aws-lc-rs provider (don't add `ring`). rustls 0.23.48 is the first that
+# puts the post-quantum hybrid X25519MLKEM768 ahead of the classical groups on its own.
+rustls = { version = "0.23.48", default-features = false, features = ["std", "tls12", "aws_lc_rs"], optional = true }
 tokio-rustls = { version = "0.26", default-features = false, features = ["tls12", "aws_lc_rs"], optional = true }
 hyper-util = { version = "0.1", features = ["server-auto", "service", "tokio", "http1", "http2"], optional = true }
 # Gzips the WASM, JS and CSS bundles on the fly (`server::compression`): over Tailscale the dev

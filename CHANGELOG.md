@@ -6,6 +6,18 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.8] - 2026-12-04
+
+### Changed
+
+- Connections to the cloud now prefer the post-quantum hybrid key exchange `X25519MLKEM768`
+  (rustls 0.23.48), and P-384 ahead of X25519 and P-256 among the classical groups. Before, a
+  server that accepted both could settle on `X25519`.
+
+### Added
+
+- `CONFIGURATION.md`: post-quantum TLS, with how to create and check an ML-DSA certificate.
+
 ## [1.0.6] - 2026-12-03
 
 ### Changed
