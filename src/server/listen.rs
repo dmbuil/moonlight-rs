@@ -251,6 +251,19 @@ mod tests {
         assert!(tls.server_config().is_ok());
     }
 
+    /// The listener and both outbound clients (the SDK's and the image upload's) take their key
+    /// exchange groups from this provider. A client that ranks the hybrid after X25519 sends no
+    /// hybrid key share, and servers that accept either then settle on X25519.
+    #[test]
+    fn the_post_quantum_hybrid_is_the_preferred_key_exchange() {
+        let provider = rustls::crypto::aws_lc_rs::default_provider();
+        assert_eq!(
+            provider.kx_groups[0].name(),
+            rustls::NamedGroup::X25519MLKEM768,
+            "rustls before 0.23.48 prefers X25519 unless its prefer-post-quantum feature is on"
+        );
+    }
+
     #[test]
     fn a_bad_pair_names_the_file_at_fault() {
         let fails = |cert: PathBuf, key: PathBuf, names: &Path| {

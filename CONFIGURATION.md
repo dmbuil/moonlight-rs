@@ -76,6 +76,53 @@ logged at `warn` and the previous certificate stays. On Kubernetes, mount the Se
 directory, never with `subPath`, or renewals never reach the pod. Keep
 `[session] secure_cookies = true`. Client certificates and OCSP stapling are not supported.
 
+### Post-quantum TLS
+
+Moonlight's TLS (rustls with aws-lc-rs, not the system's OpenSSL) supports post-quantum key
+exchange and certificates in both directions. There is nothing to switch on.
+
+- **Key exchange:** the hybrid `X25519MLKEM768` is preferred when Moonlight connects to the
+  cloud. As a server, Moonlight follows the client's order, so a client that lists `X25519` first
+  gets `X25519`. The hybrid can't be made mandatory.
+- **Certificates:** ML-DSA-44, -65 and -87 work for `[server] tls_cert_file` and for the CAs in
+  `[tls] ca_file`. They need TLS 1.3 and peers that support ML-DSA.
+- **One certificate:** Moonlight serves a single pair, so with an ML-DSA one, clients without
+  ML-DSA can't connect at all. An ECDSA or RSA certificate still gets the hybrid key exchange
+  with clients that offer it first; use ML-DSA only where you control every client, or let a
+  proxy in front choose the certificate.
+- **Behind a proxy:** the proxy decides what browsers get. Moonlight's settings cover only the
+  proxy's connection to it.
+
+A private CA and a certificate with OpenSSL 3.5 or later (`-noenc` leaves the keys unencrypted:
+keep `ca.key` off the server and `tls.key` readable only by the service):
+
+```bash
+openssl req -x509 -newkey ML-DSA-65 -noenc -days 365 -keyout ca.key -out ca.pem \
+  -subj "/CN=My PQ CA" \
+  -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign"
+openssl req -x509 -CA ca.pem -CAkey ca.key -newkey ML-DSA-65 -noenc -days 90 \
+  -keyout tls.key -out tls.crt -subj "/CN=moonlight.example.com" \
+  -addext "subjectAltName=DNS:moonlight.example.com" \
+  -addext "basicConstraints=critical,CA:FALSE" \
+  -addext "keyUsage=critical,digitalSignature" \
+  -addext "extendedKeyUsage=serverAuth"
+```
+
+Point `[server] tls_cert_file` and `tls_key_file` at `tls.crt` and `tls.key`, and import
+`ca.pem` as a trusted root in each client. For a cloud whose endpoints use such a CA, set
+`[tls] ca_file` to it and restart Moonlight. To see what a connection negotiates:
+
+```bash
+openssl s_client -connect moonlight.example.com:3000 -servername moonlight.example.com \
+  -CAfile ca.pem -verify_return_error </dev/null 2>&1 |
+  grep -E 'Peer signature type|Negotiated TLS1.3 group|Peer Temp Key'
+```
+
+`Peer signature type: mldsa65` and `Negotiated TLS1.3 group: X25519MLKEM768` mean both are
+post-quantum; `Peer Temp Key: X25519` means a classical key exchange. No `Peer signature type` line
+means the handshake failed.
+
 ## Settings after Horizon's `local_settings.py`
 
 File only, no environment variable. The last column names the Horizon equivalent.
