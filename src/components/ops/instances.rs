@@ -1,6 +1,8 @@
 //! Instances: the launch wizard, row actions, ports and interfaces.
 
 use super::*;
+use crate::components::controls::RadioStyle;
+use crate::components::dialog::{FieldWidth, Look};
 
 // Launch wizard rules, following Horizon's *Launch Instance*.
 
@@ -61,6 +63,18 @@ fn raise_volume_size(v: &mut Vals, sets: &Sets) {
     v.insert("volume_size".into(), cur.max(min).to_string());
 }
 
+/// What is wrong with the *Metadata* rows, in the user's language: a row without a key, or
+/// whatever else `validate_metadata` refuses.
+fn metadata_problem(lang: Lang, pairs: &[(String, String)]) -> Option<String> {
+    validate_metadata(pairs).err()?;
+    let key = if pairs.iter().any(|(k, _)| k.trim().is_empty()) {
+        K::MetadataNeedsKey
+    } else {
+        K::MetadataBadKeys
+    };
+    Some(t(lang, key).to_string())
+}
+
 /// Why a flavor is too small for the image: under the field and as its tooltip in the table.
 fn flavor_message(lang: Lang, issue: FlavorIssue) -> String {
     match issue {
@@ -69,8 +83,8 @@ fn flavor_message(lang: Lang, issue: FlavorIssue) -> String {
     }
 }
 
-/// Horizon's *Launch Instance* wizard (without Scheduler Hints and Metadata),
-/// shaped by `[launch]` in `moonlight.conf`.
+/// Horizon's *Launch Instance* wizard, shaped by `[launch]` in `moonlight.conf`. Without its
+/// *Scheduler Hints* step: end customers have no use for them.
 pub fn launch_dialog(lang: Lang) -> Dialog {
     launch_with(lang, &crate::components::dialog::prefs().launch, None)
 }
@@ -94,41 +108,71 @@ fn launch_with(lang: Lang, p: &crate::prefs::LaunchPrefs, preset: Option<&str>) 
         .filter(|(s, _)| offered.contains(s) || preset == Some(*s))
         .collect();
     let first_source = sources.first().map(|(s, _)| *s).unwrap_or("image");
-    let key_pair =
-        Field::pick("key_name", tr(K::KeyPair), Source::Set(ChoiceSet::KeyPairs)).tip(tr(K::TipLaunchKeyPair));
+    // The wizard picks from one searchable list, not the two tables.
+    let list = || Look::List { families: None };
+    let key_pair = Field::pick("key_name", tr(K::KeyPair), Source::Set(ChoiceSet::KeyPairs))
+        .tip(tr(K::TipLaunchKeyPair))
+        .empty_label(tr(K::NoKeyPair))
+        .look(list());
     let mut fields = vec![
         // Details
-        Field::text("name", tr(K::InstanceName)).required(),
-        Field::text("description", tr(K::Description)),
+        Field::text("name", tr(K::InstanceName))
+            .required()
+            .floating()
+            .width(FieldWidth::L),
+        Field::text("description", tr(K::Description))
+            .floating()
+            .width(FieldWidth::L),
         Field::select("az", tr(K::AvailabilityZone), Source::Set(ChoiceSet::ComputeZones))
             .empty_label(tr(K::AnyAvailabilityZone))
-            .tip(tr(K::TipLaunchAz)),
+            .tip(tr(K::TipLaunchAz))
+            .look(Look::Radios(RadioStyle::Zones)),
         Field::number("count", tr(K::Count), 1)
             .value("1")
             .required()
-            .tip(tr(K::TipLaunchCount)),
+            .tip(tr(K::TipLaunchCount))
+            .look(Look::Counter { max: 100 }),
         // Source
         Field::select("source", tr(K::BootSource), options(&sources, lang))
             .value(first_source)
             .required()
-            .tip(tr(K::TipBootSource)),
+            .tip(tr(K::TipBootSource))
+            .look(Look::Radios(RadioStyle::Cards(
+                [
+                    ("image", K::BootImageNote),
+                    ("instance_snapshot", K::BootInstanceSnapshotNote),
+                    ("volume", K::BootVolumeNote),
+                    ("volume_snapshot", K::BootVolumeSnapshotNote),
+                ]
+                .iter()
+                .map(|(v, k)| (v.to_string(), tr(*k)))
+                .collect(),
+            ))),
         // `[launch] create_volume`: the production cloud boots from volume, so Yes by default.
         // `hide_create_volume` fixes that choice: the field is not shown but still submitted, so
         // the volume rows and the size rules below keep reading it.
         {
             let f = Field::yes_no("create_volume", tr(K::CreateNewVolume), p.create_volume)
                 .show_if(image_like)
-                .tip(tr(K::TipCreateNewVolume));
+                .tip(tr(K::TipCreateNewVolume))
+                .look(Look::Switch)
+                .short();
             if p.hide_create_volume { f.fixed() } else { f }
         },
-        Field::number("volume_size", tr(K::VolumeSizeGb), 1)
+        Field::number("volume_size", tr(K::VolumeSize), 1)
             .value("1")
             .required()
             .show_if(creates_volume)
-            .tip(tr(K::TipLaunchVolumeSize)),
+            .tip(tr(K::TipLaunchVolumeSize))
+            .floating()
+            .suffix("GB")
+            .width(FieldWidth::Xs)
+            .short(),
         Field::yes_no("delete_on_terminate", tr(K::DeleteOnTerminate), false)
             .show_if(boots_from_volume)
-            .tip(tr(K::TipDeleteOnTerminate)),
+            .tip(tr(K::TipDeleteOnTerminate))
+            .look(Look::Switch)
+            .short(),
         Field::pick(
             "source_id",
             tr(K::SourceItem),
@@ -142,19 +186,28 @@ fn launch_with(lang: Lang, p: &crate::prefs::LaunchPrefs, preset: Option<&str>) 
                 ],
             ),
         )
-        .required(),
+        .required()
+        .look(list()),
         Field::pick("flavor", tr(K::Flavor), Source::Set(ChoiceSet::Flavors))
             .required()
-            .tip(tr(K::TipLaunchFlavor)),
-        Field::pick_many("networks", tr(K::Networks), Source::Set(ChoiceSet::Networks)).tip(tr(K::TipLaunchNetworks)),
-        Field::pick_many("ports", tr(K::Ports), Source::Set(ChoiceSet::FreePorts)).tip(tr(K::TipLaunchPorts)),
+            .tip(tr(K::TipLaunchFlavor))
+            .look(Look::List {
+                families: Some(p.flavor_families.clone()),
+            }),
+        Field::pick_many("networks", tr(K::Networks), Source::Set(ChoiceSet::Networks))
+            .tip(tr(K::TipLaunchNetworks))
+            .look(list()),
+        Field::pick_many("ports", tr(K::Ports), Source::Set(ChoiceSet::FreePorts))
+            .tip(tr(K::TipLaunchPorts))
+            .look(list()),
         Field::pick_many(
             "security_groups",
             tr(K::SecurityGroups),
             Source::Set(ChoiceSet::SecurityGroups),
         )
         .value("default")
-        .tip(tr(K::TipLaunchSecurityGroups)),
+        .tip(tr(K::TipLaunchSecurityGroups))
+        .look(list()),
         if p.requires_keypair {
             key_pair.required()
         } else {
@@ -163,7 +216,8 @@ fn launch_with(lang: Lang, p: &crate::prefs::LaunchPrefs, preset: Option<&str>) 
         // Configuration
         Field::area("user_data", tr(K::CustomizationScript))
             .from_file(MAX_USER_DATA_BYTES)
-            .tip(tr(K::TipCustomizationScript)),
+            .tip(tr(K::TipCustomizationScript))
+            .width(FieldWidth::Xl),
         Field::select(
             "disk_partition",
             tr(K::DiskPartition),
@@ -171,14 +225,25 @@ fn launch_with(lang: Lang, p: &crate::prefs::LaunchPrefs, preset: Option<&str>) 
         )
         .value("auto")
         .required()
-        .tip(tr(K::TipDiskPartition)),
-        Field::check("config_drive", tr(K::ConfigDrive), p.config_drive).tip(tr(K::TipConfigDrive)),
+        .tip(tr(K::TipDiskPartition))
+        .look(Look::Radios(RadioStyle::Chips)),
+        Field::check("config_drive", tr(K::ConfigDrive), p.config_drive)
+            .tip(tr(K::TipConfigDrive))
+            .look(Look::Switch),
         Field::pick("server_group", tr(K::ServerGroup), Source::Set(ChoiceSet::ServerGroups))
-            .tip(tr(K::TipLaunchServerGroup)),
+            .tip(tr(K::TipLaunchServerGroup))
+            .empty_label(tr(K::NoServerGroup))
+            .look(list()),
+        // Metadata
+        Field::key_values("metadata", tr(K::Metadata), &[]).catalog("OS::Nova::Server"),
     ];
     let mut config_step = vec!["user_data", "disk_partition", "config_drive"];
     if p.can_set_password {
-        fields.push(Field::password("admin_pass", tr(K::AdminPassword)).help(tr(K::AdminPasswordHelp)));
+        fields.push(
+            Field::password("admin_pass", tr(K::AdminPassword))
+                .help(tr(K::AdminPasswordHelp))
+                .width(FieldWidth::M),
+        );
         config_step.push("admin_pass");
     }
     let steps = vec![
@@ -209,6 +274,7 @@ fn launch_with(lang: Lang, p: &crate::prefs::LaunchPrefs, preset: Option<&str>) 
         },
         Step::new(tr(K::StepConfiguration), &config_step).help(tr(K::ConfigurationHelp)),
         Step::new(tr(K::StepServerGroups), &["server_group"]).help(tr(K::ServerGroupsHelp)),
+        Step::new(tr(K::Metadata), &["metadata"]).help(tr(K::LaunchMetadataHelp)),
     ];
     Dialog::form(tr(K::LaunchInstance), tr(K::LaunchInstance), fields, move |v| {
         let source = match v.get("source").as_str() {
@@ -242,6 +308,7 @@ fn launch_with(lang: Lang, p: &crate::prefs::LaunchPrefs, preset: Option<&str>) 
             config_drive: v.flag("config_drive"),
             manual_disk_partition: v.get("disk_partition") == "manual",
             admin_pass: Some(v.0.get("admin_pass").cloned().unwrap_or_default()).filter(|p| !p.is_empty()),
+            metadata: validate_metadata(&v.pairs("metadata")).map_err(|e| invalid(lang, e))?,
         }))
     })
     .wizard(steps)
@@ -278,6 +345,13 @@ fn launch_with(lang: Lang, p: &crate::prefs::LaunchPrefs, preset: Option<&str>) 
         }
         if v.get("user_data").is_some_and(|u| u.len() > MAX_USER_DATA_BYTES) {
             out.push(("user_data", t(lang, K::UserDataTooBig).to_string()));
+        }
+        let pairs: Vec<(String, String)> = v
+            .get("metadata")
+            .and_then(|m| serde_json::from_str(m).ok())
+            .unwrap_or_default();
+        if let Some(problem) = metadata_problem(lang, &pairs) {
+            out.push(("metadata", problem));
         }
         out
     })
@@ -941,6 +1015,7 @@ pub fn detach_volume_item(lang: Lang, server_id: &str, volume_id: &str, volume_n
 
 #[cfg(test)]
 mod launch_tests {
+    use super::super::testing::vals;
     use super::*;
 
     fn sets() -> Sets {
@@ -1055,6 +1130,40 @@ mod launch_tests {
         v.insert("create_volume".into(), "true".into());
         hook("create_volume", &mut v, &s);
         assert_eq!(v["volume_size"], "50");
+    }
+
+    #[test]
+    fn launch_ends_with_a_metadata_step_whose_pairs_are_checked() {
+        let d = launch_dialog(Lang::EnUs);
+        let last = d.steps.last().unwrap();
+        assert_eq!((last.title.as_str(), last.required), ("Metadata", false));
+        let f = d.fields.iter().find(|f| f.name == "metadata").unwrap();
+        assert_eq!(f.catalog, Some("OS::Nova::Server"));
+        let base = [
+            ("name", "web"),
+            ("source_id", "img"),
+            ("flavor", "f"),
+            ("networks", "n1"),
+        ];
+        let with = |pairs: &'static str| {
+            let mut v = base.to_vec();
+            v.push(("metadata", pairs));
+            vals(&v)
+        };
+        let OsAction::ServerLaunch(s) = (d.build)(&with(r#"[["role"," web "]]"#)).unwrap() else {
+            panic!()
+        };
+        assert_eq!(s.metadata, [("role".to_string(), "web".to_string())]);
+        assert!((d.build)(&with(r#"[["","web"]]"#)).is_err(), "a row needs a key");
+        let check = d.check.clone().unwrap();
+        let mut v = launch_values();
+        v.insert("metadata".into(), r#"[["a","1"],["a","2"]]"#.into());
+        assert!(check(&v, &sets()).iter().any(|(f, _)| *f == "metadata"));
+        assert_eq!(
+            metadata_problem(Lang::EsEs, &[("".into(), "x".into())]).as_deref(),
+            Some("Cada entrada necesita una clave.")
+        );
+        assert!(metadata_problem(Lang::EnUs, &[("a".into(), "1".into())]).is_none());
     }
 
     #[test]
@@ -1182,6 +1291,44 @@ mod tests {
             };
             assert_eq!(s.create_volume, create_volume, "the configured choice is sent");
             assert_eq!(s.volume_size_gb, create_volume.then_some(30));
+        }
+    }
+
+    #[test]
+    fn launch_short_fields_are_narrowed() {
+        let d = launch_dialog(Lang::EnUs);
+        let width = |n: &str| d.fields.iter().find(|f| f.name == n).unwrap().width;
+        let look = |n: &str| d.fields.iter().find(|f| f.name == n).unwrap().look.clone();
+        assert_eq!(look("count"), Some(Look::Counter { max: 100 }));
+        assert_eq!(look("create_volume"), Some(Look::Switch));
+        assert_eq!(look("delete_on_terminate"), Some(Look::Switch));
+        assert_eq!(look("config_drive"), Some(Look::Switch));
+        assert_eq!(look("az"), Some(Look::Radios(RadioStyle::Zones)));
+        assert!(matches!(look("source"), Some(Look::Radios(RadioStyle::Cards(n))) if n.len() == 4));
+        assert_eq!(look("disk_partition"), Some(Look::Radios(RadioStyle::Chips)));
+        assert_eq!(width("name"), Some(FieldWidth::L));
+        assert_eq!(width("description"), Some(FieldWidth::L));
+        assert_eq!(width("volume_size"), Some(FieldWidth::Xs));
+        assert_eq!(width("user_data"), Some(FieldWidth::Xl));
+        // Every pick of the wizard is one list; only the flavors have filter chips.
+        for pick in [
+            "source_id",
+            "flavor",
+            "networks",
+            "ports",
+            "security_groups",
+            "key_name",
+            "server_group",
+        ] {
+            let want_chips = pick == "flavor";
+            assert!(
+                matches!(look(pick), Some(Look::List { families }) if families.is_some() == want_chips),
+                "{pick}"
+            );
+        }
+        // Tables keep the whole pane.
+        for table in ["source_id", "flavor", "networks", "key_name"] {
+            assert_eq!(width(table), None, "{table}");
         }
     }
 

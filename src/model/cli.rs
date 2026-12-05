@@ -1201,6 +1201,9 @@ fn server_create(s: &LaunchSpec) -> Cmd {
     if s.config_drive {
         c.flag("--use-config-drive");
     }
+    for (k, v) in &s.metadata {
+        c.opt("--property", &format!("{}={}", k.trim(), v.trim()));
+    }
     if s.admin_pass.as_deref().is_some_and(|p| !p.is_empty()) {
         c.opt("--password", "<password>");
     }
@@ -1236,6 +1239,7 @@ mod tests {
             config_drive: false,
             manual_disk_partition: false,
             admin_pass: None,
+            metadata: vec![],
         }
     }
 
@@ -1289,6 +1293,7 @@ mod tests {
             user_data: Some("#!/bin/sh\necho SECRET".into()),
             config_drive: true,
             admin_pass: Some("hunter2".into()),
+            metadata: vec![("role".into(), "web server".into())],
             ..launch()
         };
         let c = cli_equivalent(&OsAction::ServerLaunch(s)).remove(0);
@@ -1300,6 +1305,7 @@ mod tests {
             "--availability-zone az1",
             "--user-data ./user-data.txt",
             "--use-config-drive",
+            "--property 'role=web server'",
             "--password '<password>'",
             "--min 2 \\\n  --max 2",
             "'my web'",

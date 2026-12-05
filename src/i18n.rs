@@ -670,6 +670,24 @@ translations! {
     SecurityGroupsHelp => "Security groups filter the instance's traffic: without a rule that allows it, you reach the instance only from its console.", "Los grupos de seguridad filtran el tráfico de la instancia: sin una regla que lo permita, solo se llega a ella desde su consola.";
     KeyPairHelp => "The key pair lets you log in over SSH. Create or import one in Key Pairs.", "El par de claves permite entrar por SSH. Cree o importe uno en Pares de claves.";
     ConfigurationHelp => "Customise the instance once it boots: the customization script is passed as user data (cloud-init).", "Personalice la instancia al arrancar: el script de personalización se pasa como user data (cloud-init).";
+    BootImageNote => "A fresh operating system", "Un sistema operativo limpio";
+    BootInstanceSnapshotNote => "A saved instance", "Una instancia guardada";
+    BootVolumeNote => "An existing disk", "Un disco existente";
+    BootVolumeSnapshotNote => "A saved disk", "Un disco guardado";
+    VolumeSize => "Volume Size", "Tamaño del volumen";
+    OneLess => "One less", "Uno menos";
+    OneMore => "One more", "Uno más";
+    FacetAll => "All", "Todas";
+    PickColumn => "Select", "Seleccionar";
+    NoKeyPair => "No key pair", "Sin par de claves";
+    NoServerGroup => "No server group", "Sin grupo de servidores";
+    FlavorFamily => "Family", "Familia";
+    SelectedInOrder => "Selected, in order", "Seleccionados, en orden";
+    NothingSelected => "Nothing selected yet.", "Aún no hay nada seleccionado.";
+    DragToReorder => "Drag, or use the arrow keys, to reorder", "Arrastre, o use las flechas, para reordenar";
+    MetadataNeedsKey => "Every entry needs a key.", "Cada entrada necesita una clave.";
+    MetadataBadKeys => "Keys cannot repeat, and keys and values are limited to 255 characters.", "Las claves no pueden repetirse, y claves y valores tienen como mucho 255 caracteres.";
+    LaunchMetadataHelp => "Key and value pairs stored on the instance, readable from inside it. Keys and values up to 255 characters. Optional.", "Pares clave-valor guardados en la instancia, legibles desde ella. Claves y valores de hasta 255 caracteres. Opcional.";
     ServerGroupsHelp => "Place the instance in a server group to apply its (anti-)affinity policy.", "Coloque la instancia en un grupo de servidores para aplicar su política de (anti)afinidad.";
     NetworkStepHelp => "Create a network; you can add its first subnet in the next steps.", "Cree una red; puede añadir su primera subred en los pasos siguientes.";
     SubnetStepHelp => "The subnet's address range and gateway.", "El rango de direcciones y la puerta de enlace de la subred.";
@@ -1856,6 +1874,14 @@ pub fn topology_too_many(lang: Lang, n: usize, max: usize) -> String {
     }
 }
 
+/// A wizard's progress on a phone: "Step 3 of 10".
+pub fn step_of_total(lang: Lang, n: usize, total: usize) -> String {
+    match lang {
+        Lang::EnUs => format!("Step {n} of {total}"),
+        Lang::EsEs => format!("Paso {n} de {total}"),
+    }
+}
+
 /// Bulk button label with the selection size: "Delete Volumes (3)".
 pub fn with_count(lang: Lang, k: K, n: usize) -> String {
     if n == 0 {
@@ -2249,6 +2275,24 @@ pub fn job_expired(lang: Lang, done: usize, total: usize) -> String {
         Lang::EsEs => format!(
             "Detenido tras {done} de {total}: la sesión ha caducado. Inicie sesión de nuevo; el resto no se ha enviado."
         ),
+    }
+}
+
+/// Over a list that takes several: how many of its rows are picked.
+pub fn selected_of(lang: Lang, n: usize, total: usize) -> String {
+    match lang {
+        Lang::EnUs => format!("{n} of {total} selected"),
+        Lang::EsEs => format!("{n} de {total} seleccionados"),
+    }
+}
+
+/// Over a single-pick list: how many rows there are, or how many the filters leave.
+pub fn list_count(lang: Lang, shown: usize, total: usize) -> String {
+    match (lang, shown == total) {
+        (Lang::EnUs, true) => format!("{total} available"),
+        (Lang::EsEs, true) => format!("{total} disponibles"),
+        (Lang::EnUs, false) => format!("{shown} of {total}"),
+        (Lang::EsEs, false) => format!("{shown} de {total}"),
     }
 }
 

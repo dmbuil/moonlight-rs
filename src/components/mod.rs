@@ -4,6 +4,7 @@
 //! (AGENTS.md §1.2).
 
 pub mod assignment_rows;
+pub mod controls;
 pub mod datetime;
 pub mod dialog;
 pub mod heat_icons;

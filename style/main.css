@@ -657,7 +657,7 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 /* Field errors */
 .field .field-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .field-error { color: var(--danger-ink); font-weight: 500; }
-.field.invalid input, .field.invalid textarea, .field.invalid .combo-trigger { border-color: var(--danger); }
+.field.invalid :is(input, textarea, .combo-trigger):where(:not(.kv-add *)) { border-color: var(--danger); }
 
 /* Wizard (Launch Instance, Create Network) */
 .modal.s { max-width: 460px; }
@@ -672,6 +672,16 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .wizard-pane > .field.check.half { align-self: end; padding-bottom: 9px; }
 .wizard-pane > .field.short.new-line { grid-column: 1 / span 2; }
 .wizard-pane > .field.half.new-line { grid-column: 1 / span 3; }
+/* A field narrower than its line (`Field::width`): only the control, so label, footnote and
+   error keep the room. */
+.wizard-pane > .field.w-xs { --w: 168px; }
+.wizard-pane > .field.w-m { --w: 360px; }
+.wizard-pane > .field.w-l { --w: 640px; }
+/* A floating label and its unit need more room than a bare number. */
+.wizard-pane > .field.w-xs:has(.float) { --w: 220px; }
+.wizard-pane > .field:is(.w-xs, .w-m, .w-l, .w-xl) { --w-max: min(var(--w, 800px), 100%); }
+.wizard-pane > .field:is(.w-xs, .w-m, .w-l, .w-xl) > :is(input, textarea, .combo),
+.wizard-pane > .field:is(.w-xs, .w-m, .w-l, .w-xl) > .float-row > .float { width: var(--w-max); }
 @media (max-width: 520px) {
   .wizard-pane > .field.short { grid-column: span 3; }
   .wizard-pane > .field.short.new-line { grid-column: 1 / span 3; }
@@ -683,6 +693,90 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .modal-body.wizard .modal-foot { border-top: 1px solid var(--line); margin: 0 -24px; padding: 16px 24px 0; }
 .step-help { margin: 0; color: var(--ink-2); font-size: 13.5px; }
 .foot-spacer { flex: 1; }
+
+/* One searchable list instead of the two tables (`pick::PickList`). */
+.pick-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pick-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.pick-list.nothing > :not(.pick-empty) { display: none; }
+.pick-empty { margin: 0; padding: 28px; border: 1px dashed var(--line); border-radius: 16px; text-align: center; color: var(--ink-2); }
+.pick-list .pick-filter { min-height: 40px; width: 280px; padding-block: 4px; padding-right: 14px; border-radius: var(--r-input); }
+.pick-list .pick-scroll { max-height: min(340px, 45dvh); border-radius: var(--radius); }
+.pick-list .pick-table th { z-index: 1; }
+.pick-list .pick-table tbody tr { cursor: pointer; }
+.pick-list .pick-table tbody tr:hover { background: var(--hover); }
+.pick-list .pick-table tr.picked, .pick-list .pick-table tr.picked:hover { background: var(--selected-bg); }
+.pick-list .pick-table tr.pick-blocked:not(.picked) { cursor: not-allowed; }
+.pick-list .pick-table td { padding-block: 9px; }
+.pick-list .pick-mark { width: 1%; padding-right: 0; }
+.pick-mark input { display: block; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.pick-mark input:disabled { cursor: not-allowed; }
+.pick-why { display: block; margin-top: 2px; font-weight: 400; color: var(--danger-ink); }
+.facets { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.facets:empty { display: none; }
+.facet { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.facet-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.facet .radio-chip { min-height: 32px; padding: 0 12px; }
+.order-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px; }
+.order-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; max-width: 100%; padding: 0 14px 0 8px; border: 1px solid var(--accent); border-radius: var(--r-pill); background: var(--selected-bg); color: var(--ink); font: inherit; overflow-wrap: anywhere; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
+.order-chip.dragging { cursor: grabbing; opacity: .7; box-shadow: 0 4px 12px var(--shadow); }
+.order-n { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--primary); color: var(--primary-ink); font-size: 12px; font-weight: 600; }
+@media (max-width: 520px) { .pick-list .pick-filter { width: 100%; } }
+
+/* Mística's controls (`dialog::Look`), where a field asks for them. */
+/* Floating label: the box is 56px tall and the label, after the control, rises when it has focus
+   or text (`placeholder=" "`). */
+.float-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.float { position: relative; flex: 0 1 auto; min-width: 0; width: 100%; }
+.field .float > input { width: 100%; height: 56px; padding: 22px 15px 4px; }
+.field .float > label { position: absolute; left: 16px; top: 18px; max-width: calc(100% - 32px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--ink-2); pointer-events: none; transform-origin: 0 0; transition: transform var(--motion) var(--ease); }
+.field .float > input:focus ~ label, .field .float > input:not(:placeholder-shown) ~ label { transform: translateY(-11px) scale(.78); }
+.field .float.has-suffix > input { padding-right: 46px; appearance: textfield; }
+.float.has-suffix > input::-webkit-inner-spin-button { appearance: none; }
+.float > .suffix { position: absolute; right: 15px; top: 18px; line-height: 20px; color: var(--ink-2); pointer-events: none; }
+
+/* Counter */
+.counter { display: flex; align-items: center; gap: 4px; }
+.counter-btn { width: 40px; height: 40px; flex: none; border: 1.5px solid var(--accent); border-radius: 50%; background: none; color: var(--accent); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+.counter-btn:hover:not(:disabled) { background: var(--hover); }
+.counter-btn:disabled { opacity: .4; cursor: default; }
+.field .counter > input[type=number] { width: 72px; height: 40px; padding: 0 4px; border-color: transparent; background: transparent; text-align: center; font-size: 18px; appearance: textfield; }
+.field .counter > input[type=number]:focus { border-color: var(--accent); }
+.field.invalid .counter > input[type=number] { border-color: var(--danger); }
+.counter > input::-webkit-inner-spin-button { appearance: none; }
+
+/* Chips and cards: one choice of a few. */
+.radio-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.radio-chip { min-height: 36px; padding: 0 16px; border: 1px solid var(--line-2); border-radius: var(--r-pill); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.radio-chip:hover { background: var(--hover); }
+.radio-chip[aria-checked=true] { border-color: var(--accent); background: var(--selected-bg); color: var(--accent-hover); font-weight: 600; box-shadow: 0 0 0 1px var(--accent); }
+.radio-chip.zone { --c: light-dark(var(--az), var(--az-dark)); border-color: var(--c); color: var(--c); font-weight: 600; }
+.radio-chip.zone[aria-checked=true] { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+.radio-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.radio-card { display: flex; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.radio-card:hover { background: var(--hover); }
+.radio-card[aria-checked=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.radio-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.radio-text strong { font-weight: 600; font-size: 14px; }
+.radio-text small { color: var(--ink-2); font-size: 12.5px; }
+.radio-dot { width: 18px; height: 18px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-2); }
+.radio-card[aria-checked=true] .radio-dot { box-shadow: inset 0 0 0 5px var(--accent); background: #fff; }
+
+/* Switch, as measured on Mística's Storybook (skin Telefonica): 42x22, a 34x14 track and a 20px
+   thumb that travels 20px. */
+.field.check.switch label { gap: 12px; }
+.field.check.switch input { --track: #6E7894; --thumb: #D1D5E4; appearance: none; flex: none; position: relative; width: 42px; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 20px; background: none; box-shadow: none; cursor: pointer; }
+.field.check.switch input::before { content: ""; position: absolute; left: 4px; top: 4px; width: 34px; height: 14px; border-radius: 40px; background: var(--track); transition: background .25s cubic-bezier(.5, 1.35, .77, 1); }
+.field.check.switch input::after { content: ""; -webkit-mask: none; mask: none; transform: none; position: absolute; left: 1px; top: 1px; width: 20px; height: 20px; border-radius: 50%; background: var(--thumb); box-shadow: 1px 1px 2px rgba(0,0,0,.3); transition: transform .25s cubic-bezier(.5, 1.35, .77, 1), background .25s; }
+.field.check.switch input:checked { --track: light-dark(#D1D5E4, #B2D1FF); --thumb: light-dark(#0066FF, #227AFF); }
+.field.check.switch input:checked::after { transform: translateX(20px); }
+.field.check.switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Switches sharing a line with a 56px box line up with its middle. */
+.wizard-pane > .field.check.switch.short { align-self: start; padding-top: 17px; }
+@media (max-width: 760px) {
+  .wizard-pane > .field.short:is(.switch, .w-xs), .wizard-pane > .field.short.switch.new-line { grid-column: 1 / -1; }
+  .wizard-pane > .field.check.switch.short { padding-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .field.check.switch input::before, .field.check.switch input::after { transition: none; } }
 
 /* Yes / No toggle */
 .yes-no { display: inline-flex; border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden; width: max-content; }
@@ -804,6 +898,7 @@ small.over { color: var(--danger-ink); }
 .kv-add { display: flex; gap: 6px; align-items: stretch; width: 100%; }
 .kv-catalog { flex: 1; min-width: 0; }
 .kv-custom { min-height: 38px; white-space: nowrap; }
+@media (max-width: 520px) { .kv-add { flex-wrap: wrap; } .kv-catalog { flex: 1 0 100%; } }
 /* Load balancer members editor, laid out like Horizon's *Pool Members* step. */
 .member-rows { display: flex; flex-direction: column; gap: 14px; width: 100%; }
 .members-title { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
@@ -1273,7 +1368,8 @@ input[type=radio]:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 .field input::placeholder, .filter input::placeholder { color: var(--ink-3); opacity: .8; }
 .field > label, .field-head > label, .field-head > .field-label, .field .field-label { font-size: 14px; font-weight: 400; color: var(--ink-2); }
-.field.invalid input, .field.invalid textarea, .field.invalid .combo-trigger { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+/* Not the metadata editor's *Add from catalog* row: the error is about the entries. */
+.field.invalid :is(input, textarea, .combo-trigger):where(:not(.kv-add *)) { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 
 /* Menus, select popups, the custom dropdown: 12px corners, 8px padding, a thin ring and a short
    shadow; they open by fading and growing from their trigger (0.12s). Items: 8px corners, a 0.15s
@@ -1333,8 +1429,9 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
    tick, one with problems turns coral with `!`; a switched-off step is faded. */
 .stepper { flex: none; margin: 0 0 4px; padding: 8px 0 54px; border-bottom: 1px solid var(--line); }
 .stepper ol { display: flex; align-items: flex-start; margin: 0; padding: 0; list-style: none; }
-.step { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
-.step:last-child { flex: 0 0 auto; }
+/* The bar keeps the same distance to both its circles: the gap before it, the padding after. */
+.step { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; padding-right: 8px; }
+.step:last-child { flex: 0 0 auto; padding-right: 0; }
 .step-btn { position: relative; flex: none; display: block; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .step-btn:disabled { cursor: not-allowed; }
 .step-btn:focus-visible { outline: none; }
@@ -1382,8 +1479,32 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 @media (max-width: 760px) {
   .stepper { padding-bottom: 12px; }
   .step-label { display: none; }
-  .step { gap: 4px; }
+  .step { gap: 4px; padding-right: 4px; }
   .step-circle { width: 28px; height: 28px; font-size: 13px; }
+}
+/* Many steps (*Launch Instance*): up to a tablet their labels would run into each other, and on
+   a phone the circles don't fit either, so *Step n of N* over a progress bar takes their place. */
+.step-progress { display: none; }
+/* Narrower labels, smaller still the flush last one, or it runs into its neighbour. */
+.stepper.many .step-label { max-width: 90px; font-size: 12.5px; line-height: 16px; }
+.stepper.many .step:last-child .step-label { max-width: 76px; }
+@media (min-width: 761px) and (max-width: 1039px) {
+  .stepper.many { padding-bottom: 12px; }
+  .stepper.many .step-label { display: none; }
+}
+@media (max-width: 760px) {
+  .stepper.many ol { display: none; }
+  .stepper.many .step-progress { display: block; }
+}
+.step-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; margin-bottom: 8px; color: var(--ink-2); font-size: 13.5px; }
+.step-fix { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--danger-ink); cursor: pointer; }
+.step-progress-bar { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.step-progress-bar i { display: block; height: 100%; border-radius: inherit; background: var(--control-on); transition: width .4s cubic-bezier(.75, 0, .27, 1); }
+@media (max-width: 520px) {
+  /* The submit button on a line of its own, under Cancel, Back and Next. */
+  .modal-body.wizard .modal-foot .foot-spacer { display: none; }
+  .modal-body.wizard .modal-foot .btn[type=submit] { flex: 1 0 100%; }
+  .modal-body.wizard .modal-foot .btn { padding-inline: 14px; }
 }
 
 /* ---------- Wizard pane controls, Mística style ---------- */
@@ -1426,7 +1547,7 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 .kv-custom { min-height: 44px; }
 .file-load label.btn { min-height: 40px; }
 @media (prefers-reduced-motion: reduce) {
-  .step-circle, .step-tick, .step-bang, .step-bar i, .step-label { transition: none; }
+  .step-circle, .step-tick, .step-bang, .step-bar i, .step-label, .step-progress-bar i { transition: none; }
   .step.current .step-circle, .step.done .step-circle::before, .wizard-pane > .step-title, .wizard-pane > .step-help, .picker-pop { animation: none; }
 }
 

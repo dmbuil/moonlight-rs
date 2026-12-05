@@ -11,12 +11,13 @@ use leptos_router::NavigateOptions;
 use leptos_router::location::Url;
 
 use crate::api::{get_choices, list_metadata_options, run_action};
+use crate::components::controls::{Counter, RadioStyle, Radios};
 use crate::components::leave::Removal;
-use crate::components::pick::PickTable;
+use crate::components::pick::{PickList, PickTable};
 use crate::components::select::Combo;
 use crate::components::upload::{self, Picked};
 use crate::components::widgets::{Copyable, InfoTip, data_url};
-use crate::i18n::{K, Lang, bytes, t, use_i18n, with_count};
+use crate::i18n::{K, Lang, bytes, step_of_total, t, use_i18n, with_count};
 use crate::model::{
     ActionOutcome, AssignmentRow, Capabilities, Choice, ChoiceSet, ErrorKind, LbMember, MemberRow, MetadataKind,
     OsAction, SecretKind, WriteMode,
@@ -116,6 +117,49 @@ pub enum Kind {
     },
 }
 
+/// How wide a field's control is in a wizard pane (`.field.w-*`), for fields whose content is
+/// much shorter than the row. The label, footnote and error keep the whole row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldWidth {
+    /// A number: 168px (220px with a floating label).
+    Xs,
+    /// A name from a short list, a password: 360px.
+    M,
+    /// Free text: 640px.
+    L,
+    /// A script: 800px.
+    Xl,
+}
+
+impl FieldWidth {
+    /// The CSS class of the field.
+    fn class(self) -> &'static str {
+        match self {
+            FieldWidth::Xs => "w-xs",
+            FieldWidth::M => "w-m",
+            FieldWidth::L => "w-l",
+            FieldWidth::Xl => "w-xl",
+        }
+    }
+}
+
+/// A Mística control drawn instead of a kind's plain one ([`Field::look`]); the value is the
+/// same.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Look {
+    /// A number as a *Counter* with this maximum (the kind's `min` below).
+    Counter { max: i64 },
+    /// A yes/no or a check box as a *Switch*.
+    Switch,
+    /// A select as chips or cards.
+    Radios(RadioStyle),
+    /// A pick as one searchable list (`pick::PickList`) instead of the two tables. With
+    /// `families`, the flavor list: *Family* and *VCPUs* chips over it.
+    List {
+        families: Option<Vec<crate::prefs::FlavorFamily>>,
+    },
+}
+
 /// Current form values, by field name (the form's working copy, see [`Values`]).
 pub type Vals = HashMap<String, String>;
 /// Choice lists loaded so far, by set (for `on_change`, `check` and `block`).
@@ -155,6 +199,8 @@ pub struct Field {
     /// Half the row: two consecutive half fields share a line (Create Image's format and
     /// architecture, minimum disk and RAM).
     pub half: bool,
+    /// The control's width in a wizard pane ([`Field::width`]); the whole row when `None`.
+    pub width: Option<FieldWidth>,
     /// Starts a new line even when the field before it left room (a hidden field
     /// must not pull the next one up beside it).
     pub new_line: bool,
@@ -175,6 +221,13 @@ pub struct Field {
     /// Never rendered, but submitted with its value whenever it would be visible: a choice the
     /// operator fixed in `moonlight.conf` that the dialog's rules still read.
     pub fixed: bool,
+    /// Another control for the same value ([`Field::look`]).
+    pub look: Option<Look>,
+    /// A text or number field whose label sits inside the box until it holds something, as
+    /// Mística's text fields.
+    pub floating: bool,
+    /// The unit shown at the end of a [`Field::floating`] box (`GB`).
+    pub suffix: Option<&'static str>,
 }
 
 impl Field {
@@ -196,6 +249,7 @@ impl Field {
             danger: false,
             short: false,
             half: false,
+            width: None,
             new_line: false,
             rows: None,
             hide_empty: false,
@@ -203,6 +257,9 @@ impl Field {
             catalog_skip: &[],
             searchable: false,
             fixed: false,
+            look: None,
+            floating: false,
+            suffix: None,
         }
     }
     /// One-line text.
@@ -319,6 +376,26 @@ impl Field {
     /// Starts the field on a new line (see [`Field::new_line`]).
     pub fn new_line(mut self) -> Self {
         self.new_line = true;
+        self
+    }
+    /// Narrows the field's control to `w` in a wizard pane; the field stays on its own line.
+    pub fn width(mut self, w: FieldWidth) -> Self {
+        self.width = Some(w);
+        self
+    }
+    /// Draws the field as `look` (a Mística control).
+    pub fn look(mut self, look: Look) -> Self {
+        self.look = Some(look);
+        self
+    }
+    /// Puts the label inside the box ([`Field::floating`]); text and number fields only.
+    pub fn floating(mut self) -> Self {
+        self.floating = true;
+        self
+    }
+    /// Shows `unit` at the end of a floating box.
+    pub fn suffix(mut self, unit: &'static str) -> Self {
+        self.suffix = Some(unit);
         self
     }
     /// Lays the field out narrow, beside the short fields next to it.
@@ -502,6 +579,17 @@ impl Step {
     fn is_enabled(&self, v: &Vals) -> bool {
         self.enabled.is_none_or(|f| f(v))
     }
+}
+
+/// A wizard with more steps than this shows *Step n of N* over a progress bar on a phone
+/// instead of its circles, and hides their labels up to tablet width.
+const MANY_STEPS: usize = 6;
+
+/// Step `at`'s number and the number of steps, counting only the enabled ones.
+fn progress(steps: &[Step], at: usize, v: &Vals) -> (usize, usize) {
+    let on = |s: &&Step| s.is_enabled(v);
+    let before = steps.iter().take(at).filter(on).count();
+    (before + 1, steps.iter().filter(on).count())
 }
 
 /// Modal widths: `Small` for confirmations and short forms, `Large` for wizards.
@@ -1189,7 +1277,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                                 // without problems, `!` with some) and a bar to the next one that fills
                                 // as the wizard moves past it. Any enabled step can be clicked.
                                 {wizard.then(|| view! {
-                                    <nav class="stepper" aria-label=move || i18n.t(K::Steps)>
+                                    <nav class="stepper" class:many={n_steps > MANY_STEPS} aria-label=move || i18n.t(K::Steps)>
                                         <ol>
                                             {steps.with_value(|st| st.iter().enumerate().map(|(i, s)| {
                                                 let (label, req) = (s.title.clone(), s.required);
@@ -1226,6 +1314,30 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                                                 }
                                             }).collect_view())}
                                         </ol>
+                                        // A phone has no room for many circles: how far along, and a
+                                        // way back to the first step left with problems.
+                                        {(n_steps > MANY_STEPS).then(|| {
+                                            let position = move || values.with(|v| steps.with_value(|st| progress(st, step.get(), v)));
+                                            let first_bad = move || (0..n_steps).find(|&i| {
+                                                i != step.get() && enabled(i) && attempted.with(|a| a.contains(&i)) && step_bad(i)
+                                            });
+                                            view! {
+                                                <div class="step-progress">
+                                                    <div class="step-progress-head">
+                                                        <span>{move || { let (n, of) = position(); step_of_total(i18n.lang(), n, of) }}</span>
+                                                        {move || first_bad().map(|i| view! {
+                                                            <button type="button" class="step-fix" on:click=move |_| {
+                                                                attempted.update(|a| { a.insert(step.get_untracked()); });
+                                                                step.set(i);
+                                                            }>"! "{steps.with_value(|st| st[i].title.clone())}</button>
+                                                        })}
+                                                    </div>
+                                                    <div class="step-progress-bar" aria-hidden="true">
+                                                        <i style:width=move || { let (n, of) = position(); format!("{}%", n * 100 / of.max(1)) }></i>
+                                                    </div>
+                                                </div>
+                                            }
+                                        })}
                                     </nav>
                                 })}
                                 <div class="wizard-pane" node_ref=pane_ref>
@@ -1467,11 +1579,14 @@ fn FieldView(
             | Kind::MemberRows { .. }
             | Kind::Assignments { .. }
             | Kind::Info(_)
-    );
+    ) || matches!(field.look, Some(Look::Radios(_)));
+    let switch = field.look == Some(Look::Switch);
+    let floating = field.floating;
+    let placeholder = floating.then_some(" ");
 
     let control = match field.kind.clone() {
         Kind::Text => view! {
-            <input id=id.clone() type="text" prop:value=get aria-invalid=invalid aria-describedby=described
+            <input id=id.clone() type="text" placeholder=placeholder prop:value=get aria-invalid=invalid aria-describedby=described
                 on:input=move |ev| put(event_target_value(&ev))/>
         }.into_any(),
         Kind::Info(set) => {
@@ -1554,17 +1669,32 @@ fn FieldView(
                 </div>
             }.into_any()
         }
-        Kind::Number { min } => view! {
-            <input id=id.clone() type="number" min=min prop:value=get aria-invalid=invalid aria-describedby=described
-                on:input=move |ev| put(event_target_value(&ev))/>
+        Kind::Number { min } => match field.look {
+            Some(Look::Counter { max }) => view! {
+                <Counter id=id.clone() min=min max=max value=Signal::derive(get) on_change=Callback::new(move |v: String| put(v))
+                    invalid=Signal::derive(invalid) described=Signal::derive(described.clone())/>
+            }.into_any(),
+            _ => view! {
+                <input id=id.clone() type="number" min=min placeholder=placeholder prop:value=get aria-invalid=invalid aria-describedby=described
+                    on:input=move |ev| put(event_target_value(&ev))/>
+            }.into_any(),
+        },
+        Kind::YesNo if !switch => view! {
+            <div class="yes-no" role="radiogroup" aria-labelledby=label_id.clone()>
+                <button type="button" role="radio" aria-checked=move || (get() == "true").to_string()
+                    class:on=move || get() == "true" on:click=move |_| put("true".into())>{move || i18n.t(K::Yes)}</button>
+                <button type="button" role="radio" aria-checked=move || (get() != "true").to_string()
+                    class:on=move || get() != "true" on:click=move |_| put("false".into())>{move || i18n.t(K::No)}</button>
+            </div>
         }.into_any(),
-        Kind::Check => {
+        // A check box, or either of the two as a *Switch*.
+        Kind::Check | Kind::YesNo => {
             return view! {
-                <div class="field check" class:half=field.half class:danger=field.danger style:display=move || if shown() { "" } else { "none" }>
+                <div class="field check" class:half=field.half class:short=field.short class:switch=switch class:danger=field.danger style:display=move || if shown() { "" } else { "none" }>
                     // The (i) sits after the label, not inside it: a click on it must not tick the box.
                     <div class="check-head">
                         <label>
-                            <input type="checkbox" prop:checked=move || get() == "true"
+                            <input type="checkbox" role=switch.then_some("switch") prop:checked=move || get() == "true"
                                 on:change=move |ev| put(event_target_checked(&ev).to_string())/>
                             <span>{label.clone()}</span>
                         </label>
@@ -1575,20 +1705,17 @@ fn FieldView(
                 </div>
             }.into_any();
         }
-        Kind::YesNo => view! {
-            <div class="yes-no" role="radiogroup" aria-labelledby=label_id.clone()>
-                <button type="button" role="radio" aria-checked=move || (get() == "true").to_string()
-                    class:on=move || get() == "true" on:click=move |_| put("true".into())>{move || i18n.t(K::Yes)}</button>
-                <button type="button" role="radio" aria-checked=move || (get() != "true").to_string()
-                    class:on=move || get() != "true" on:click=move |_| put("false".into())>{move || i18n.t(K::No)}</button>
-            </div>
-        }.into_any(),
         Kind::Select(src) => {
             let options = Signal::derive(move || resolve(&src, values, choices));
-            view! {
+            if let Some(Look::Radios(style)) = field.look.clone() {
+                view! {
+                    <Radios id=id.clone() labelled_by=label_id.clone() style=style options=options value=Signal::derive(get)
+                        empty_label=field.empty_label.clone() required=req on_change=Callback::new(move |v: String| put(v))/>
+                }.into_any()
+            } else { view! {
                 <Combo id=id.clone() options=options value=Signal::derive(get) required=req empty_label=field.empty_label.clone()
                     search=field.searchable on_change=Callback::new(move |v: String| put(v))/>
-            }.into_any()
+            }.into_any() }
         }
         Kind::Pick { src, multi } => {
             let src2 = src.clone();
@@ -1597,10 +1724,18 @@ fn FieldView(
             let blocked = Callback::new(move |c: Choice| {
                 block.as_ref().and_then(|b| values.with(|v| choices.with(|s| b(name, &c, v, s))))
             });
-            view! {
-                <PickTable id=id.clone() multi=multi options=options set=set_kind value=Signal::derive(get)
-                    on_change=Callback::new(move |v: String| put(v)) blocked=blocked/>
-            }.into_any()
+            if let Some(Look::List { families }) = field.look.clone() {
+                view! {
+                    <PickList id=id.clone() multi=multi options=options set=set_kind value=Signal::derive(get)
+                        on_change=Callback::new(move |v: String| put(v)) blocked=blocked required=req
+                        none_label=field.empty_label.clone() families=families/>
+                }.into_any()
+            } else {
+                view! {
+                    <PickTable id=id.clone() multi=multi options=options set=set_kind value=Signal::derive(get)
+                        on_change=Callback::new(move |v: String| put(v)) blocked=blocked/>
+                }.into_any()
+            }
         }
         Kind::KeyValue => view! {
             <KeyValueRows id=id.clone() labelled_by=label_id.clone() initial=get_untracked_value(values, name) catalog=field.catalog skip=field.catalog_skip
@@ -1671,14 +1806,27 @@ fn FieldView(
         view! { <label for=id id=label_id>{label}{star}</label> }.into_any()
     };
     // The tip sits beside the label, not inside it: a click on it must not
-    // move the focus to the control.
-    let label_view = match tip {
-        Some(tip) => view! { <div class="field-head">{label_view}{tip}</div> }.into_any(),
-        None => label_view,
+    // move the focus to the control. A floating label moves into the box, after the control for
+    // the stylesheet's sake, and its tip beside the box.
+    let (label_view, control) = if floating {
+        let unit = field
+            .suffix
+            .map(|u| view! { <span class="suffix" aria-hidden="true">{u}</span> });
+        let boxed = view! { <div class="float-row"><div class="float" class:has-suffix=field.suffix.is_some()>{control}{label_view}{unit}</div>{tip}</div> };
+        (None, boxed.into_any())
+    } else {
+        let head = match tip {
+            Some(tip) => view! { <div class="field-head">{label_view}{tip}</div> }.into_any(),
+            None => label_view,
+        };
+        (Some(head), control)
     };
     let (short, half, new_line) = (field.short, field.half, field.new_line);
+    let class = field
+        .width
+        .map_or_else(|| "field".to_string(), |w| format!("field {}", w.class()));
     view! {
-        <div class="field" class:short=short class:half=half class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
+        <div class=class class:short=short class:half=half class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
             {label_view}
             {control}
             {help.map(|h| view! { <small class="muted">{h}</small> })}
@@ -2300,6 +2448,22 @@ pub fn BulkButton(label: K, picked: RwSignal<Vec<(String, String)>>, open: BulkO
 
 #[cfg(test)]
 mod tests {
+    use super::{Step, Vals, progress};
+
+    #[test]
+    fn progress_counts_only_enabled_steps() {
+        let steps = [
+            Step::new("a", &[]),
+            Step::new("b", &[]).enabled_if(|v| v.contains_key("on")),
+            Step::new("c", &[]),
+        ];
+        let mut v = Vals::new();
+        assert_eq!(progress(&steps, 2, &v), (2, 2));
+        v.insert("on".into(), String::new());
+        assert_eq!(progress(&steps, 2, &v), (3, 3));
+        assert_eq!(progress(&steps, 0, &v), (1, 3));
+    }
+
     #[test]
     fn multi_filter_matches_label_or_value_and_every_word() {
         use super::filter_matches;

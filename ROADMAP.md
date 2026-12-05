@@ -159,6 +159,8 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 144 | ✅ *Create Application Credential*: Mística controls, access rule example in the (i), a red *Unrestricted* check, *Now* as an icon chip | — | S | 143 |
 | 145 | ✅ Plugins managed by admins only: everyone still uses what they offer (a QoS policy in a select), only admins get the panel and its writes | — | M | 5 |
 | 146 | ✅ 🐞 FIX: deleting a resource from its own detail page goes back to the list, not to *This resource does not exist* | — | S | — |
+| 147 | ✅ *Launch Instance* redesign: evenly spaced stepper, fields sized to their content, a *Metadata* step, Mística controls | — | L | 143 |
+| 148 | The other multi-step wizards (*Create Load Balancer*, *Create Network*…) laid out as *Launch Instance* | P3 | L | 147 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -194,7 +196,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 53, 55, 54, 56, 57, 60, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 78, 80, 81, 82, 83, 84,
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
-138, 141, 140, 139, 142, 102, 144, 143, 145, 146**.
+138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -9779,6 +9781,205 @@ redirect itself needs a real delete on the test cloud, with the user's go-ahead.
 parent network's page would be more useful (proposed, if the ID is at hand). Admin lists link into
 the Project detail pages, so after a delete from one reached that way the Project list shows;
 going back in history instead would keep the user in Admin.
+
+## 147. *Launch Instance*: a new layout, with a *Metadata* step
+
+> ✅ **Done** (all five slices), in 1.0.9; reviewed by the user in the browser.
+>
+> Built:
+>
+> - *Stepper and widths.* Bars keep 8px from both circles in every wizard.
+>   `Field::width(FieldWidth)`. Wizards with more than six steps: narrower labels, none from 761
+>   to 1039px, *Step n of N* with a progress bar and a `! <step>` shortcut below 760px. Below
+>   520px every wizard's submit button has its own line.
+> - *Metadata.* A tenth step with *Create Image*'s editor and the `OS::Nova::Server` catalog;
+>   `LaunchSpec.metadata`, sent only when present, `--property` in the CLI equivalent. Its errors
+>   are translated (`metadata_problem`).
+> - *Controls* (`dialog::Look`, opt-in per field, `components/controls.rs`): counter (hold to
+>   repeat), switches, zone chips in `az_color` (a select above five zones), boot source cards,
+>   disk partition chips, floating labels on name, description and volume size.
+> - *Single lists* (`pick::PickList`) for every pick of the wizard: search, radios or check
+>   boxes, *No key pair* / *No server group* rows, numbered chips for networks, ports and security
+>   groups, dragged or moved with the arrow keys (*Delete* drops one). Other dialogs keep the two
+>   tables.
+> - *Flavor filters.* `[launch] flavor_families` (`prefs::FlavorFamily`; documented in
+>   `CONFIGURATION.md` and `moonlight.conf.example`) and VCPU chips in fixed ranges 1–2, 3–8,
+>   9–16, 17+ (the mockup's ranges left gaps); a range with no flavor has no chip.
+> - Also: below 520px *Add from catalog* takes its own line, in every metadata editor.
+>
+> Verified: `cargo fmt --check`, both clippy and both `cargo doc` variants clean, `cargo nextest`
+> 708/708. In the browser on the test cloud, nothing submitted: the counter (click, held to 100,
+> typed 500 clamped), zone chips and arrow keys, boot source cards, switches in dark and light,
+> the lists, 207 flavors split over the six families, chip reordering and removal, the metadata
+> step, Spanish with ten step labels at 1040px, 900px, and a 390px phone with no sideways
+> overflow. Disabled flavors, key pairs and server groups had no data in the project used: checked
+> by editing the choices the page received. **Not checked:** dragging with a real mouse or finger
+> (pointer events were simulated), a screen reader, and a launch with metadata against the cloud.
+> Checked afterwards in the real dialog at 390px in Spanish: a row without a key shows the
+> translated error, and *Add from catalog* and its open list take the full width on their own line.
+> A metadata error now outlines the entries only, not the *Add from catalog* picker.
+>
+> **Layout proposed, revised after two reviews and approved by the user on 2026-12-05.** Clickable
+> mockup: `new-branding/mockup/launch-wizard-v2.html` (made-up data; `#1`…`#10` opens a step;
+> search, family and VCPU filters, the counter, reordering and the boot source's rules work; *Load
+> from file* is drawn only). `/new-branding/` is
+> git-ignored, so committing it takes `git add -f`. To view it with the fonts, copy it to
+> `target/site/mockup/` and open `http://localhost:3000/mockup/launch-wizard-v2.html`. Built
+> slice by slice.
+
+**Goal.** *Launch Instance* is easier to read and use, with Mística's controls instead of
+Horizon's, and the one Horizon step end customers miss:
+
+- *Stepper.* The space around the bars is uneven: measured on the running app, each bar starts
+  8px after its circle and ends 0px before the next. Both sides get the same 8px.
+- *Widths.* Every field is 992px wide in the 1040px dialog, *Count* and *Volume Size* included.
+  A field is as wide as its content; only tables and the script use the whole pane.
+- *Metadata* is added as the last step, as in Horizon. *Scheduler Hints* stays out on purpose:
+  end customers don't need to know about them.
+- *Controls*, per step (mockup). The step order and Horizon's rules (sizes, disabled flavors,
+  required steps, submit only once valid) and the `[launch]` settings do not change.
+
+| Step            | Today                     | Proposed (Mística component)                       |
+| --------------- | ------------------------- | -------------------------------------------------- |
+| Details         | four full-width inputs    | name and description 640px; zone chips in their    |
+|                 |                           | colour; *Count* as a Counter that speeds up held   |
+| Source          | select, Yes / No, two     | selectable cards; Mística's Switch; only what      |
+|                 | tables                    | applies is shown; one list, radios, image pills    |
+| Flavor          | *Allocated* / *Available* | one list with radios, search, family and VCPU      |
+|                 |                           | chips; the reason under a disabled flavor's name   |
+| Networks, Ports | *Allocated* / *Available* | one list, checkboxes; picked ones above as         |
+|                 |                           | numbered chips, dragged into order                 |
+| Security Groups | *Allocated* / *Available* | the same as *Networks*, with name and description  |
+| Key Pair        | *Allocated* / *Available* | search, one list with radios; *No key pair* first, |
+|                 |                           | unless `requires_keypair`                          |
+| Configuration   | full-width select,        | script up to 800px; *Disk Partition* as chips;     |
+|                 | checkbox                  | *Configuration Drive* as a Switch                  |
+| Server Groups   | *Allocated* / *Available* | one list with radios, *None* first                 |
+| Metadata        | missing                   | key / value rows, *Add from catalog*, *Add custom* |
+
+Decided in the review:
+
+- *Zones.* Each zone chip has the colour of its pill in *Instances* (`widgets::az_color`, a hash
+  of the name, so the same everywhere); the picked one is also tinted and ringed.
+- *Counter.* One step per click or key press; held, it repeats after 400ms, faster and faster, then
+  in tens, within 1 to 100. The number can also be typed. No note about holding.
+- *Source.* *Create New Volume* shows for images and instance snapshots, unless
+  `hide_create_volume`; *Volume Size* only when a volume will be created (so never for *Volume* or
+  *Volume Snapshot*); *Delete Volume on Instance Delete* only when booting from a volume. These
+  are today's `show_if` rules. Images keep their `[images] pills`.
+- *Security groups* can be dragged like networks. Their order changes nothing in Nova or Neutron
+  (rules add up); a network's order sets the interface order.
+- *Admin password* is left out of the new layout for now. `[launch] can_set_password` is off by
+  default; the redesign leaves its field as it is.
+- *Metadata* is edited as in *Create Image*'s *Metadata* step: *Add from catalog* and *Add
+  custom*, with no other suggestions.
+- *Flavor families* are named by their letters and set in `moonlight.conf` (slice 5).
+
+On a phone the ten circles don't fit: the stepper becomes *Step n of 10* over a progress bar
+(Mística's ProgressBar), and the footer's submit button takes its own line.
+
+**Implementation.** In slices, each one usable on its own:
+
+1. *Stepper and widths.* `style/main.css`: `.step` gets `padding-right` equal to its `gap` (0 on
+   the last; 4px below 760px), and the phone progress bar (markup in `components/dialog.rs`,
+   `nav.stepper`; with ten steps check 760–1040px too, and the Spanish labels). Replace the
+   `short` / `half` flags' use in this wizard with a width per field (a `Field` builder with a
+   few sizes), so other dialogs don't change. Reaches every wizard through the stepper fix.
+2. *Metadata step.* `LaunchSpec` (`model/write.rs`) gets `metadata: Vec<(String, String)>`
+   (`#[serde(default)]`), checked with `model::validate_metadata`, sent as `metadata` in
+   `POST /servers` (`server/actions/compute.rs`, `ServerLaunch`), omitted when empty. In
+   `ops/instances.rs::launch_with` a `Field::key_values(…).catalog("OS::Nova::Server")`, the
+   editor of *Create Image* and *Update Metadata* as it is, and a last `Step`. Strings in both
+   languages (`i18n.rs`), the CLI equivalent's `--property`
+   (`model/cli.rs`), the doc comment "without Scheduler Hints and Metadata". Tests: dry run
+   asserting the exact body, with and without metadata; repeated and empty keys refused.
+3. *Simple controls.* New presentations in `components/dialog.rs`: counter (`Kind::Number`,
+   with the hold-to-repeat above; the timer stops on release, lost pointer and dialog close),
+   switch (`Kind::YesNo` / `Kind::Check`), chips and cards (static or short `Kind::Select`; zone
+   chips take `az_color`, a select above five zones), number suffix, floating labels. All opt-in
+   per field, so the other dialogs keep their look. Radios and arrow keys must work from the
+   keyboard. Mística's Switch, measured on its Storybook (skin `Telefonica`): 42 by 22px, a 34
+   by 14px track, a 20px thumb moving 20px in 0.25s `cubic-bezier(.5, 1.35, .77, 1)`; track /
+   thumb off `#6E7894` / `#D1D5E4`, on `#D1D5E4` / `#0066FF` (dark `#B2D1FF` / `#227AFF`).
+4. *Lists instead of transfer tables.* A single-list presentation of `Kind::Pick` in
+   `components/pick.rs` (same value format, `pick::columns`, `block` reasons, `ImagePills` from
+   the choices' `tags`), with search on every list, key pairs included. Opt-in, so *Resize*, the
+   security group dialogs and the firewall dialogs keep the two tables until asked. Ordered
+   picks (networks, ports, security groups) get the chip bar: drag with pointer events (HTML5
+   drag and drop does not work on touch), arrow keys from the keyboard, on top of
+   `pick::allocate` / `move_up`. A picked row stays visible when a filter hides it.
+5. *Flavor filters.* The test cloud's project offers 207 flavors in 24 name prefixes: search
+   alone is not enough. VCPU chips come from the choices' `Facts`. Families (agreed) come from a
+   new `[launch]` setting matching flavor names, in chip order, the first match winning, `*` and
+   `?` as wildcards:
+
+   ```toml
+   [launch]
+   flavor_families = [
+     { name = "A", match = ["A?.*", "AP*"] },
+     { name = "C", match = ["C?.*", "CP*"] },
+     { name = "M", match = ["M?.*", "MP*"] },
+     { name = "GH", match = ["GH*"] },
+     { name = "GL", match = ["GL*"] },
+     { name = "HP", match = ["HP*"] },
+   ]
+   ```
+
+   Empty (the default): no family chips, so no cloud's naming is built in. A flavor that matches
+   none shows only under *All*; a family with no flavor has no chip. Names are shown as written,
+   in both languages. Check how `server/settings.rs` layers an array of tables (and whether it
+   needs an environment variable form), fail start-up on an empty name or pattern list, add it to
+   `moonlight.conf.example`, and keep the matching a pure function in `pick.rs` with tests.
+   Not chosen: a flavor extra spec, which would need an admin to tag every flavor.
+
+Verify each slice in the browser in dry run, nothing submitted, in both languages, light and
+dark, at 1440px and phone width.
+
+**Open questions.**
+
+- Grouping the `P` prefixes (`AP`, `CP`, `MP`) under their base letter, as in the example, is
+  an assumption: it only changes `moonlight.conf`.
+- Floating labels (in the mockup, not objected to) would make this wizard differ from the other
+  dialogs: assumed fine, with the other wizards and pickers left for item 148.
+- "Create Instance" in the request is today's *Launch Instance* (Horizon's name): the button and
+  title are kept unless asked.
+- Ten steps, as in Horizon, are kept (the review did not ask to merge any).
+
+## 148. The other wizards, laid out as *Launch Instance*
+
+**Goal.** Every multi-step wizard reads and behaves like *Launch Instance* (item 147): fields
+sized to their content, Mística's controls, one searchable list for picks. The agreed practices
+are in `AGENTS.md`, *Lay out a multi-step wizard*: read them first. Step order, rules and the
+requests sent do not change.
+
+**Implementation.** Mostly `.width()`, `.look()` and `.floating()` on existing fields
+(`components/dialog.rs`; controls in `components/controls.rs` and `pick::PickList`), one wizard
+per slice, each with its own mockup and review. The stepper and footer fixes of item 147 already
+reach all of them. Candidates, in the suggested order (a first reading of the code, to be
+settled in each mockup):
+
+| Wizard (file in `components/ops/`)               | Likely changes                           |
+| ------------------------------------------------ | ---------------------------------------- |
+| *Create Load Balancer* (`octavia.rs`)            | switches for the *Create …* and admin    |
+|                                                  | state fields, zone chips, widths for     |
+|                                                  | ports and timeouts; member rows as today |
+| *Create Network*, Project and Admin              | switches, *IP version* as chips, widths  |
+| (`networks.rs`)                                  | for CIDR and gateway                     |
+| *Create Port* (`networks.rs`), *Edit Port*       | switches; security groups as one list    |
+| (`instances.rs`)                                 | with chips                               |
+| *Create Image* (`images.rs`)                     | widths, switches                         |
+| *Create Firewall Group* (`firewall.rs`)          | one list for its picks                   |
+| Admin flavor and host aggregate forms            | widths, counters or switches where they  |
+| (`admin_compute.rs`)                             | fit, one list for picks                  |
+
+Check each with the tests of its file (the built action must not change) and in the browser as
+the practices say.
+
+**Open questions.**
+
+- `Look::Counter` needs a maximum: optional numbers where empty means unlimited (*Connection
+  Limit*) and ports probably stay typed fields with a width.
+- Whether long selects (subnets, flavors of a load balancer) become lists or stay selects.
 
 ## Also pending (from the PoC)
 
