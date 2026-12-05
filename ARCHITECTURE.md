@@ -458,7 +458,8 @@ and the throttle, whose per-process scope is documented in their modules.
   "Displaying N items", backend cost chip; columns are built outside `view!`.
 - **Dialog engine** (`components/dialog.rs`): declarative fields, dynamic choices
   (`Source::Set`, `Switch`, `Of`), conditional visibility, destructive confirmations with a
-  required "Yes, I understand", and the dry-run request view.
+  required "Yes, I understand", and the dry-run request view. A field's `look` swaps its plain
+  control for one of Mística's (`components/controls.rs`, `pick::PickList`).
 - **ops** (`components/ops/`, one file per service): what each resource can do, shared by
   list rows and detail headers.
 - **i18n** (`i18n.rs`): each string declared once with English and Spanish; a missing

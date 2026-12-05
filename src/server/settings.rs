@@ -896,6 +896,30 @@ impl Settings {
         if self.launch.sources().is_empty() {
             return Err("[launch] at least one boot source must stay enabled".into());
         }
+        let mut launch = self.launch.clone();
+        for (i, f) in launch.flavor_families.iter_mut().enumerate() {
+            f.name = f.name.trim().to_string();
+            f.patterns = f
+                .patterns
+                .iter()
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty())
+                .collect();
+            if f.name.is_empty() || f.patterns.is_empty() {
+                return Err(format!(
+                    "[launch] flavor_families: entry {} needs a name and at least one match pattern",
+                    i + 1
+                ));
+            }
+        }
+        if let Some(f) = launch.flavor_families.iter().enumerate().find_map(|(i, f)| {
+            launch.flavor_families[..i]
+                .iter()
+                .any(|g| g.name == f.name)
+                .then_some(f)
+        }) {
+            return Err(format!("[launch] flavor_families: {:?} is listed twice", f.name));
+        }
         let mut filter_first = Vec::new();
         for name in &self.admin.filter_first {
             let Some((_, list)) = crate::model::PagedList::KEYS.iter().find(|(k, _)| *k == name.trim()) else {
@@ -1029,7 +1053,7 @@ impl Settings {
                 paged_lists,
                 quota_edit,
                 deleted_instances_days: self.ui.deleted_instances_days,
-                launch: self.launch.clone(),
+                launch,
                 network: NetworkPrefs {
                     default_dns_nameservers: net
                         .default_dns_nameservers
@@ -1565,6 +1589,33 @@ mod tests {
             parse("[cache]\nlookup_seconds = 0\n").unwrap().lookup_ttl.is_zero(),
             "0 turns the cache off"
         );
+    }
+
+    #[test]
+    fn flavor_families_are_read_trimmed_and_checked() {
+        assert!(
+            parse("").unwrap().prefs.launch.flavor_families.is_empty(),
+            "none built in"
+        );
+        let c = parse(
+            "[launch]\nflavor_families = [\n  { name = \" C \", match = [\"C?.*\", \" CP* \", \"\"] },\n  { name = \"GH\", match = [\"GH*\"] },\n]\n",
+        )
+        .unwrap();
+        let f = &c.prefs.launch.flavor_families;
+        assert_eq!((f.len(), f[0].name.as_str()), (2, "C"));
+        assert_eq!(f[0].patterns, ["C?.*", "CP*"]);
+        for (text, want) in [
+            ("{ name = \"\", match = [\"C*\"] }", "needs a name"),
+            ("{ name = \"C\", match = [] }", "needs a name"),
+            (
+                "{ name = \"C\", match = [\"C*\"] }, { name = \"C\", match = [\"D*\"] }",
+                "twice",
+            ),
+            ("{ name = \"C\", pattern = [\"C*\"] }", "pattern"),
+        ] {
+            let e = parse(&format!("[launch]\nflavor_families = [{text}]\n")).unwrap_err();
+            assert!(e.contains(want), "{text}: {e}");
+        }
     }
 
     #[test]

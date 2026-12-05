@@ -229,6 +229,7 @@ Horizon's `LAUNCH_INSTANCE_DEFAULTS`, `OPENSTACK_HYPERVISOR_FEATURES` and
 | `[launch] can_set_password` | `false` | Offer an admin password field (masked in request previews). |
 | `[launch] flavor_sort` | `ram` | Flavor order: `id`, `name`, `ram`, `disk` or `vcpus`. |
 | `[launch] flavor_sort_reverse` | `false` | Reverse that order. |
+| `[launch] flavor_families` | `[]` | *Family* chips over the wizard's flavor list, in this order: `{ name = "C", match = ["C?.*", "CP*"] }`. A flavor belongs to the first family with a pattern that matches its name (`*` any run, `?` one character; case counts); one that matches none shows under *All* only, and a family without flavors has no chip. Every entry needs a name, unique, and a pattern. Files only: no environment variable. |
 
 ### Network
 
