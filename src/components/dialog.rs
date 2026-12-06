@@ -199,6 +199,9 @@ pub struct Field {
     /// Half the row: two consecutive half fields share a line (Create Image's format and
     /// architecture, minimum disk and RAM).
     pub half: bool,
+    /// A quarter of the row: four consecutive quarter fields share a line (a monitor's delay, timeout
+    /// and retries); two a line below 760px, one below 520px.
+    pub quarter: bool,
     /// The control's width in a wizard pane ([`Field::width`]); the whole row when `None`.
     pub width: Option<FieldWidth>,
     /// Starts a new line even when the field before it left room (a hidden field
@@ -249,6 +252,7 @@ impl Field {
             danger: false,
             short: false,
             half: false,
+            quarter: false,
             width: None,
             new_line: false,
             rows: None,
@@ -373,6 +377,11 @@ impl Field {
         self.half = true;
         self
     }
+    /// Lays the field out at a quarter of the row, beside the quarter fields next to it.
+    pub fn quarter(mut self) -> Self {
+        self.quarter = true;
+        self
+    }
     /// Starts the field on a new line (see [`Field::new_line`]).
     pub fn new_line(mut self) -> Self {
         self.new_line = true;
@@ -388,7 +397,7 @@ impl Field {
         self.look = Some(look);
         self
     }
-    /// Puts the label inside the box ([`Field::floating`]); text and number fields only.
+    /// Puts the label inside the box ([`Field::floating`]); text, number and select fields.
     pub fn floating(mut self) -> Self {
         self.floating = true;
         self
@@ -1821,12 +1830,12 @@ fn FieldView(
         };
         (Some(head), control)
     };
-    let (short, half, new_line) = (field.short, field.half, field.new_line);
+    let (short, half, quarter, new_line) = (field.short, field.half, field.quarter, field.new_line);
     let class = field
         .width
         .map_or_else(|| "field".to_string(), |w| format!("field {}", w.class()));
     view! {
-        <div class=class class:short=short class:half=half class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
+        <div class=class class:short=short class:half=half class:quarter=quarter class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
             {label_view}
             {control}
             {help.map(|h| view! { <small class="muted">{h}</small> })}

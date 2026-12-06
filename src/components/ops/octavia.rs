@@ -1,6 +1,8 @@
 //! Load balancers (Octavia): listeners, pools, members, monitors, L7.
 
 use super::*;
+use crate::components::controls::RadioStyle;
+use crate::components::dialog::{FieldWidth, Look};
 
 /// Fixed choices. Optional selects get their *— None —* entry from the
 /// select itself (`Combo`), so it is never added here.
@@ -33,7 +35,9 @@ pub(super) fn listener_option_fields(
             allowed_cidrs: o.allowed_cidrs.clone().filter(|c| !c.is_empty()),
             ..Default::default()
         };
-    let mut adv = Field::check("lb_advanced", tr(K::LbAdvanced), set).help(tr(K::LbAdvancedHelp));
+    let mut adv = Field::check("lb_advanced", tr(K::LbAdvanced), set)
+        .help(tr(K::LbAdvancedHelp))
+        .look(Look::Switch);
     if let Some((f, want)) = when {
         adv = adv.when(f, want);
     }
@@ -71,6 +75,8 @@ pub(super) fn listener_option_fields(
                 Field::number(name, tr(label), 0)
                     .value(ms(value))
                     .help(tr(help))
+                    .floating()
+                    .half()
                     .when("lb_advanced", "true"),
             );
         }
@@ -204,7 +210,8 @@ pub(super) fn pool_tls_fields(
         tr(K::PoolTlsEnabled),
         existing.is_some_and(|p| p.tls_enabled),
     )
-    .help(tr(K::PoolTlsEnabledHelp));
+    .help(tr(K::PoolTlsEnabledHelp))
+    .look(Look::Switch);
     if let Some((f, want)) = when {
         on = on.when(f, want);
     }
@@ -312,19 +319,29 @@ pub(super) fn monitor_fields(
         .required()));
     }
     out.extend([
-        w(Field::text("monitor_name", tr(K::Name)).value(m.map(|m| m.name.clone()).unwrap_or_default())),
+        w(Field::text("monitor_name", tr(K::Name))
+            .value(m.map(|m| m.name.clone()).unwrap_or_default())
+            .floating()),
         w(Field::number("delay", tr(K::DelaySeconds), 1)
             .value(num(m.and_then(|m| m.delay), "5"))
-            .required()),
+            .required()
+            .floating()
+            .quarter()),
         w(Field::number("timeout", tr(K::TimeoutSeconds), 1)
             .value(num(m.and_then(|m| m.timeout), "5"))
             .help(tr(K::TimeoutHelp))
-            .required()),
+            .required()
+            .floating()
+            .quarter()),
         w(Field::number("max_retries", tr(K::MaxRetries), 1)
             .value(num(m.and_then(|m| m.max_retries), "3"))
-            .required()),
+            .required()
+            .floating()
+            .quarter()),
         w(Field::number("max_retries_down", tr(K::MaxRetriesDown), 1)
-            .value(num(m.and_then(|m| m.max_retries_down), "3"))),
+            .value(num(m.and_then(|m| m.max_retries_down), "3"))
+            .floating()
+            .quarter()),
     ]);
     // Edit: the type is fixed, so the HTTP fields follow the monitor's own type.
     let is_http = m.map(|m| m.kind.starts_with("HTTP"));
@@ -336,17 +353,24 @@ pub(super) fn monitor_fields(
     out.extend([
         hf(
             Field::select("http_method", tr(K::HttpMethod), options_raw(&LB_HTTP_METHODS))
-                .value(m.and_then(|m| m.http_method.clone()).unwrap_or_else(|| "GET".into())),
+                .value(m.and_then(|m| m.http_method.clone()).unwrap_or_else(|| "GET".into()))
+                .look(Look::Radios(RadioStyle::Chips)),
         ),
         hf(Field::text("url_path", tr(K::UrlPath))
-            .value(m.and_then(|m| m.url_path.clone()).unwrap_or_else(|| "/".into()))),
+            .value(m.and_then(|m| m.url_path.clone()).unwrap_or_else(|| "/".into()))
+            .floating()
+            .half()),
         hf(Field::text("expected_codes", tr(K::ExpectedCodes))
             .value(m.and_then(|m| m.expected_codes.clone()).unwrap_or_else(|| "200".into()))
-            .help(tr(K::ExpectedCodesHelp))),
+            .help(tr(K::ExpectedCodesHelp))
+            .floating()
+            .half()),
     ]);
     // A new monitor; an edit has its own *Enable Admin State* box.
     if m.is_none() {
-        out.push(w(Field::check("monitor_admin_up", tr(K::EnableAdminState), true)));
+        out.push(w(
+            Field::check("monitor_admin_up", tr(K::EnableAdminState), true).look(Look::Switch)
+        ));
     }
     out
 }
@@ -361,42 +385,71 @@ pub fn create_load_balancer_dialog(lang: Lang) -> Dialog {
         v.get("with_listener").map(String::as_str) == Some("true")
             && v.get("with_pool").map(String::as_str) == Some("true")
     };
+    // In every step the *Create …* switch comes first, with its admin state beside it, then the
+    // name; the fields below follow the order of the mockup.
     let mut fields = vec![
-        Field::text("name", tr(K::Name)),
-        Field::text("description", tr(K::Description)),
-        Field::select("vip_subnet", tr(K::Subnet), Source::Set(ChoiceSet::LbVipSubnets)).required(),
-        Field::text("vip_address", tr(K::IpAddress)).help(tr(K::VipAddressHelp)),
-        Field::select("flavor", tr(K::Flavor), Source::Set(ChoiceSet::LbFlavors)),
+        // Load Balancer: no *Create* switch, so its admin state leads the step.
+        Field::check("lb_admin_up", tr(K::EnableAdminState), true).look(Look::Switch),
+        Field::text("name", tr(K::Name)).floating().width(FieldWidth::L),
+        Field::text("description", tr(K::Description))
+            .floating()
+            .width(FieldWidth::L),
+        Field::select("vip_subnet", tr(K::Subnet), Source::Set(ChoiceSet::LbVipSubnets))
+            .required()
+            .floating()
+            .half(),
+        Field::text("vip_address", tr(K::IpAddress))
+            .help(tr(K::VipAddressHelp))
+            .floating()
+            .half(),
+        Field::select("flavor", tr(K::Flavor), Source::Set(ChoiceSet::LbFlavors))
+            .floating()
+            .half(),
         // octavia-dashboard's details step; empty = the cloud's default.
         Field::select(
             "lb_az",
             tr(K::AvailabilityZone),
             Source::Set(ChoiceSet::LbAvailabilityZones),
-        ),
-        Field::check("lb_admin_up", tr(K::EnableAdminState), true),
-        Field::yes_no("with_listener", tr(K::CreateListener), true),
+        )
+        .floating()
+        .half(),
+        // Listener
+        Field::yes_no("with_listener", tr(K::CreateListener), true)
+            .look(Look::Switch)
+            .short(),
+        Field::check("listener_admin_up", tr(K::EnableAdminState), true)
+            .look(Look::Switch)
+            .short()
+            .when("with_listener", "true"),
+        Field::text("listener_name", tr(K::Name))
+            .floating()
+            .width(FieldWidth::L)
+            .when("with_listener", "true"),
         Field::select("listener_protocol", tr(K::Protocol), listener_protocols())
             .value("HTTP")
             .required()
+            .look(Look::Radios(RadioStyle::Chips))
             .when("with_listener", "true"),
         Field::number("listener_port", tr(K::Port), 1)
             .value("80")
             .required()
+            .floating()
+            .short()
+            .new_line()
+            .when("with_listener", "true"),
+        // Typed, not a counter: the limits are usually large.
+        Field::number("connection_limit", tr(K::ConnectionLimit), 1)
+            .help(tr(K::UnlimitedWhenEmpty))
+            .floating()
+            .short()
             .when("with_listener", "true"),
     ];
-    // Right after the port, as in octavia-dashboard's listener form.
+    // After the port, as in octavia-dashboard's listener form.
     fields.extend(
         listener_certificate_fields(lang, None, Some(wizard_tls))
             .into_iter()
             .map(|f| f.when("with_listener", "true")),
     );
-    fields.extend([
-        Field::text("listener_name", tr(K::Name)).when("with_listener", "true"),
-        Field::number("connection_limit", tr(K::ConnectionLimit), 1)
-            .help(tr(K::UnlimitedWhenEmpty))
-            .when("with_listener", "true"),
-        Field::check("listener_admin_up", tr(K::EnableAdminState), true).when("with_listener", "true"),
-    ]);
     fields.extend(listener_option_fields(
         lang,
         None,
@@ -405,25 +458,51 @@ pub fn create_load_balancer_dialog(lang: Lang) -> Dialog {
         Some(("with_listener", "true")),
     ));
     fields.extend([
-        Field::yes_no("with_pool", tr(K::CreatePool), true).when("with_listener", "true"),
+        // Pool
+        Field::yes_no("with_pool", tr(K::CreatePool), true)
+            .look(Look::Switch)
+            .short()
+            .when("with_listener", "true"),
+        Field::check("pool_admin_up", tr(K::EnableAdminState), true)
+            .look(Look::Switch)
+            .short()
+            .when("with_pool", "true"),
         // Octavia's single-call create rejects an unnamed default pool.
         Field::text("pool_name", tr(K::Name))
             .value("pool-1")
             .required()
+            .floating()
+            .width(FieldWidth::L)
             .when("with_pool", "true"),
         Field::select("algorithm", tr(K::Algorithm), options_raw(&LB_ALGORITHMS))
             .value("ROUND_ROBIN")
             .required()
+            .look(Look::Radios(RadioStyle::Chips))
             .when("with_pool", "true"),
-        Field::select("persistence", tr(K::SessionPersistence), options_raw(&LB_PERSISTENCE)).when("with_pool", "true"),
-        Field::text("cookie_name", tr(K::CookieName)).when("persistence", "APP_COOKIE"),
-        Field::check("pool_admin_up", tr(K::EnableAdminState), true).when("with_pool", "true"),
-        // One row per member, new rows on the listener's port.
-        Field::member_rows("members", tr(K::Members), &[], Some("listener_port"), vec![]).when("with_pool", "true"),
-        Field::yes_no("with_monitor", tr(K::CreateHealthMonitor), true).when("with_pool", "true"),
+        Field::select("persistence", tr(K::SessionPersistence), options_raw(&LB_PERSISTENCE))
+            .look(Look::Radios(RadioStyle::Chips))
+            .when("with_pool", "true"),
+        Field::text("cookie_name", tr(K::CookieName))
+            .floating()
+            .width(FieldWidth::M)
+            .when("persistence", "APP_COOKIE"),
     ]);
     fields.extend(pool_tls_fields(lang, None, Some(("with_pool", "true"))));
-    fields.extend(monitor_fields(lang, Some(("with_monitor", "true")), None));
+    fields.extend([
+        // Members: one row per member, new rows on the listener's port.
+        Field::member_rows("members", tr(K::Members), &[], Some("listener_port"), vec![]).when("with_pool", "true"),
+        // Health monitor
+        Field::yes_no("with_monitor", tr(K::CreateHealthMonitor), true)
+            .look(Look::Switch)
+            .short()
+            .when("with_pool", "true"),
+    ]);
+    // The monitor's own admin state goes beside its switch, the name first.
+    let mut monitor = monitor_fields(lang, Some(("with_monitor", "true")), None);
+    let mut take = |name: &str| monitor.remove(monitor.iter().position(|f| f.name == name).expect("monitor field"));
+    let (up, name, kind) = (take("monitor_admin_up"), take("monitor_name"), take("monitor_type"));
+    fields.extend([up.short(), name.half(), kind.floating().half()]);
+    fields.extend(monitor);
     let steps = vec![
         Step::new(
             tr(K::LoadBalancer),

@@ -226,6 +226,11 @@ Layout and controls:
 
 - A field is as wide as its content (`.width(FieldWidth::…)`); only lists, tables and scripts
   use the whole pane. A name and its description share one width.
+- In a step that creates something optional (*Create listener*), the *Create …* switch comes
+  first with the item's *Enable admin state* switch beside it (shown only when it is created),
+  then the name; a step with no *Create* switch starts with its admin state. Related fields share
+  a line: `.short()` (three a line), `.half()` (two) or `.quarter()` (four; two below 760px). A
+  select beside text fields is `.floating()` too, so the boxes are the same height.
 - A yes/no or a check box is a *Switch*. A few exclusive values are radio chips, or selectable
   cards when each needs a line of explanation. Zones are chips in their `widgets::az_color`, as
   in *Instances*, and a select above five.

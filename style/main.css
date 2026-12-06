@@ -663,15 +663,18 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .modal.s { max-width: 460px; }
 .modal.l { max-width: 1040px; }
 .modal-body.wizard { display: flex; flex-direction: column; gap: 0; padding-top: 0; }
-/* A six-column grid: everything spans the row, `Field::short` fields two columns (three a line). */
-.wizard-pane { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: start; gap: 14px; min-width: 0; }
+/* A twelve-column grid: everything spans the row, `Field::short` fields four columns (three a
+   line), `half` six, `quarter` three. */
+.wizard-pane { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-content: start; gap: 14px; min-width: 0; }
 .wizard-pane > * { grid-column: 1 / -1; }
-.wizard-pane > .field.short { grid-column: span 2; }
-.wizard-pane > .field.half { grid-column: span 3; }
+.wizard-pane > .field.short { grid-column: span 4; }
+.wizard-pane > .field.half { grid-column: span 6; }
+.wizard-pane > .field.quarter { grid-column: span 3; }
 /* A checkbox beside a select lines up with the select's control, not its label. */
 .wizard-pane > .field.check.half { align-self: end; padding-bottom: 9px; }
-.wizard-pane > .field.short.new-line { grid-column: 1 / span 2; }
-.wizard-pane > .field.half.new-line { grid-column: 1 / span 3; }
+.wizard-pane > .field.short.new-line { grid-column: 1 / span 4; }
+.wizard-pane > .field.half.new-line { grid-column: 1 / span 6; }
+.wizard-pane > .field.quarter.new-line { grid-column: 1 / span 3; }
 /* A field narrower than its line (`Field::width`): only the control, so label, footnote and
    error keep the room. */
 .wizard-pane > .field.w-xs { --w: 168px; }
@@ -683,8 +686,9 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .wizard-pane > .field:is(.w-xs, .w-m, .w-l, .w-xl) > :is(input, textarea, .combo),
 .wizard-pane > .field:is(.w-xs, .w-m, .w-l, .w-xl) > .float-row > .float { width: var(--w-max); }
 @media (max-width: 520px) {
-  .wizard-pane > .field.short { grid-column: span 3; }
-  .wizard-pane > .field.short.new-line { grid-column: 1 / span 3; }
+  .wizard-pane > .field.short { grid-column: span 6; }
+  .wizard-pane > .field.short.new-line { grid-column: 1 / span 6; }
+  .wizard-pane > .field.quarter, .wizard-pane > .field.quarter.new-line { grid-column: 1 / -1; }
   .wizard-pane > .field.half, .wizard-pane > .field.half.new-line { grid-column: 1 / -1; }
 }
 /* Only the wizard keeps a steady height while switching steps, unless the window is too short
@@ -730,6 +734,9 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .field .float > input { width: 100%; height: 56px; padding: 22px 15px 4px; }
 .field .float > label { position: absolute; left: 16px; top: 18px; max-width: calc(100% - 32px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--ink-2); pointer-events: none; transform-origin: 0 0; transition: transform var(--motion) var(--ease); }
 .field .float > input:focus ~ label, .field .float > input:not(:placeholder-shown) ~ label { transform: translateY(-11px) scale(.78); }
+/* A select with a floating label: the same 56px box, the label always raised (it always shows a value). */
+.field .float > .combo > .combo-trigger { min-height: 56px; padding: 22px 15px 4px; border-radius: 12px; }
+.field .float > .combo ~ label { transform: translateY(-11px) scale(.78); }
 .field .float.has-suffix > input { padding-right: 46px; appearance: textfield; }
 .float.has-suffix > input::-webkit-inner-spin-button { appearance: none; }
 .float > .suffix { position: absolute; right: 15px; top: 18px; line-height: 20px; color: var(--ink-2); pointer-events: none; }
@@ -772,6 +779,9 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .field.check.switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Switches sharing a line with a 56px box line up with its middle. */
 .wizard-pane > .field.check.switch.short { align-self: start; padding-top: 17px; }
+@media (min-width: 521px) and (max-width: 760px) {
+  .wizard-pane > .field.quarter { grid-column: span 6; }
+}
 @media (max-width: 760px) {
   .wizard-pane > .field.short:is(.switch, .w-xs), .wizard-pane > .field.short.switch.new-line { grid-column: 1 / -1; }
   .wizard-pane > .field.check.switch.short { padding-top: 0; }

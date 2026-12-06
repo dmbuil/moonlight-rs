@@ -160,7 +160,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 145 | ✅ Plugins managed by admins only: everyone still uses what they offer (a QoS policy in a select), only admins get the panel and its writes | — | M | 5 |
 | 146 | ✅ 🐞 FIX: deleting a resource from its own detail page goes back to the list, not to *This resource does not exist* | — | S | — |
 | 147 | ✅ *Launch Instance* redesign: evenly spaced stepper, fields sized to their content, a *Metadata* step, Mística controls | — | L | 143 |
-| 148 | The other multi-step wizards (*Create Load Balancer*, *Create Network*…) laid out as *Launch Instance* | P3 | L | 147 |
+| 148 | 🚧 The other multi-step wizards (*Create Load Balancer*, *Create Network*…) laid out as *Launch Instance* | P3 | L | 147 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -9946,6 +9946,32 @@ dark, at 1440px and phone width.
 - Ten steps, as in Horizon, are kept (the review did not ask to merge any).
 
 ## 148. The other wizards, laid out as *Launch Instance*
+
+> 🚧 **In progress.** Slice 1 of 6 built: *Create Load Balancer* (`octavia.rs`), on branch
+> `other-wizards-layout` (stacked on PR #33). Mockup approved by the user:
+> `new-branding/mockup/lb-wizard.html` (git-ignored; `git add -f`). Switches for every admin
+> state, *Create …* and *Advanced options* toggle and the pool TLS toggle; chips for the listener
+> protocol (kept as chips although seven values, by the user's choice), algorithm, persistence and
+> HTTP method; zone chips for the availability zone; floating labels and widths on names, port,
+> connection limit (typed, not a counter: the limits are large), timeouts (`ms`) and monitor
+> delays (`s`); the monitor type stays a select (six values). *Insert headers* stays a checkbox
+> list (no chip look for multi-selects). The helpers are shared, so the standalone listener, pool
+> and monitor dialogs get the same look. Requests unchanged. Verified: both clippy variants clean,
+> `cargo nextest` 708/708, wizard opened in Spanish in dark theme on the test cloud (steps 1 and
+> 2 seen, the rest checked by DOM), nothing submitted. **Not checked:** light theme, 390px phone,
+> *Create Listener* standalone dialogs by eye. Left: slices 2–6 (see the table below).
+>
+> Revised after the first review: each step starts with its *Create …* switch and the admin
+> state beside it, then the name; the load balancer's admin state leads step 1. Subnet, flavor
+> and monitor type are floating selects (`Field::floating` now works on selects), the monitor's
+> delay, timeout and retries share one line (`Field::quarter`; the wizard grid has twelve columns
+> now, every earlier span doubled), the HTTP fields and timeouts sit in pairs. The availability
+> zone is a floating select beside the flavor (not zone chips), and the unit suffixes are gone
+> (the labels already say *(s)* and *(ms)*). Checked afterwards, nothing submitted: light theme,
+> the advanced listener options, 900px, 700px (quarter fields two a line), and a real 390px
+> viewport on all five steps (no sideways overflow; the quarter fields take a line each below
+> 520px, as their labels truncate otherwise). The standalone listener, pool and monitor dialogs
+> could not be opened (the test project has no load balancer). The mockup was not updated.
 
 **Goal.** Every multi-step wizard reads and behaves like *Launch Instance* (item 147): fields
 sized to their content, Mística's controls, one searchable list for picks. The agreed practices
