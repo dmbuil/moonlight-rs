@@ -1,6 +1,8 @@
 //! Networks, subnets, ports and RBAC policies.
 
 use super::*;
+use crate::components::controls::RadioStyle;
+use crate::components::dialog::{FieldWidth, Look};
 
 /// Subnet fields, prefilled from `[network]` (DNS servers, IPv6 on or off).
 fn subnet_fields(
@@ -10,41 +12,84 @@ fn subnet_fields(
 ) -> Vec<Field> {
     let tr = |k| t(lang, k).to_string();
     let versions: &[&str] = if net.enable_ipv6 { &["4", "6"] } else { &["4"] };
+    let ip_versions = Source::Static(versions.iter().map(|v| (v.to_string(), format!("IPv{v}"))).collect());
     let w = |f: Field| match when {
         Some((a, b)) => f.when(a, b),
         None => f,
     };
     vec![
-        w(Field::text("subnet_name", tr(K::SubnetName))),
+        w(Field::text("subnet_name", tr(K::SubnetName))
+            .floating()
+            .width(FieldWidth::L)),
         w(Field::text("cidr", tr(K::NetworkAddress))
             .help("192.168.0.0/24")
             .tip(tr(K::TipSubnetCidr))
-            .required()),
-        w(Field::select("ip_version", tr(K::IpVersion), options_raw(versions))
+            .required()
+            .floating()
+            .half()),
+        w(Field::select("ip_version", tr(K::IpVersion), ip_versions)
             .value("4")
-            .required()),
+            .required()
+            .look(Look::Radios(RadioStyle::Chips))
+            .half()),
         w(Field::text("gateway", tr(K::GatewayIp))
             .help(tr(K::GatewayAuto))
             .tip(tr(K::TipGatewayIp))
+            .floating()
+            .half()
             // A ticked *Disable Gateway* takes the address out of play (and of the request).
             .show_if(|v| v.get("no_gateway").map(String::as_str) != Some("true"))),
-        w(Field::check("no_gateway", tr(K::DisableGateway), false)),
-        w(Field::check("dhcp", tr(K::EnableDhcp), true).tip(tr(K::TipEnableDhcp))),
+        w(Field::check("no_gateway", tr(K::DisableGateway), false)
+            .look(Look::Switch)
+            .half()),
+        w(Field::check("dhcp", tr(K::EnableDhcp), true)
+            .tip(tr(K::TipEnableDhcp))
+            .look(Look::Switch)
+            .half()
+            .new_line()),
         // Horizon shows the mode only for IPv6 subnets.
         w(Field::select("ipv6_modes", tr(K::Ipv6Modes), ipv6_mode_options(lang))
             .value(IPV6_MODES[0])
             .tip(tr(K::TipIpv6Mode))
+            .floating()
+            .half()
             .show_if(|v| v.get("ip_version").map(String::as_str) == Some("6"))),
         w(Field::area("pools", tr(K::AllocationPools))
             .help(tr(K::PoolsHelp))
-            .tip(tr(K::TipAllocationPools))),
+            .tip(tr(K::TipAllocationPools))
+            .half()
+            .new_line()),
         w(Field::area("dns", tr(K::DnsNameServers))
             .help(tr(K::OnePerLine))
             .tip(tr(K::TipDnsServers))
-            .value(net.default_dns_nameservers.join("\n"))),
+            .value(net.default_dns_nameservers.join("\n"))
+            .half()),
         w(Field::area("host_routes", tr(K::HostRoutes))
             .help(tr(K::HostRoutesHelp))
-            .tip(tr(K::TipHostRoutes))),
+            .tip(tr(K::TipHostRoutes))
+            .width(FieldWidth::L)),
+    ]
+}
+
+/// The two subnet steps shared by both *Create Network* wizards and *Create Subnet*; with
+/// `enabled`, they switch off while the network gets no subnet.
+fn subnet_steps(lang: Lang, enabled: Option<fn(&Vals) -> bool>) -> Vec<Step> {
+    let tr = |k| t(lang, k).to_string();
+    let on = |s: Step| match enabled {
+        Some(f) => s.enabled_if(f),
+        None => s,
+    };
+    vec![
+        on(Step::new(
+            tr(K::Subnet),
+            &["subnet_name", "cidr", "ip_version", "gateway", "no_gateway"],
+        )
+        .help(tr(K::SubnetStepHelp))),
+        on(Step::new(
+            tr(K::StepSubnetDetails),
+            &["dhcp", "ipv6_modes", "pools", "dns", "host_routes"],
+        )
+        .help(tr(K::SubnetDetailsHelp))),
     ]
 }
 
@@ -132,9 +177,9 @@ fn subnet_spec(v: &Values, lang: Lang) -> Result<SubnetSpec, String> {
 pub fn create_network_dialog(lang: Lang) -> Dialog {
     let tr = |k| t(lang, k).to_string();
     let mut fields = vec![
-        Field::text("name", tr(K::NetworkName)),
-        Field::check("admin_up", tr(K::EnableAdminState), true),
-        Field::check("with_subnet", tr(K::WithSubnet), true),
+        Field::check("admin_up", tr(K::EnableAdminState), true).look(Look::Switch),
+        Field::text("name", tr(K::NetworkName)).floating().width(FieldWidth::L),
+        Field::check("with_subnet", tr(K::WithSubnet), true).look(Look::Switch),
     ];
     let net = crate::components::dialog::prefs().network;
     fields.extend(subnet_fields(lang, Some(("with_subnet", "true")), &net));
@@ -151,21 +196,13 @@ pub fn create_network_dialog(lang: Lang) -> Dialog {
         })
     })
     // Horizon's three steps; the subnet ones switch off without a subnet.
-    .wizard(vec![
-        Step::new(tr(K::Network), &["name", "admin_up", "with_subnet"]).help(tr(K::NetworkStepHelp)),
-        Step::new(
-            tr(K::Subnet),
-            &["subnet_name", "cidr", "ip_version", "gateway", "no_gateway"],
-        )
-        .help(tr(K::SubnetStepHelp))
-        .enabled_if(with_subnet),
-        Step::new(
-            tr(K::StepSubnetDetails),
-            &["dhcp", "ipv6_modes", "pools", "dns", "host_routes"],
-        )
-        .help(tr(K::SubnetDetailsHelp))
-        .enabled_if(with_subnet),
-    ])
+    .wizard(
+        [
+            vec![Step::new(tr(K::Network), &["name", "admin_up", "with_subnet"]).help(tr(K::NetworkStepHelp))],
+            subnet_steps(lang, Some(with_subnet)),
+        ]
+        .concat(),
+    )
     .check(subnet_check(lang, net))
 }
 
@@ -187,28 +224,41 @@ pub fn admin_create_network_dialog(lang: Lang) -> Dialog {
         )
     };
     let mut fields = vec![
-        Field::text("name", tr(K::NetworkName)),
+        Field::check("admin_up", tr(K::EnableAdminState), true).look(Look::Switch),
+        Field::text("name", tr(K::NetworkName)).floating().width(FieldWidth::L),
+        Field::check("with_subnet", tr(K::WithSubnet), true).look(Look::Switch),
         Field::select("project_id", tr(K::Project), Source::Set(ChoiceSet::AllProjects))
             .required()
-            .empty_label(tr(K::SelectProject)),
+            .empty_label(tr(K::SelectProject))
+            .floating()
+            .half(),
         // Horizon preselects the first type, *Local*.
         Field::select("provider_type", tr(K::ProviderNetworkType), options_raw(&types))
             .value(types[0])
             .help(tr(K::ProviderNetworkTypeHelp))
             .tip(tr(K::TipProviderType))
-            .required(),
+            .required()
+            .floating()
+            .half(),
         Field::text("physical_network", tr(K::PhysicalNetwork))
             .help("physnet1")
             .tip(tr(K::TipPhysicalNetwork))
             .show_if(physical)
-            .required(),
+            .required()
+            .floating()
+            .half()
+            .new_line(),
         Field::number("segmentation_id", tr(K::SegmentationId), 1)
             .help(tr(K::SegmentationIdHelp))
-            .show_if(segmented),
-        Field::check("admin_up", tr(K::EnableAdminState), true),
-        Field::check("shared", tr(K::Shared), false).tip(tr(K::TipNetworkShared)),
-        Field::check("external", tr(K::ExternalNetwork), false).tip(tr(K::TipNetworkExternal)),
-        Field::check("with_subnet", tr(K::WithSubnet), true),
+            .show_if(segmented)
+            .floating()
+            .half(),
+        Field::number("mtu", tr(K::Mtu), 68)
+            .help(tr(K::MtuHelp))
+            .tip(tr(K::TipMtu))
+            .floating()
+            .width(FieldWidth::Xs)
+            .new_line(),
     ];
     // Horizon's *Availability Zone Hints*, only where Neutron schedules by zone.
     let zones = needs::NETWORK_AZ.met(&crate::components::dialog::caps());
@@ -219,11 +269,16 @@ pub fn admin_create_network_dialog(lang: Lang) -> Dialog {
                 .hide_when_empty(),
         );
     }
-    fields.push(
-        Field::number("mtu", tr(K::Mtu), 68)
-            .help(tr(K::MtuHelp))
-            .tip(tr(K::TipMtu)),
-    );
+    fields.extend([
+        Field::check("shared", tr(K::Shared), false)
+            .tip(tr(K::TipNetworkShared))
+            .look(Look::Switch)
+            .half(),
+        Field::check("external", tr(K::ExternalNetwork), false)
+            .tip(tr(K::TipNetworkExternal))
+            .look(Look::Switch)
+            .half(),
+    ]);
     let net = crate::components::dialog::prefs().network;
     fields.extend(subnet_fields(lang, Some(("with_subnet", "true")), &net));
     let with_subnet: fn(&Vals) -> bool = |v| v.get("with_subnet").map(String::as_str) == Some("true");
@@ -252,38 +307,32 @@ pub fn admin_create_network_dialog(lang: Lang) -> Dialog {
             },
         })))
     })
-    .wizard(vec![
-        // Horizon's order: the subnet checkbox, then the zone hints and the MTU.
-        Step::new(
-            tr(K::Network),
-            &[
-                "name",
-                "project_id",
-                "provider_type",
-                "physical_network",
-                "segmentation_id",
-                "admin_up",
-                "shared",
-                "external",
-                "with_subnet",
-                "az_hints",
-                "mtu",
+    .wizard(
+        [
+            vec![
+                // Horizon's order: the subnet checkbox, then the zone hints and the MTU.
+                Step::new(
+                    tr(K::Network),
+                    &[
+                        "name",
+                        "project_id",
+                        "provider_type",
+                        "physical_network",
+                        "segmentation_id",
+                        "admin_up",
+                        "shared",
+                        "external",
+                        "with_subnet",
+                        "az_hints",
+                        "mtu",
+                    ],
+                )
+                .help(tr(K::AdminNetworkStepHelp)),
             ],
-        )
-        .help(tr(K::AdminNetworkStepHelp)),
-        Step::new(
-            tr(K::Subnet),
-            &["subnet_name", "cidr", "ip_version", "gateway", "no_gateway"],
-        )
-        .help(tr(K::SubnetStepHelp))
-        .enabled_if(with_subnet),
-        Step::new(
-            tr(K::StepSubnetDetails),
-            &["dhcp", "ipv6_modes", "pools", "dns", "host_routes"],
-        )
-        .help(tr(K::SubnetDetailsHelp))
-        .enabled_if(with_subnet),
-    ])
+            subnet_steps(lang, Some(with_subnet)),
+        ]
+        .concat(),
+    )
     .check(subnet_check(lang, net))
 }
 
@@ -406,6 +455,8 @@ pub fn create_subnet_dialog(lang: Lang, network_id: &str) -> Dialog {
             })
         },
     )
+    // The same two steps as *Create Network*, so both feel alike.
+    .wizard(subnet_steps(lang, None))
     .check(subnet_check(lang, net))
 }
 

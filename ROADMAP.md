@@ -9972,6 +9972,18 @@ dark, at 1440px and phone width.
 > viewport on all five steps (no sideways overflow; the quarter fields take a line each below
 > 520px, as their labels truncate otherwise). The standalone listener, pool and monitor dialogs
 > could not be opened (the test project has no load balancer). The mockup was not updated.
+>
+> Slice 2 built, uncommitted: *Create Network* (Project and Admin) and *Create Subnet* in
+> `networks.rs`. Mockup `new-branding/mockup/network-wizard.html`, approved with *Create subnet*
+> under the name. Step 1: admin state, name, *Create subnet*; Admin adds project and provider type
+> (floating selects, a line), physical network and segmentation ID, MTU, zone hints, and *Shared*
+> and *External* switches at the end. The subnet steps (`subnet_steps`, shared by both wizards and
+> *Create Subnet* from a network's *Associated subnets*, which is now a two-step wizard too):
+> name, CIDR beside *IPv4* / *IPv6* chips, gateway beside *Disable gateway*; DHCP beside the IPv6
+> mode, pools and DNS side by side, host routes below. `.switch.half` aligns with a 56px box.
+> Verified in the browser (dark, Spanish, nothing submitted): Project steps 1–2, *Create Subnet*
+> steps 1–2 with IPv6 chosen. **Not checked:** the Admin variant (the test user gets *Acceso
+> denegado* on Admin), light theme, narrow widths, step 3 of *Create Network*.
 
 **Goal.** Every multi-step wizard reads and behaves like *Launch Instance* (item 147): fields
 sized to their content, Mística's controls, one searchable list for picks. The agreed practices
