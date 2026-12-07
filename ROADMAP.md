@@ -10105,8 +10105,6 @@ changelog at each SDK upgrade), or adopt call by call as each one proves right.
 
 ## Also pending (from the PoC)
 
-- At 390px, Admin › Networks is 449px wide: the list pager's *Next page* button sticks out, and
-  an open dialog is cut off with it (seen 2026-12-07; other paged Admin lists likely too).
 - Keep an eye on two advisories silenced in `deny.toml` on 2026-12-02; drop each entry as soon
   as an upgrade allows it. RUSTSEC-2026-0543: `chrono` is unmaintained, no safe version; it comes
   from Moonlight and from `openstack_sdk`, so watch the SDK's releases. RUSTSEC-2026-0620:
