@@ -9984,8 +9984,11 @@ dark, at 1440px and phone width.
 > name, CIDR beside *IPv4* / *IPv6* chips, gateway beside *Disable gateway*; DHCP beside the IPv6
 > mode, pools and DNS side by side, host routes below. `.switch.half` aligns with a 56px box.
 > Verified in the browser (dark, Spanish, nothing submitted): Project steps 1–2, *Create Subnet*
-> steps 1–2 with IPv6 chosen. **Not checked:** the Admin variant (the test user gets *Acceso
-> denegado* on Admin), light theme, narrow widths, step 3 of *Create Network*.
+> steps 1–2 with IPv6 chosen. Checked later (1.0.14, an admin project): the Admin variant, its
+> three steps on desktop (dark) and at 390px (light). That found *Availability Zone Hints*
+> failing on the test cloud (Neutron answers 400 to the filtered zone list): `NetworkZones` now
+> lists unfiltered, as `RouterZones` does. The cloud has no network zones, so the field itself
+> has not been seen. The Project variant was not checked in light theme or at narrow widths.
 >
 > Slice 3 built: *Create Port* (`networks.rs`) and *Edit Port* (`instances.rs`),
 > also reached from an instance's *Interfaces*. Mockup `new-branding/mockup/port-wizard.html`,
@@ -10102,6 +10105,8 @@ changelog at each SDK upgrade), or adopt call by call as each one proves right.
 
 ## Also pending (from the PoC)
 
+- At 390px, Admin › Networks is 449px wide: the list pager's *Next page* button sticks out, and
+  an open dialog is cut off with it (seen 2026-12-07; other paged Admin lists likely too).
 - Keep an eye on two advisories silenced in `deny.toml` on 2026-12-02; drop each entry as soon
   as an upgrade allows it. RUSTSEC-2026-0543: `chrono` is unmaintained, no safe version; it comes
   from Moonlight and from `openstack_sdk`, so watch the SDK's releases. RUSTSEC-2026-0620:
