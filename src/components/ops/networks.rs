@@ -618,34 +618,57 @@ fn subnet_menu(lang: Lang, s: &SubnetRow, back: Option<String>) -> Vec<MenuItem>
 pub fn create_port_dialog(lang: Lang, network_id: &str) -> Dialog {
     let n = network_id.to_string();
     let caps = caps();
+    // The switches lead the step, then the name; related fields share a line.
     let mut fields = vec![
-        Field::text("name", t(lang, K::Name)),
-        Field::check("admin_up", t(lang, K::EnableAdminState), true),
-        Field::text("device_id", t(lang, K::DeviceId)).tip(t(lang, K::TipPortDevice)),
-        Field::text("device_owner", t(lang, K::DeviceOwner)).tip(t(lang, K::TipPortDevice)),
-        Field::text("mac", t(lang, K::MacAddress)).help(t(lang, K::MacAddressHelp)),
-        // The network's own subnets (first cell of a `Subnets` choice is its network).
-        Field::select("subnet", t(lang, K::Subnet), Source::Of(ChoiceSet::Subnets, n.clone()))
-            .help(t(lang, K::PortSubnetHelp)),
-        Field::text("fixed_ip", t(lang, K::FixedIpOptional)),
+        Field::check("admin_up", t(lang, K::EnableAdminState), true)
+            .look(Look::Switch)
+            .half(),
     ];
     let mut info = vec![
-        "name",
         "admin_up",
+        "port_security",
+        "name",
+        "vnic_type",
+        "mac",
         "device_id",
         "device_owner",
-        "mac",
         "subnet",
         "fixed_ip",
     ];
-    if needs::PORT_BINDING.met(&caps) {
-        fields.push(super::instances::vnic_type_field(lang, None));
-        info.push("vnic_type");
-    }
     if needs::PORT_SECURITY.met(&caps) {
         fields.push(super::instances::port_security_field(lang, true));
-        info.push("port_security");
+    } else {
+        info.retain(|f| *f != "port_security");
     }
+    fields.push(Field::text("name", t(lang, K::Name)).floating().width(FieldWidth::L));
+    if needs::PORT_BINDING.met(&caps) {
+        fields.push(super::instances::vnic_type_field(lang, None));
+    } else {
+        info.retain(|f| *f != "vnic_type");
+    }
+    fields.extend([
+        Field::text("mac", t(lang, K::MacAddress))
+            .help(t(lang, K::MacAddressHelp))
+            .floating()
+            .half(),
+        Field::text("device_id", t(lang, K::DeviceId))
+            .tip(t(lang, K::TipPortDevice))
+            .floating()
+            .half()
+            .new_line(),
+        Field::text("device_owner", t(lang, K::DeviceOwner))
+            .tip(t(lang, K::TipPortDevice))
+            .floating()
+            .half(),
+        // The network's own subnets (first cell of a `Subnets` choice is its network).
+        Field::select("subnet", t(lang, K::Subnet), Source::Of(ChoiceSet::Subnets, n.clone()))
+            .help(t(lang, K::PortSubnetHelp))
+            .floating()
+            .searchable()
+            .half()
+            .new_line(),
+        Field::text("fixed_ip", t(lang, K::FixedIpOptional)).floating().half(),
+    ]);
     fields.push(super::instances::port_groups_field(lang));
     let steps = vec![
         Step::new(t(lang, K::StepInfo), &info).help(t(lang, K::CreatePortInfoHelp)),

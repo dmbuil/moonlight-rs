@@ -9973,7 +9973,7 @@ dark, at 1440px and phone width.
 > 520px, as their labels truncate otherwise). The standalone listener, pool and monitor dialogs
 > could not be opened (the test project has no load balancer). The mockup was not updated.
 >
-> Slice 2 built, uncommitted: *Create Network* (Project and Admin) and *Create Subnet* in
+> Slice 2 built (1.0.11): *Create Network* (Project and Admin) and *Create Subnet* in
 > `networks.rs`. Mockup `new-branding/mockup/network-wizard.html`, approved with *Create subnet*
 > under the name. Step 1: admin state, name, *Create subnet*; Admin adds project and provider type
 > (floating selects, a line), physical network and segmentation ID, MTU, zone hints, and *Shared*
@@ -9984,6 +9984,21 @@ dark, at 1440px and phone width.
 > Verified in the browser (dark, Spanish, nothing submitted): Project steps 1–2, *Create Subnet*
 > steps 1–2 with IPv6 chosen. **Not checked:** the Admin variant (the test user gets *Acceso
 > denegado* on Admin), light theme, narrow widths, step 3 of *Create Network*.
+>
+> Slice 3 built: *Create Port* (`networks.rs`) and *Edit Port* (`instances.rs`),
+> also reached from an instance's *Interfaces*. Mockup `new-branding/mockup/port-wizard.html`,
+> approved with the subnet as a filterable dropdown and draggable group chips. Info: admin state
+> and port security switches (port security leads, as it opens step 2), the name, VNIC type beside
+> the MAC address, device ID beside device owner, subnet (dropdown with filter) beside the fixed
+> IP; *Edit Port* has the switches, name and VNIC type. Security groups: the `PickList` of
+> *Launch Instance* (filter, check boxes, numbered chips, `Look::List`; the chips drag and move
+> with the arrow keys as built in 147). Requests unchanged. Verified: both clippy variants clean,
+> `cargo nextest` 708/708, and in the browser on the test cloud, nothing submitted: *Create Port*
+> both steps (picking groups, reordering the chips by arrow keys and by dragging, the subnet's
+> filter box), *Edit Port* both steps (current group preselected, port security off closes step
+> 2) in Spanish dark theme, and *Create Port* in light theme on a 390px viewport (no sideways
+> overflow). **Not checked:** *Edit Port* opened from an instance's *Interfaces*, light theme or
+> narrow widths for *Edit Port*.
 
 **Goal.** Every multi-step wizard reads and behaves like *Launch Instance* (item 147): fields
 sized to their content, Mística's controls, one searchable list for picks. The agreed practices
