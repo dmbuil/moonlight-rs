@@ -719,6 +719,7 @@ translations! {
     ImageSourceUrl => "URL", "URL";
     ImageImportFailed => "Import failed", "Importación fallida";
     ImageDetails => "Image Details", "Detalles de la imagen";
+    ImageSourceSettings => "Source and Settings", "Origen y ajustes";
     ImageSourceFile => "File", "Archivo";
     ImageFileHelp => "After Create Image the browser sends the file in the background: you can keep using Moonlight, but don't close or reload this tab until it finishes.", "Tras Crear imagen, el navegador envía el archivo en segundo plano: puedes seguir usando Moonlight, pero no cierres ni recargues esta pestaña hasta que termine.";
     ChooseFile => "Choose a file…", "Elegir un archivo…";

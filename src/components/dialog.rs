@@ -178,6 +178,8 @@ pub struct Field {
     /// The starting value, in the same string form the field submits.
     pub default: String,
     pub help: Option<String>,
+    /// The help shows only while the field itself has this value.
+    pub help_for: Option<&'static str>,
     /// Only shown (and submitted) when another field has this value.
     pub when: Option<(&'static str, &'static str)>,
     /// Extra condition over all values (for "a or b" rules).
@@ -244,6 +246,7 @@ impl Field {
             required: false,
             default: String::new(),
             help: None,
+            help_for: None,
             when: None,
             show_if: None,
             empty_label: None,
@@ -460,6 +463,11 @@ impl Field {
     pub fn help(mut self, h: impl Into<String>) -> Self {
         self.help = Some(h.into());
         self
+    }
+    /// Help text shown only while the field has `value` (what that choice means).
+    pub fn help_for(mut self, value: &'static str, h: impl Into<String>) -> Self {
+        self.help_for = Some(value);
+        self.help(h)
     }
     /// Shows (and submits) the field only while `field` has `value`. Transitive:
     /// hiding a field hides those that depend on it.
@@ -1566,6 +1574,7 @@ fn FieldView(
     let label = field.label.clone();
     let req = field.required;
     let help = field.help.clone();
+    let help_for = field.help_for;
     let tip = field.tip.clone().map(|text| {
         let aria = format!("{}: {}", field.label, i18n.t(K::MoreInfo));
         view! { <InfoTip text=text label=aria id=id.clone()/> }
@@ -1838,7 +1847,7 @@ fn FieldView(
         <div class=class class:short=short class:half=half class:quarter=quarter class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
             {label_view}
             {control}
-            {help.map(|h| view! { <small class="muted">{h}</small> })}
+            {help.map(|h| view! { <small class="muted" style:display=move || if help_for.is_none_or(|v| get() == v) { "" } else { "none" }>{h}</small> })}
             {error_view}
         </div>
     }.into_any()

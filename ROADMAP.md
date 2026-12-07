@@ -161,6 +161,8 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 146 | ✅ 🐞 FIX: deleting a resource from its own detail page goes back to the list, not to *This resource does not exist* | — | S | — |
 | 147 | ✅ *Launch Instance* redesign: evenly spaced stepper, fields sized to their content, a *Metadata* step, Mística controls | — | L | 143 |
 | 148 | 🚧 The other multi-step wizards (*Create Load Balancer*, *Create Network*…) laid out as *Launch Instance* | P3 | L | 147 |
+| 149 | Upgrade `openstack_sdk` from 0.22.8 to 0.24 | P2 | M | — |
+| 150 | Key Manager on the SDK's own module (`openstack-sdk-key-manager`), once upstream completes it | P3 | M | 149, 55, 58, 75 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -9999,6 +10001,17 @@ dark, at 1440px and phone width.
 > 2) in Spanish dark theme, and *Create Port* in light theme on a 390px viewport (no sideways
 > overflow). **Not checked:** *Edit Port* opened from an instance's *Interfaces*, light theme or
 > narrow widths for *Edit Port*.
+>
+> Slice 4 built (1.0.13): *Create Image*, Project and Admin (`images.rs`). Mockup
+> `new-branding/mockup/image-wizard.html`, approved after the user split the details in two:
+> *Image Details* (name, description, now one line), *Source and Settings* (Admin's project;
+> source as chips, then the URL or the file; format, architecture, minimum disk and RAM on one
+> line; AMI's kernel and ramdisk; visibility as translated chips; *Protected* switch), then
+> *Metadata*. New `Field::help_for` (help shown only while the field has a value: the *None*
+> note). *Edit Image*, a one-page form, is unchanged. Request unchanged. Verified: both clippy
+> variants clean, `cargo nextest` 708/708, and in the browser, nothing submitted: steps 1 and 2
+> in Spanish dark (URL, file, none, AMI), Admin step 2, and light theme on a 390px viewport (no
+> sideways overflow). **Not checked:** picking a file, step 3, English.
 
 **Goal.** Every multi-step wizard reads and behaves like *Launch Instance* (item 147): fields
 sized to their content, Mística's controls, one searchable list for picks. The agreed practices
@@ -10033,6 +10046,59 @@ the practices say.
 - `Look::Counter` needs a maximum: optional numbers where empty means unlimited (*Connection
   Limit*) and ports probably stay typed fields with a width.
 - Whether long selects (subnets, flavors of a load balancer) become lists or stay selects.
+
+## 149. Upgrade `openstack_sdk` from 0.22.8 to 0.24
+
+**Goal.** Run on the current SDK (gtema/openstack). 0.24.0, released on 2026-12-07, fixes the
+loading of CA files (PEM or DER, failing loudly) and starts a Key Manager integration (item
+150). Nothing changes for users.
+
+**Implementation.** `Cargo.toml` (`openstack_sdk` with `default-features = false`; leave the new
+`key_manager` feature off, that is item 150). It needs Rust 1.96 or later. Read the 0.23.0 and
+0.24.0 release notes first. What to check:
+
+- **Key Manager calls.** `openstack_sdk_core` now has `ServiceType::KeyManager`. Moonlight's
+  `JsonRequest::key_manager` (`server/actions/mod.rs`) uses
+  `ServiceType::Other("key-manager".into())` and writes `v1/` into the path, because the catalog
+  lists Barbican unversioned. Verify that the endpoint is still found and that the new version
+  discovery does not give `/v1/v1/`. Check the Key Manager panels, and *Create Load Balancer*'s
+  certificate choices, against the test cloud.
+- **Configuration.** 0.23.0 splits `CloudConfig` into public and secure parts, and changes the
+  loading of external auth plugins: `server/os.rs` (`config_for`, `connect`), with `cacert` and
+  `verify`. `auth_cache: Some(false)` must stay (AGENTS.md: never write tokens to disk). Sign in
+  by password, TOTP, application credential and WebSSO.
+- **Breaking in 0.24.0.** The `RawQuery` traits are gone (no use found in `src/`), and `chrono`
+  is replaced by `jiff`. Moonlight still depends on `chrono` itself, so the RUSTSEC-2026-0543
+  entry of `deny.toml` stays until it moves too (see *Also pending*); update its reason.
+
+Both clippy variants, `cargo nextest` (the dry-run tests must build the same requests),
+`cargo deny check`, and a read of every panel group on the test cloud.
+
+**Open question.** Move Moonlight off `chrono` in the same change, or separately (proposal:
+separately).
+
+## 150. Key Manager on the SDK's own module
+
+**Goal.** Replace Moonlight's hand-written Barbican requests with the SDK's, once upstream
+completes them, as every other service with an SDK module does. Nothing changes for users.
+
+**Implementation.** Blocked on upstream: `openstack-sdk-key-manager` 0.1.0 (2026-12-07,
+`openstack_sdk` feature `key_manager`) is a first, generated scaffolding. It already has
+modules under `v1/` for secrets (with payload, metadata, ACL and consumers), containers,
+orders, quotas, secret stores and transport keys. Before adopting it, review each call Moonlight
+makes against the crate: path, query, body and headers, and what it does not cover. Pay
+attention to what item 55 built by hand: the unversioned catalog endpoint, `limit`/`offset`
+paging, the payload read (`Cache-Control: no-store`, asked in the secret's own content type,
+possibly binary) and IDs taken from `*_ref` URLs.
+
+Code to move: `server/actions/keymgr.rs`, `JsonRequest::key_manager` (`server/actions/mod.rs`),
+the Key Manager reads in `server/fetch.rs` and `server/mapping/keymgr.rs`, and the other users
+of Barbican (load balancer certificates, quotas). The dry-run tests assert the requests, so they
+show any difference. If this lands before item 59 (preferred secret store), build 59 on the
+crate's `secret_store` module.
+
+**Open question.** What "completed" means: wait for a later release of the crate (check its
+changelog at each SDK upgrade), or adopt call by call as each one proves right.
 
 ## Also pending (from the PoC)
 
