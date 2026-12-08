@@ -348,13 +348,15 @@ async fn discover(os: &AsyncOpenStack) -> bool {
         }
     };
     // Optional services (skipped by the SDK when the catalog lacks them) do not
-    // decide caching: a broken Octavia must not slow every other page down.
-    let (c, n, b, i, _lb) = tokio::join!(
+    // decide caching: a broken Octavia or Barbican must not slow every other page down.
+    let (c, n, b, i, _lb, _km) = tokio::join!(
         one("compute", S::Compute),
         one("network", S::Network),
         one("block-storage", S::BlockStorage),
         one("image", S::Image),
         one("load-balancer", S::LoadBalancer),
+        // Barbican is listed unversioned and the SDK's paths carry no `v1/`.
+        one("key-manager", S::KeyManager),
     );
     c && n && b && i
 }

@@ -291,6 +291,10 @@ Errors, narrow screens and checks:
   `server_group::create_264`, `block_storage::v3::r#type::list`.
 - Inspect a builder quickly: read the `pub struct Request` / nested structs in the module
   source under `~/.cargo/registry/src/*/openstack-sdk-<service>-<ver>/src/…`.
+- **Key Manager** (`openstack-sdk-key-manager` 0.1): paths carry no `v1/`, so `os::discover`
+  resolves it. `acl::acl` is the `PUT` that replaces an ACL; `acl::set` is a `PATCH`. Lists page by
+  `offset` through `fetch::km_all`, not `paged`, and reads that need the outer key go through
+  `fetch::Whole`. The create builders derive `Debug` with the payload: never format them.
 - **Not every list is `Pageable`** (e.g. volume types, AZs): use `ep.query_async()` directly,
   not `paged(...)`.
 - **`Pagination::All` sends no `limit`**: the SDK's `page_limit()` is `usize::MAX` for both

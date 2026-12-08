@@ -1,6 +1,6 @@
 [package]
 name = "moonlight"
-version = "1.0.22"
+version = "1.0.23"
 edition = "2024"
 description = "Moonlight: a fast, read-only OpenStack dashboard (Horizon replacement PoC) in Rust + Leptos"
 license = "Apache-2.0"
@@ -30,7 +30,7 @@ web-sys = { version = "0.3", features = ["HtmlDocument", "Location", "Window", "
 axum = { version = "0.8", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "io-util"], optional = true }
 leptos_axum = { version = "0.8", optional = true }
-openstack_sdk = { version = "0.24", default-features = false, features = ["async", "compute", "network", "block_storage", "image", "identity", "load_balancer"], optional = true }
+openstack_sdk = { version = "0.24", default-features = false, features = ["async", "compute", "network", "block_storage", "image", "identity", "load_balancer", "key_manager"], optional = true }
 secrecy = { version = "0.10", optional = true }
 # Image file uploads are streamed to Glance, which the SDK (whole `Vec<u8>` bodies) can't do.
 # Same TLS stack and features as the SDK's own client.

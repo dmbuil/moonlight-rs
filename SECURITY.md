@@ -77,7 +77,8 @@ beyond the bounds noted below.
    preview) go through `Exec` like writes, so they too obey the mode.
 5. **Secrets never persist.** Tokens are never logged or written to disk, the SDK's on-disk
    auth cache is disabled on every connection, cache keys are SHA-256 hashes, `Debug`
-   implementations mask tokens and keys, and secret payloads are wiped from memory on drop.
+   implementations mask tokens and keys, and Moonlight wipes its own copies of secret payloads
+   from memory on drop (the SDK's and the HTTP stack's copies are not).
 6. **Pure, tested mapping.** JSON from the cloud becomes typed models in functions without
    I/O, unit-tested with API-shaped payloads, so odd or hostile values are handled once.
 7. **Capabilities over assumptions, but never for authorization.** What a cloud offers is
@@ -158,7 +159,7 @@ Code: `src/model.rs` (`check_id`, `OsAction::check_ids`), `src/server/paging.rs`
 | Project scoping | Neutron shows an admin every project's resources, so Project panels filter explicitly by `project_id`; cross-project filters are refused in a project. |
 | Bounded fan-out | Per-item calls run through `Bounded` with at most 6 in flight (roadmap 85). Bulk name lookups take at most 100 IDs; batches hold at most 100 actions and cannot nest. |
 | Timeouts | Every server function runs inside a 20 s deadline (`os::REQUEST_TIMEOUT`); version discovery gets 5 s per service. The SDK's HTTP client has none of its own. |
-| Typed endpoints | Writes use the SDK's typed request builders, so bodies are serialised, never concatenated. The few raw-path requests (Heat, Barbican, Aodh, FWaaS, metadata definitions) build their paths from checked IDs. |
+| Typed endpoints | Writes use the SDK's typed request builders, so bodies are serialised, never concatenated. The few raw-path requests (Heat, Aodh, FWaaS, metadata definitions) build their paths from checked IDs. |
 | Every write tested | Each `OsAction` variant has a dry-run test asserting method, path and exact JSON body; a test fails if a variant lacks one. |
 | TLS to the cloud | Certificates are verified against the system store or `[tls] ca_file`. `[tls] verify = false` exists for test clouds only. |
 | No disk cache | Every SDK connection is built with `auth_cache: Some(false)` and `.disable_auth_cache(true)`. |
