@@ -341,6 +341,10 @@ mod tests {
         K::ResetStatusHelp,
         K::MigrateHelp,
         K::IncrementalBackupHelp,
+        // Which way a firewall policy filters, with an example each: *Create Firewall Group*
+        // has no (i) there.
+        K::HelpIngressPolicy,
+        K::HelpEgressPolicy,
     ];
 
     /// Footnote keys that reach `Field::help` through a variable rather than in the call.

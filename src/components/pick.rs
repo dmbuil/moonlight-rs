@@ -6,7 +6,7 @@
 use leptos::prelude::*;
 
 use crate::components::controls::{RadioStyle, Radios};
-use crate::components::widgets::ImagePills;
+use crate::components::widgets::{ImagePills, Pill, Tone};
 use crate::i18n::{K, Lang, list_count, resource_status, selected_of, use_i18n};
 use crate::model::{Choice, ChoiceSet};
 use crate::prefs::FlavorFamily;
@@ -88,6 +88,8 @@ pub fn columns(set: Option<ChoiceSet>) -> Vec<(K, Fmt)> {
         Some(ChoiceSet::SecurityGroups | ChoiceSet::SecurityGroupIds) => vec![(Name, Text), (Description, Text)],
         Some(ChoiceSet::KeyPairs) => vec![(Name, Text), (Type, Text), (Fingerprint, Text)],
         Some(ChoiceSet::ServerGroups) => vec![(Name, Text), (Policy, Text)],
+        Some(ChoiceSet::AllProjects) => vec![(Project, Text)],
+        Some(ChoiceSet::AllComputeHosts) => vec![(Host, Text)],
         _ => vec![(Name, Text)],
     }
 }
@@ -561,6 +563,7 @@ pub fn PickList(
                 .collect()
         };
         let tags = c.tags.clone();
+        let hosts = kind == Some(ChoiceSet::AllComputeHosts);
         let cells = raw
             .into_iter()
             .zip(fmts)
@@ -569,7 +572,11 @@ pub fn PickList(
                 let text = move || cell(i18n.lang(), f, &raw);
                 if i == 0 {
                     view! {
-                        <td class="strong">{text}<ImagePills pills=tags.clone()/>
+                        <td class="strong">{text}{if hosts {
+                                host_pills(tags.clone()).into_any()
+                            } else {
+                                view! { <ImagePills pills=tags.clone()/> }.into_any()
+                            }}
                             {move || why.get().map(|w| view! { <small class="pick-why">{w}</small> })}
                         </td>
                     }
@@ -640,6 +647,22 @@ pub fn PickList(
             </div>
         </div>
     }
+}
+
+/// A compute host's *Disabled* and *Down* marks, from its choice's tags
+/// (`mapping::compute_host_choices`).
+fn host_pills(tags: Vec<(String, String)>) -> impl IntoView {
+    let i18n = use_i18n();
+    tags.into_iter()
+        .map(|(_, v)| {
+            let (tone, label) = if v == "down" {
+                (Tone::Err, K::Down)
+            } else {
+                (Tone::Warn, K::Disabled)
+            };
+            view! { <span class="host-pill">{move || view! { <Pill tone=tone label=i18n.t(label)/> }}</span> }
+        })
+        .collect_view()
 }
 
 /// Whether a click landed on a form control.

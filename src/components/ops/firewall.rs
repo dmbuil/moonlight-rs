@@ -1,6 +1,8 @@
 //! Firewall (FWaaS v2).
 
 use super::*;
+use crate::components::dialog::{FieldWidth, Figure, Look};
+use crate::components::flow::Flow;
 
 /// Ports apply to TCP and UDP rules only (Neutron refuses them otherwise).
 fn firewall_ports_apply(v: &Vals) -> bool {
@@ -135,10 +137,17 @@ pub fn firewall_rule_items(lang: Lang, r: &FirewallRuleRow) -> Vec<MenuItem> {
 pub fn create_firewall_policy_dialog(lang: Lang) -> Dialog {
     let tr = |k| t(lang, k).to_string();
     let fields = vec![
-        Field::text("name", tr(K::Name)).required(),
-        Field::text("description", tr(K::Description)),
-        Field::pick_many("rules", tr(K::Rules), Source::Set(ChoiceSet::FirewallRules)).help(tr(K::InsertRuleHelp)),
-        Field::check("audited", tr(K::Audited), false),
+        Field::text("name", tr(K::Name))
+            .required()
+            .floating()
+            .width(FieldWidth::L),
+        Field::text("description", tr(K::Description))
+            .floating()
+            .width(FieldWidth::L),
+        Field::check("audited", tr(K::Audited), false).look(Look::Switch),
+        Field::pick_many("rules", tr(K::Rules), Source::Set(ChoiceSet::FirewallRules))
+            .look(Look::List { families: None })
+            .help(tr(K::InsertRuleHelp)),
     ];
     Dialog::form(tr(K::AddPolicy), tr(K::AddPolicy), fields, move |v| {
         Ok(OsAction::FirewallPolicyCreate {
@@ -256,15 +265,9 @@ pub fn firewall_policy_items(lang: Lang, p: &FirewallPolicyRow) -> Vec<MenuItem>
 /// says which traffic each direction is: FWaaS sees it from the port's device,
 /// so on a router interface *ingress* is the subnet's traffic going out.
 fn firewall_policy_field(lang: Lang, name: &'static str, label: K, value: Option<&Ref>) -> Field {
-    let tip = if label == K::IngressPolicy {
-        K::TipIngressPolicy
-    } else {
-        K::TipEgressPolicy
-    };
     Field::select(name, t(lang, label), Source::Set(ChoiceSet::FirewallPolicies))
         .empty_label(t(lang, K::NoPolicy))
         .value(value.map(|p| p.id.clone()).unwrap_or_default())
-        .tip(t(lang, tip))
         .half()
 }
 
@@ -273,18 +276,27 @@ fn firewall_policy_field(lang: Lang, name: &'static str, label: K, value: Option
 pub fn create_firewall_group_dialog(lang: Lang) -> Dialog {
     let tr = |k| t(lang, k).to_string();
     let fields = vec![
-        Field::text("name", tr(K::Name)),
-        Field::text("description", tr(K::Description)),
-        firewall_policy_field(lang, "ingress", K::IngressPolicy, None),
-        firewall_policy_field(lang, "egress", K::EgressPolicy, None),
-        Field::check("admin_up", tr(K::AdminStateUp), true),
-        Field::pick_many("ports", tr(K::Ports), Source::Set(ChoiceSet::FirewallPorts)),
+        Field::check("admin_up", tr(K::AdminStateUp), true).look(Look::Switch),
+        Field::text("name", tr(K::Name)).floating().width(FieldWidth::L),
+        Field::text("description", tr(K::Description))
+            .floating()
+            .width(FieldWidth::L),
+        firewall_policy_field(lang, "ingress", K::IngressPolicy, None)
+            .floating()
+            .lead(Flow::In)
+            .help(tr(K::HelpIngressPolicy)),
+        firewall_policy_field(lang, "egress", K::EgressPolicy, None)
+            .floating()
+            .lead(Flow::Out)
+            .help(tr(K::HelpEgressPolicy)),
+        Field::pick_many("ports", tr(K::Ports), Source::Set(ChoiceSet::FirewallPorts))
+            .look(Look::List { families: None }),
     ];
-    let details = ["name", "description", "ingress", "egress", "admin_up"];
-    // Two steps, the group first and then the ports it protects (optional: without
-    // ports the group is INACTIVE until *Add Port*).
+    // The group, the traffic it filters each way, then the ports it protects (optional:
+    // without ports the group is INACTIVE until *Add Port*).
     let steps = vec![
-        Step::new(tr(K::FirewallGroup), &details).required(),
+        Step::new(tr(K::FirewallGroup), &["admin_up", "name", "description"]).required(),
+        Step::new(tr(K::Policies), &["ingress", "egress"]).figure(Figure::FirewallFlow),
         Step::new(tr(K::Ports), &["ports"]).help(tr(K::FirewallPortsHelp)),
     ];
     Dialog::form(
@@ -314,6 +326,7 @@ pub fn add_firewall_port_dialog(lang: Lang, g: &FirewallGroupRow) -> Dialog {
     let fields = vec![
         Field::pick_many("ports", tr(K::Ports), Source::Set(ChoiceSet::FirewallPorts))
             .required()
+            .look(Look::List { families: None })
             .help(tr(K::FirewallPortsHelp)),
     ];
     Dialog::form(tr(K::AddPort), tr(K::AddPort), fields, move |v| {
@@ -379,8 +392,9 @@ pub fn firewall_group_items(lang: Lang, g: &FirewallGroupRow) -> Vec<MenuItem> {
         let fields = vec![
             Field::text("name", tr(K::Name)).value(gg.name.clone()),
             Field::text("description", tr(K::Description)).value(gg.description.clone().unwrap_or_default()),
-            firewall_policy_field(lang, "ingress", K::IngressPolicy, gg.ingress.as_ref()),
-            firewall_policy_field(lang, "egress", K::EgressPolicy, gg.egress.as_ref()),
+            firewall_policy_field(lang, "ingress", K::IngressPolicy, gg.ingress.as_ref())
+                .tip(t(lang, K::TipIngressPolicy)),
+            firewall_policy_field(lang, "egress", K::EgressPolicy, gg.egress.as_ref()).tip(t(lang, K::TipEgressPolicy)),
             Field::check("admin_up", tr(K::AdminStateUp), gg.admin_up),
         ];
         Dialog::form(tr(K::EditFirewallGroup), tr(K::Save), fields, move |v| {
@@ -444,6 +458,28 @@ mod tests {
     use super::super::testing::*;
     use super::*;
     use crate::components::dialog::Kind;
+
+    #[test]
+    fn firewall_group_wizard_layout() {
+        let d = create_firewall_group_dialog(Lang::EnUs);
+        let steps: Vec<_> = d.steps.iter().map(|s| s.fields.clone()).collect();
+        assert_eq!(
+            steps,
+            [
+                vec!["admin_up", "name", "description"],
+                vec!["ingress", "egress"],
+                vec!["ports"]
+            ]
+        );
+        assert_eq!(d.steps[1].figure, Some(Figure::FirewallFlow));
+        let field = |n: &str| d.fields.iter().find(|f| f.name == n).unwrap();
+        for (name, flow) in [("ingress", Flow::In), ("egress", Flow::Out)] {
+            let f = field(name);
+            assert_eq!((f.lead, f.half, f.floating), (Some(flow), true, true), "{name}");
+            assert!(f.tip.is_none() && f.help.is_some(), "{name}: explained under the box");
+        }
+        assert_eq!(field("ports").look, Some(Look::List { families: None }));
+    }
 
     #[test]
     fn firewall_dialogs() {
@@ -579,18 +615,6 @@ mod tests {
             }
         );
         assert_eq!(firewall_port_label(&g.ports[0]), "router1 (10.0.0.1)");
-        let tips: Vec<_> = create_firewall_group_dialog(l)
-            .fields
-            .iter()
-            .filter(|f| f.tip.is_some())
-            .map(|f| f.name)
-            .collect();
-        assert_eq!(tips, ["ingress", "egress"], "the direction of each policy is explained");
-        let d = create_firewall_group_dialog(l);
-        let steps: Vec<_> = d.steps.iter().map(|s| s.fields.clone()).collect();
-        assert_eq!(steps[1], ["ports"], "the port picker is its own step");
-        assert!(steps[0].starts_with(&["name", "description", "ingress", "egress", "admin_up"]));
-
         // Neutron's `default` group and policies (neutron-fwaas matches them by name).
         let labels = |g: &FirewallGroupRow| {
             firewall_group_items(l, g)

@@ -7,6 +7,7 @@ pub mod assignment_rows;
 pub mod controls;
 pub mod datetime;
 pub mod dialog;
+pub mod flow;
 pub mod heat_icons;
 pub mod hot;
 pub mod hot_icons;

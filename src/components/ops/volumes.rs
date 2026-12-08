@@ -212,10 +212,12 @@ pub fn volume_items(lang: Lang, v: &Volume) -> Vec<MenuItem> {
     }
     if (status == "available" || status == "in-use") && needs::UPLOAD_TO_IMAGE.met(&c) {
         let (i, n, attached) = (v.id.clone(), v.name.clone(), status == "in-use");
+        let publicize = needs::PUBLICIZE_IMAGE.met(&c);
         items.push(MenuItem::dialog(tr(K::UploadToImage), move || {
             let i = i.clone();
             let img = crate::components::dialog::prefs().images;
             let formats = upload_formats(&img.disk_formats);
+            let (visibilities, visibility) = upload_visibilities(publicize, &img.default_visibility);
             let first = if formats.contains(&"raw") {
                 "raw"
             } else {
@@ -227,13 +229,9 @@ pub fn volume_items(lang: Lang, v: &Volume) -> Vec<MenuItem> {
                     .value(first)
                     .required()
                     .tip(t(lang, K::TipDiskFormat)),
-                Field::select(
-                    "visibility",
-                    t(lang, K::Visibility),
-                    options_raw(&crate::prefs::VISIBILITIES),
-                )
-                .value(img.default_visibility.clone())
-                .required(),
+                Field::select("visibility", t(lang, K::Visibility), options_raw(&visibilities))
+                    .value(visibility)
+                    .required(),
             ];
             if attached {
                 fields.push(Field::check("force", t(lang, K::ForceUpload), false));
@@ -697,10 +695,31 @@ pub fn group_snapshot_items(lang: Lang, s: &GroupSnapshotRow) -> Vec<MenuItem> {
     ]
 }
 
+/// *Upload to Image*'s visibilities and the preselected one: `public` only with
+/// `publicize` (the admin role), else a `public` default falls back to `private`.
+fn upload_visibilities(publicize: bool, default: &str) -> (Vec<&'static str>, String) {
+    let offered: Vec<_> = crate::prefs::VISIBILITIES
+        .into_iter()
+        .filter(|v| publicize || *v != "public")
+        .collect();
+    let selected = if offered.contains(&default) { default } else { "private" };
+    (offered, selected.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::testing::*;
     use super::*;
+
+    #[test]
+    fn upload_to_image_offers_public_only_to_admins() {
+        let (offered, selected) = upload_visibilities(false, "public");
+        assert_eq!(offered, ["private", "shared", "community"]);
+        assert_eq!(selected, "private");
+        let (offered, selected) = upload_visibilities(true, "public");
+        assert!(offered.contains(&"public"));
+        assert_eq!(selected, "public");
+    }
 
     fn volume_group_row() -> VolumeGroupRow {
         VolumeGroupRow {
