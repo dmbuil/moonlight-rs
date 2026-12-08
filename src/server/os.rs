@@ -10,7 +10,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use openstack_sdk::AsyncOpenStack;
 use openstack_sdk::api::QueryAsync;
 use openstack_sdk::config::{Auth, CloudConfig};
@@ -27,7 +27,7 @@ pub struct LoginResult {
     /// The **unscoped** token: it goes into the session cookie, never into a log (AGENTS.md §1.5).
     pub token: String,
     /// When the token expires (Keystone's `expires_at`).
-    pub expires_at: DateTime<Utc>,
+    pub expires_at: Timestamp,
     pub user_id: String,
     pub user: String,
     /// The user's domain name (else ID) from the token; federated users get
@@ -36,19 +36,22 @@ pub struct LoginResult {
     /// The projects the token can be scoped to; the session starts in the first.
     pub projects: Vec<ProjectRef>,
     /// The user's password expiry, when Keystone sets one (`[security_compliance]`).
-    pub password_expires_at: Option<DateTime<Utc>>,
+    pub password_expires_at: Option<Timestamp>,
+}
+
+/// A token's expiry as a [`Timestamp`]. The SDK keeps its own type for it, with `SystemTime`
+/// as the way out.
+fn token_expiry(at: openstack_sdk::auth::TokenTimestamp) -> Result<Timestamp, AppError> {
+    Timestamp::try_from(std::time::SystemTime::from(at))
+        .map_err(|e| AppError::internal(format!("keystone token expiry: {e}")))
 }
 
 /// Keystone timestamps: RFC 3339, or naive UTC with microseconds (`2026-11-01T10:00:00.000000`).
-pub fn keystone_time(s: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(s)
-        .map(|t| t.with_timezone(&Utc))
-        .ok()
-        .or_else(|| {
-            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f")
-                .ok()
-                .map(|n| n.and_utc())
-        })
+pub fn keystone_time(s: &str) -> Option<Timestamp> {
+    s.parse().ok().or_else(|| {
+        let naive = jiff::civil::DateTime::strptime("%Y-%m-%dT%H:%M:%S%.f", s).ok()?;
+        jiff::tz::Offset::UTC.to_timestamp(naive).ok()
+    })
 }
 
 /// [`config_for`] with the running server's settings.
@@ -176,9 +179,10 @@ async fn login_result(os: &AsyncOpenStack) -> Result<LoginResult, AppError> {
         .ok_or_else(|| AppError::internal("keystone returned no token info"))?;
     let projects = list_projects_with(os).await?;
     st.projects.insert(token_key(&token), projects.clone()).await;
+    let expires_at = token_expiry(info.token.expires_at)?;
     Ok(LoginResult {
         token,
-        expires_at: info.token.expires_at,
+        expires_at,
         user_id: info.token.user.id.clone(),
         user: info.token.user.name.clone(),
         // The name, else the ID: the Identity panels pair it with `users/{me}`'s
@@ -211,7 +215,7 @@ pub async fn new_session(res: LoginResult, domain: String) -> Result<Session, Ap
         project_id: project.id,
         project_name: project.name,
         region: state().config.default_region.clone(),
-        logged_in_at: Utc::now(),
+        logged_in_at: Timestamp::now(),
         password_expires_at: res.password_expires_at,
         domain_context: None,
         websso: None,
@@ -704,6 +708,16 @@ mod tests {
         assert!(e.detail.starts_with("GET servers: no answer within"), "{}", e.detail);
         // A fast call is untouched.
         assert_eq!(within(Duration::from_secs(1), "x", async { 7 }).await.unwrap(), 7);
+    }
+
+    #[test]
+    fn the_sdk_token_expiry_keeps_its_instant() {
+        let sdk = "2026-11-01T10:00:00.123456Z".parse().unwrap();
+        assert_eq!(
+            token_expiry(sdk).unwrap().to_string(),
+            "2026-11-01T10:00:00.123456Z",
+            "microseconds included"
+        );
     }
 
     #[test]

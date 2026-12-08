@@ -280,7 +280,7 @@ Errors, narrow screens and checks:
 
 ## 6. Gotchas we hit (and the fix)
 
-### gtema `openstack_sdk` (0.22.x)
+### gtema `openstack_sdk` (0.24.x)
 
 - **Version discovery is not automatic.** Catalog endpoints are often unversioned
   (`https://neutron…/`); without `discover_service_endpoint` calls are made to `/networks`

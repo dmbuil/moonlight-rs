@@ -151,7 +151,7 @@ pub async fn get_session_info() -> Result<SessionInfo, AppError> {
         help_url: cfg().help_url.clone(),
         change_password_url: cfg().change_password_url.clone(),
         prefs: cfg().prefs.clone(),
-        password_expires_in_days: s.password_warning(chrono::Utc::now(), cfg().password_expiry_warning_days),
+        password_expires_in_days: s.password_warning(jiff::Timestamp::now(), cfg().password_expiry_warning_days),
         region_fallback,
         capabilities,
     })
@@ -330,8 +330,8 @@ pub async fn list_project_quotas(id: String) -> Result<Timed<ProjectQuotas>, App
 #[server(input = GetUrl)]
 pub async fn get_usage(start: String, end: String) -> Result<Timed<UsageSummary>, AppError> {
     scoped("get_usage", |s, c| async move {
-        let (from, to) = usage_range(&start, &end, chrono::Utc::now().date_naive()).map_err(AppError::invalid)?;
-        let stop = to.succ_opt().unwrap_or(to);
+        let (from, to) = usage_range(&start, &end, crate::model::utc_now().date()).map_err(AppError::invalid)?;
+        let stop = to.tomorrow().unwrap_or(to);
         let t = fetch::usage(
             &c,
             &s.project_id,
@@ -1243,8 +1243,8 @@ pub async fn get_system_info() -> Result<Timed<SystemInfo>, AppError> {
 pub async fn get_admin_usage(start: String, end: String) -> Result<Timed<GlobalUsage>, AppError> {
     scoped("get_admin_usage", |_, c| async move {
         require_admin(&c)?;
-        let (from, to) = usage_range(&start, &end, chrono::Utc::now().date_naive()).map_err(AppError::invalid)?;
-        let stop = to.succ_opt().unwrap_or(to);
+        let (from, to) = usage_range(&start, &end, crate::model::utc_now().date()).map_err(AppError::invalid)?;
+        let stop = to.tomorrow().unwrap_or(to);
         let t = fetch::admin_usage(&c, &format!("{from}T00:00:00"), &format!("{stop}T00:00:00")).await?;
         Ok(Timed {
             data: GlobalUsage {

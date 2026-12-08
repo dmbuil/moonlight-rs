@@ -50,7 +50,7 @@ pub fn create_app_credential_dialog(lang: Lang) -> Dialog {
         tr(K::CreateAppCredential),
         fields,
         move |v| {
-            let now = chrono::Utc::now().naive_utc();
+            let now = crate::model::utc_now();
             let expires_at = app_credential_expiry(&v.get("expiration_date"), &v.get("expiration_time"), now)
                 .map_err(|e| invalid(lang, e))?;
             Ok(OsAction::AppCredentialCreate(Box::new(AppCredentialSpec {

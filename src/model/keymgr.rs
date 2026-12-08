@@ -42,14 +42,15 @@ pub const EXPIRY_WARNING_DAYS: i64 = 30;
 
 /// Barbican's `expiration` (UTC, with or without a zone) against `now`.
 /// Unreadable dates count as `Later`: nothing to flag.
-pub fn expiry(expiration: Option<&str>, now: chrono::NaiveDateTime) -> Expiry {
+pub fn expiry(expiration: Option<&str>, now: jiff::civil::DateTime) -> Expiry {
     let Some(e) = expiration else { return Expiry::Never };
-    let at = chrono::DateTime::parse_from_rfc3339(e)
-        .map(|d| d.naive_utc())
-        .or_else(|_| chrono::NaiveDateTime::parse_from_str(e, "%Y-%m-%dT%H:%M:%S%.f"));
+    let at = e
+        .parse::<jiff::Timestamp>()
+        .map(|t| jiff::tz::Offset::UTC.to_datetime(t))
+        .or_else(|_| jiff::civil::DateTime::strptime("%Y-%m-%dT%H:%M:%S%.f", e));
     match at {
         Ok(at) if at <= now => Expiry::Past,
-        Ok(at) if at - now <= chrono::Duration::days(EXPIRY_WARNING_DAYS) => Expiry::Soon,
+        Ok(at) if at.duration_since(now) <= jiff::SignedDuration::from_hours(24 * EXPIRY_WARNING_DAYS) => Expiry::Soon,
         _ => Expiry::Later,
     }
 }

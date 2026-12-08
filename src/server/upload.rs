@@ -102,7 +102,7 @@ async fn gate(
 ) -> Result<(session::Session, AsyncOpenStack), (StatusCode, String)> {
     let cfg = &state().config;
     let s = session::from_headers(headers)
-        .filter(|s| !s.is_expired(chrono::Utc::now(), cfg.session_timeout, cfg.token_margin))
+        .filter(|s| !s.is_expired(jiff::Timestamp::now(), cfg.session_timeout, cfg.token_margin))
         .ok_or((StatusCode::UNAUTHORIZED, "sign in again".to_string()))?;
     check_id(id).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     let img = &cfg.prefs.images;

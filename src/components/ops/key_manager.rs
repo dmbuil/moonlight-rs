@@ -73,7 +73,7 @@ pub fn store_secret_dialog(lang: Lang) -> Dialog {
             .tip(tr(K::TipExpirationTime)),
     ];
     Dialog::form(tr(K::StoreSecret), tr(K::StoreSecret), fields, move |v| {
-        let now = chrono::Utc::now().naive_utc();
+        let now = crate::model::utc_now();
         let expiration = app_credential_expiry(&v.get("expiration_date"), &v.get("expiration_time"), now)
             .map_err(|e| invalid(lang, e))?;
         Ok(OsAction::SecretCreate(SecretSpec {
@@ -378,7 +378,7 @@ pub fn order_key_dialog(lang: Lang) -> Dialog {
             .num(bits_field)
             .map_err(|e| invalid(lang, e))?
             .ok_or_else(|| invalid(lang, "a bit length is required".into()))?;
-        let now = chrono::Utc::now().naive_utc();
+        let now = crate::model::utc_now();
         let expiration = app_credential_expiry(&v.get("expiration_date"), &v.get("expiration_time"), now)
             .map_err(|e| invalid(lang, e))?;
         let spec = OrderSpec {

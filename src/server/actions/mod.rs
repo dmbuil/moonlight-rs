@@ -96,13 +96,14 @@ impl JsonRequest {
             headers: None,
         }
     }
-    /// A Barbican request. The SDK has no Key Manager API, and
+    /// A Barbican request, built by hand: the SDK's Key Manager module is only a first,
+    /// generated scaffolding, so its feature stays off. And
     /// catalogs list Barbican unversioned (`https://…:9311`), so paths carry
     /// `v1/` themselves; discovery is not run for it.
     pub fn key_manager(method: http::Method, path: impl std::fmt::Display, body: Option<Value>) -> Self {
         Self::new(
             method,
-            openstack_sdk::types::ServiceType::Other("key-manager".into()),
+            openstack_sdk::types::ServiceType::KeyManager,
             format!("v1/{path}"),
             body,
         )

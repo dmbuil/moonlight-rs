@@ -2583,7 +2583,7 @@ pub fn deleted_since(os: &AsyncOpenStack, list: PagedList, q: &ListQuery) -> Opt
     let days = super::config::try_state().map_or(crate::prefs::Prefs::default().deleted_instances_days, |st| {
         st.config.prefs.deleted_instances_days
     });
-    super::paging::deleted_since(list, q, super::os::token_is_admin(os), days, chrono::Utc::now())
+    super::paging::deleted_since(list, q, super::os::token_is_admin(os), days, jiff::Timestamp::now())
 }
 
 /// [`deleted_since`] as a query parameter of a paged request.

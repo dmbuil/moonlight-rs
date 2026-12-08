@@ -41,6 +41,12 @@ pub use usage::*;
 pub use volume::*;
 pub use write::*;
 
+/// The current UTC date and time, without a zone: what OpenStack's naive timestamps and the
+/// date and time fields of dialogs are compared with.
+pub fn utc_now() -> jiff::civil::DateTime {
+    jiff::tz::Offset::UTC.to_datetime(jiff::Timestamp::now())
+}
+
 /// A project the user can switch to (Keystone `auth/projects`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProjectRef {

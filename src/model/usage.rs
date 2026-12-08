@@ -213,22 +213,21 @@ pub fn fixed(v: f64, places: usize) -> String {
 pub fn usage_range(
     start: &str,
     end: &str,
-    today: chrono::NaiveDate,
-) -> Result<(chrono::NaiveDate, chrono::NaiveDate), String> {
-    use chrono::{Datelike, NaiveDate};
-    let parse = |v: &str, default: NaiveDate| -> Result<NaiveDate, String> {
+    today: jiff::civil::Date,
+) -> Result<(jiff::civil::Date, jiff::civil::Date), String> {
+    use jiff::civil::Date;
+    let parse = |v: &str, default: Date| -> Result<Date, String> {
         if v.trim().is_empty() {
             Ok(default)
         } else {
-            NaiveDate::parse_from_str(v.trim(), "%Y-%m-%d").map_err(|_| format!("invalid date: {v}"))
+            Date::strptime("%Y-%m-%d", v.trim()).map_err(|_| format!("invalid date: {v}"))
         }
     };
-    let first = today.with_day(1).unwrap_or(today);
-    let (from, to) = (parse(start, first)?, parse(end, today)?);
+    let (from, to) = (parse(start, today.first_of_month())?, parse(end, today)?);
     if from > to {
         return Err("the start date is after the end date".into());
     }
-    if (to - from).num_days() > 366 {
+    if to.duration_since(from).as_hours() / 24 > 366 {
         return Err("the period can be at most one year".into());
     }
     Ok((from, to))
@@ -237,10 +236,10 @@ pub fn usage_range(
 #[cfg(test)]
 mod usage_tests {
     use super::*;
-    use chrono::NaiveDate;
+    use jiff::civil::Date;
 
-    fn d(s: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    fn d(s: &str) -> Date {
+        s.parse().unwrap()
     }
 
     fn u(name: &str, vcpus: i64, hours: f64, state: &str) -> ServerUsage {

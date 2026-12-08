@@ -1022,8 +1022,8 @@ impl Settings {
             interface: interface.to_string(),
             ca_file: ca_file.map(str::to_string),
             verify_tls: self.tls.verify,
-            session_timeout: chrono::Duration::minutes(i64::from(self.session.timeout_minutes)),
-            token_margin: chrono::Duration::seconds(i64::from(self.session.token_margin_seconds)),
+            session_timeout: jiff::SignedDuration::from_mins(i64::from(self.session.timeout_minutes)),
+            token_margin: jiff::SignedDuration::from_secs(i64::from(self.session.token_margin_seconds)),
             password_expiry_warning_days: self.session.password_expiry_warning_days,
             login: LoginPrefs {
                 default_domain: self.keystone.default_domain.clone(),
@@ -1492,8 +1492,8 @@ mod tests {
         );
         assert_eq!(
             (
-                c.session_timeout.num_minutes(),
-                c.token_margin.num_seconds(),
+                c.session_timeout.as_mins(),
+                c.token_margin.as_secs(),
                 c.password_expiry_warning_days
             ),
             (60, 60, None)
@@ -1544,8 +1544,8 @@ mod tests {
         assert_eq!(
             (
                 c.interface.as_str(),
-                c.session_timeout.num_minutes(),
-                c.token_margin.num_seconds()
+                c.session_timeout.as_mins(),
+                c.token_margin.as_secs()
             ),
             ("internal", 30, 0)
         );

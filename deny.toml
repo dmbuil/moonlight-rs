@@ -15,7 +15,7 @@ yanked = "deny"
 ignore = [
   { id = "RUSTSEC-2024-0436", reason = "`paste` is unmaintained but is a build-time proc-macro reached only through leptos → either_of; goes away when Leptos drops it" },
   # Accepted on 2026-12-02, to revisit (ROADMAP.md, Also pending).
-  { id = "RUSTSEC-2026-0543", reason = "`chrono` is unmaintained, with no safe version; used by Moonlight and openstack_sdk; goes away once the SDK drops it and Moonlight moves to jiff or time" },
+  { id = "RUSTSEC-2026-0543", reason = "`chrono` is unmaintained, with no safe version; Moonlight no longer uses it, but openstack_sdk 0.24 still pulls openstack-sdk-auth-oidcaccesstoken 0.22, which does; goes away when that plugin is released on jiff" },
   { id = "RUSTSEC-2026-0620", reason = "`curve25519-dalek` 4.x is affected only when built with nightly Rust (AVX-512 backend); builds use stable, and Moonlight only generates keys with it, via ssh-key; goes away when ssh-key takes curve25519-dalek >= 5.1" },
 ]
 

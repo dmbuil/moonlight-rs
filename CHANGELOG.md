@@ -6,6 +6,16 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.21] - 2026-12-08
+
+### Changed
+
+- OpenStack SDK 0.24 (from 0.22.8). Nothing changes on screen, and sessions survive the upgrade
+  [149].
+- A `[tls] ca_file` without a usable certificate now makes connections to the cloud fail, instead
+  of being ignored; with `verify = false` it is only logged [149].
+- Dates and times use `jiff`, as the SDK does, instead of the unmaintained `chrono` [149].
+
 ## [1.0.20] - 2026-12-08
 
 ### Changed

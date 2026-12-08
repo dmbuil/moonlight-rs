@@ -439,10 +439,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
  "serde",
- "wasm-bindgen",
  "windows-link",
 ]
 
@@ -1253,6 +1251,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
+name = "fixedbitset"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
+
+[[package]]
 name = "flate2"
 version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1268,6 +1272,12 @@ name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
+
+[[package]]
+name = "foldhash"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 
 [[package]]
 name = "foldhash"
@@ -1521,11 +1531,20 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
+version = "0.15.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
+dependencies = [
+ "foldhash 0.1.5",
+]
+
+[[package]]
+name = "hashbrown"
 version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
 dependencies = [
- "foldhash",
+ "foldhash 0.2.0",
 ]
 
 [[package]]
@@ -1941,6 +1960,43 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "jiff"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
+dependencies = [
+ "jiff-core",
+ "jiff-static",
+ "js-sys",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "jiff-core"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0df46fc314b4f458aee614afcd8676ed6cb3637413aa359d47d2646cbc038b79"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27b729c549d3efb5855b3c80b0ee8ee1850d56330a127382fe2760965741c1f3"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "jni"
 version = "0.22.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2012,9 +2068,9 @@ dependencies = [
 
 [[package]]
 name = "json-patch"
-version = "4.2.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7421438de105a0827e44fadd05377727847d717c80ce29a229f85fd04c427b72"
+checksum = "aa295c8f71b9bad32d060e0e145f96dcba0cc6c6171e129646140d1c96b05617"
 dependencies = [
  "jsonptr",
  "serde",
@@ -2024,9 +2080,9 @@ dependencies = [
 
 [[package]]
 name = "jsonptr"
-version = "0.7.1"
+version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5a3cc660ba5d72bce0b3bb295bf20847ccbb40fd423f3f05b61273672e561fe"
+checksum = "72c22d99362c7aac7d77efab6b49c2181674b165d7e6e7c755b3432ded64bf51"
 dependencies = [
  "serde",
  "serde_json",
@@ -2319,6 +2375,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lock_api"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
+dependencies = [
+ "scopeguard",
+]
+
+[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2440,7 +2505,7 @@ dependencies = [
  "equivalent",
  "event-listener",
  "futures-util",
- "parking_lot",
+ "parking_lot 0.12.5",
  "portable-atomic",
  "smallvec",
  "tagptr",
@@ -2449,11 +2514,10 @@ dependencies = [
 
 [[package]]
 name = "moonlight"
-version = "1.0.20"
+version = "1.0.21"
 dependencies = [
  "axum",
  "base64 0.22.1",
- "chrono",
  "clap",
  "console_error_panic_hook",
  "cookie",
@@ -2462,6 +2526,7 @@ dependencies = [
  "hex",
  "http",
  "hyper-util",
+ "jiff",
  "json-patch",
  "leptos",
  "leptos_axum",
@@ -2634,14 +2699,14 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "openstack-sdk-auth-applicationcredential"
-version = "0.22.7"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6f121ce60aa728e0be6723b0449ac4607282af866c7e20edd17b51288b2b0d9"
+checksum = "d80d521807d2aad80bc84440dbe7af74ac75268623092325fef8825f243a1589"
 dependencies = [
  "async-trait",
  "bytes",
  "inventory",
- "openstack-sdk-auth-core",
+ "openstack-sdk-auth-core 0.24.0",
  "reqwest",
  "secrecy",
  "serde",
@@ -2663,10 +2728,32 @@ dependencies = [
  "bytes",
  "chrono",
  "derive_builder",
- "dialoguer",
  "dyn-clone",
  "http",
  "inventory",
+ "reqwest",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "openstack-sdk-auth-core"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0672141a0e7ece8163a463d1ab97774f130e55717f9f70424bf8fa2ae6da160"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "derive_builder",
+ "dialoguer",
+ "http",
+ "inventory",
+ "jiff",
  "reqwest",
  "secrecy",
  "serde",
@@ -2685,7 +2772,7 @@ checksum = "1e51ef2bbb6fd7f9f5c033bd27c1baa148e16afb6412ddd8c7d54c8d1d4a2bd7"
 dependencies = [
  "async-trait",
  "inventory",
- "openstack-sdk-auth-core",
+ "openstack-sdk-auth-core 0.22.7",
  "reqwest",
  "secrecy",
  "serde",
@@ -2699,13 +2786,13 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-auth-oidcclientcredentials"
-version = "0.22.7"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51a4a0d5428379dc049326c78ca27be0db941535d20fba8eb149def045aeea28"
+checksum = "99b99780b9522a92472b51d554ead67fa54a8587dc5f750486722d90c81a98f7"
 dependencies = [
  "async-trait",
  "inventory",
- "openstack-sdk-auth-core",
+ "openstack-sdk-auth-core 0.24.0",
  "reqwest",
  "secrecy",
  "serde",
@@ -2718,14 +2805,14 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-auth-password"
-version = "0.22.7"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0402132fb27b1ee339aa0a01071808c2e03dad6421c258d45f23c6aa9da75eb2"
+checksum = "591569b51940fd9d6cb99f84b949b25e8149351ed8b3ea37c05c829e113fd9c7"
 dependencies = [
  "async-trait",
  "bytes",
  "inventory",
- "openstack-sdk-auth-core",
+ "openstack-sdk-auth-core 0.24.0",
  "reqwest",
  "secrecy",
  "serde",
@@ -2740,14 +2827,14 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-auth-receipt"
-version = "0.22.7"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28fe60f5fdbb1b861066e368832943485f8a699521750f433503bd5c1fe634f9"
+checksum = "fa5a64d8227f0f5b36d6a06e99f3814efb506a551138d2476fe05753bbacda9e"
 dependencies = [
  "async-trait",
  "bytes",
  "inventory",
- "openstack-sdk-auth-core",
+ "openstack-sdk-auth-core 0.24.0",
  "openstack-sdk-auth-password",
  "openstack-sdk-auth-token",
  "openstack-sdk-auth-totp",
@@ -2764,14 +2851,14 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-auth-token"
-version = "0.22.7"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b230f8050818762d7b760920ef607af112063f2a17d351184a573eb659ae402"
+checksum = "5f4d04f32b0b4bcb5b4fc4f48f6e131eb996aab55d383f1d7363dcbf913bdc74"
 dependencies = [
  "async-trait",
  "bytes",
  "inventory",
- "openstack-sdk-auth-core",
+ "openstack-sdk-auth-core 0.24.0",
  "reqwest",
  "secrecy",
  "serde",
@@ -2785,14 +2872,14 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-auth-totp"
-version = "0.22.7"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9be4e66dde81e525cc766783fdff9c36e3eae57dba3aa1d9b23b3c083a26ec94"
+checksum = "5212b40c88b148e5abeed88ced61614c62083debe3936228b2c64da4f30be069"
 dependencies = [
  "async-trait",
  "bytes",
  "inventory",
- "openstack-sdk-auth-core",
+ "openstack-sdk-auth-core 0.24.0",
  "reqwest",
  "secrecy",
  "serde",
@@ -2806,14 +2893,14 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-auth-websso"
-version = "0.22.7"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e905c15b0086424ce52a193f66d992cd1bcc59007258f86432b32a13dfa71a2"
+checksum = "c68771a22b84b79718c88f81c99a924c13c59c204d1b970924828561f44a8a27"
 dependencies = [
  "async-trait",
  "dialoguer",
  "inventory",
- "openstack-sdk-auth-core",
+ "openstack-sdk-auth-core 0.24.0",
  "openstack-sdk-websso-host",
  "reqwest",
  "secrecy",
@@ -2825,9 +2912,9 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-block-storage"
-version = "0.22.8"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "806153f3fe1723d413c774ce50fa523ad163a5b38f6cefd97b6a0c8bec85cb6a"
+checksum = "08da74120f37dbc927106106a8cfdf13a6a9fcefeb54a9be9f6668d65e81e6db"
 dependencies = [
  "derive_builder",
  "http",
@@ -2839,9 +2926,9 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-compute"
-version = "0.22.8"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5954201970fc8f1ff3fe94cac6286f2956c1815a70f8d0dd9ace9ac42ccf359e"
+checksum = "5e7c3efd7828e629b2a1e866784fd01ab85e581cb8e84f845e3bbebf2d3cf082"
 dependencies = [
  "derive_builder",
  "http",
@@ -2853,9 +2940,9 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-container-infrastructure-management"
-version = "0.22.8"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31a25178b49f927b651877f231f8705d2165b29c439a4dc8b1d734558a9cf04d"
+checksum = "61f6c4861904f6b0a260d16aedb0bf54290a7e6ffc5351598a93c7baf74f679c"
 dependencies = [
  "derive_builder",
  "http",
@@ -2867,9 +2954,9 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-dns"
-version = "0.22.8"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0fb3aea1df1b33882251a42152f7702d25695218d46312469ee379f3c17f2aab"
+checksum = "64b4bfe5233b04e916ca1082d297e6e0d1ed492950e6f3f5e78f5ded37351812"
 dependencies = [
  "derive_builder",
  "http",
@@ -2881,9 +2968,9 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-identity"
-version = "0.22.8"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3b95eb0966198cd52484b26296c56f1cdadc07492c2ad56c779060ac60e600d"
+checksum = "12fb785a806c4824cbf31614197b28d54a14697e1b524f5cd83b237b22561bd6"
 dependencies = [
  "derive_builder",
  "http",
@@ -2896,9 +2983,9 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-image"
-version = "0.22.8"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39a07de20120dd3096c0774b2e5c9114ec6c9843212d8fbe0429538beee14919"
+checksum = "516cfeff975dd7d26ebcd3bf0ee8f8f56a6e2c399cde624f9eb000a808031004"
 dependencies = [
  "derive_builder",
  "http",
@@ -2910,10 +2997,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "openstack-sdk-load-balancer"
-version = "0.22.8"
+name = "openstack-sdk-key-manager"
+version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56109ec7ad0f826b06f7c255582631da0c469cae0ce00e20a4784c036ae07bb5"
+checksum = "072d350d8569589a5b42a29e6cf35164edfcad207b78c07a67e30d16ad0ea25d"
+dependencies = [
+ "derive_builder",
+ "http",
+ "openstack_sdk_core",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "openstack-sdk-load-balancer"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f83984f8ebcc1f3dc2615375913a8d07294469a3e0b1080297a32b9596d8ffa"
 dependencies = [
  "derive_builder",
  "http",
@@ -2925,9 +3026,9 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-network"
-version = "0.22.8"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc8b55f1b35fe7606e66dc495d8fba8d85f85b7fe27c1f836d7cf81ae6e9a8d4"
+checksum = "0ff2ccb5bfa02f88abb7e21e5a65cdf903c6e515ac43d31d48bcb7394cd0df2f"
 dependencies = [
  "derive_builder",
  "http",
@@ -2939,9 +3040,9 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-object-store"
-version = "0.22.8"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2f56d7dbdc79719c4bab6f732eab5bd2d5b202f177cfa82e639d08b59b3aa38"
+checksum = "facc3521cbb94d9f4182b2f95ee00898a5dbe12b3b3523a1a50cbef0124491dc"
 dependencies = [
  "async-trait",
  "derive_builder",
@@ -2955,9 +3056,9 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-placement"
-version = "0.22.8"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ee6bee5f706580d300cb9c6f8b81acf9e8a023401fe72cde83921dc442465df"
+checksum = "8e3592278d4acfb34f734857c2b28bf7f483cf191c0f3609732c663d1953592d"
 dependencies = [
  "derive_builder",
  "http",
@@ -2969,9 +3070,9 @@ dependencies = [
 
 [[package]]
 name = "openstack-sdk-websso-host"
-version = "0.1.0"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc8d3d4479e4126d55e2f7a9fd69ad0794e3f5c2fdcbcf4b2f42f1d6f2b97df1"
+checksum = "66b68a077bb42b69cafc838ff7ae8a2faf28b0e61f8af826002c0762d2fc029b"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2990,21 +3091,21 @@ dependencies = [
 
 [[package]]
 name = "openstack_sdk"
-version = "0.22.8"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b79c184aada9dc3f918d73e8ac627c5e272c7b3a5844016eee4682ab040220a5"
+checksum = "9029f09eab1232de34c149e3299aaeded00dbb8a510bc2c28ed998ed467b5e99"
 dependencies = [
  "arc-swap",
  "async-trait",
  "bytes",
- "chrono",
  "derive_builder",
  "futures",
  "futures-util",
  "http",
  "inventory",
+ "jiff",
  "openstack-sdk-auth-applicationcredential",
- "openstack-sdk-auth-core",
+ "openstack-sdk-auth-core 0.24.0",
  "openstack-sdk-auth-oidcaccesstoken",
  "openstack-sdk-auth-oidcclientcredentials",
  "openstack-sdk-auth-password",
@@ -3018,12 +3119,14 @@ dependencies = [
  "openstack-sdk-dns",
  "openstack-sdk-identity",
  "openstack-sdk-image",
+ "openstack-sdk-key-manager",
  "openstack-sdk-load-balancer",
  "openstack-sdk-network",
  "openstack-sdk-object-store",
  "openstack-sdk-placement",
  "openstack_sdk_core",
- "parking_lot",
+ "parking_lot 0.13.0",
+ "petgraph",
  "reqwest",
  "secrecy",
  "serde",
@@ -3037,24 +3140,22 @@ dependencies = [
 
 [[package]]
 name = "openstack_sdk_core"
-version = "0.22.8"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67b2774ac66073de4e422afc562cc2a50e42029c0d7ce1ad64b2cee537d1519d"
+checksum = "21f0f8ff430707fd40c99f36e4fcf9024e766c5bae3e157a9c18a21e80045e00"
 dependencies = [
- "arc-swap",
  "async-trait",
  "base64 0.23.1",
  "bytes",
- "chrono",
  "config",
  "derive_builder",
  "dirs",
- "dyn-clone",
  "futures",
  "futures-util",
  "http",
  "itertools 0.15.0",
- "openstack-sdk-auth-core",
+ "jiff",
+ "openstack-sdk-auth-core 0.24.0",
  "postcard",
  "regex",
  "reqwest",
@@ -3143,8 +3244,18 @@ version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
 dependencies = [
- "lock_api",
- "parking_lot_core",
+ "lock_api 0.4.14",
+ "parking_lot_core 0.9.12",
+]
+
+[[package]]
+name = "parking_lot"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9cf937ca4e1d0b7578784559063422fc39ae7c5a00f02471f2614d5486fd226"
+dependencies = [
+ "lock_api 0.5.0",
+ "parking_lot_core 0.10.0",
 ]
 
 [[package]]
@@ -3155,7 +3266,19 @@ checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
 dependencies = [
  "cfg-if",
  "libc",
- "redox_syscall",
+ "redox_syscall 0.5.18",
+ "smallvec",
+ "windows-link",
+]
+
+[[package]]
+name = "parking_lot_core"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cfff060068cc18aa7815010fcaf80c68c7fb9e85fc7f5c0f9bf142c21d19826"
+dependencies = [
+ "libc",
+ "redox_syscall 0.9.5",
  "smallvec",
  "windows-link",
 ]
@@ -3186,6 +3309,18 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "petgraph"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8701b58ea97060d5e5b155d383a69952a60943f0e6dfe30b04c287beb0b27455"
+dependencies = [
+ "fixedbitset",
+ "hashbrown 0.15.5",
+ "indexmap",
+ "serde",
+]
 
 [[package]]
 name = "pin-project"
@@ -3257,6 +3392,15 @@ name = "portable-atomic"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
+
+[[package]]
+name = "portable-atomic-util"
+version = "0.2.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
+dependencies = [
+ "portable-atomic",
+]
 
 [[package]]
 name = "postcard"
@@ -3588,6 +3732,15 @@ name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
+dependencies = [
+ "bitflags",
+]
+
+[[package]]
+name = "redox_syscall"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
 dependencies = [
  "bitflags",
 ]

@@ -23,7 +23,7 @@ pub fn expiry_cell(l: Lang, expiration: Option<&str>) -> AnyView {
         return t(l, K::Never).into_any();
     };
     let text = utc_time(e);
-    match expiry(Some(e), chrono::Utc::now().naive_utc()) {
+    match expiry(Some(e), crate::model::utc_now()) {
         Expiry::Past => view! { <Pill tone=Tone::Err label=format!("{} · {text}", t(l, K::Expired))/> }.into_any(),
         Expiry::Soon => view! { <span title=t(l, K::ExpiresSoon)><Pill tone=Tone::Warn label=text/></span> }.into_any(),
         _ => text.into_any(),
