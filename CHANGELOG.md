@@ -6,6 +6,16 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.22] - 2026-12-08
+
+### Security
+
+- `ssh-key` 0.7, which generates new key pairs: `rsa` (GHSA-c38w-74pg-36hr, listed in
+  `Cargo.lock` but never compiled) is gone, and `curve25519-dalek` is 5.1 (RUSTSEC-2026-0620).
+- `chrono` (RUSTSEC-2026-0543, unmaintained) is out of the dependency tree, with
+  `openstack-sdk-auth-oidcaccesstoken` 0.22.9. 1.0.21 left it in by mistake [149].
+- Load tests: `serde_json` 1.0.157 (RUSTSEC-2026-0649, -0650 and -0659).
+
 ## [1.0.21] - 2026-12-08
 
 ### Changed

@@ -1,6 +1,6 @@
 [package]
 name = "moonlight"
-version = "1.0.21"
+version = "1.0.22"
 edition = "2024"
 description = "Moonlight: a fast, read-only OpenStack dashboard (Horizon replacement PoC) in Rust + Leptos"
 license = "Apache-2.0"
@@ -45,7 +45,9 @@ tracing = { version = "0.1", optional = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"], optional = true }
 http = { version = "1", optional = true }
 json-patch = { version = "5", optional = true }
-ssh-key = { version = "0.6", default-features = false, features = ["std", "ed25519", "getrandom"], optional = true }
+ssh-key = { version = "0.7", default-features = false, features = ["std", "ed25519"], optional = true }
+# The operating system's random generator, for those keys.
+getrandom = { version = "0.4", features = ["sys_rng"], optional = true }
 toml = { version = "1", optional = true }
 # openrc / clouds.yaml downloads from Jinja templates an operator can replace.
 minijinja = { version = "2", optional = true }
@@ -87,7 +89,7 @@ hydrate = ["leptos/hydrate", "dep:console_error_panic_hook", "dep:wasm-bindgen",
 ssr = [
   "dep:axum", "dep:tokio", "dep:reqwest", "dep:futures-util", "dep:leptos_axum", "dep:openstack_sdk", "dep:secrecy", "dep:moka",
   "dep:cookie", "dep:sha2", "dep:hex", "dep:base64", "dep:tracing",
-  "dep:tracing-subscriber", "dep:http", "dep:json-patch", "dep:ssh-key", "dep:toml", "dep:clap", "dep:url", "dep:minijinja", "dep:yaml-rust2",
+  "dep:tracing-subscriber", "dep:http", "dep:json-patch", "dep:ssh-key", "dep:getrandom", "dep:toml", "dep:clap", "dep:url", "dep:minijinja", "dep:yaml-rust2",
   "dep:tracing-appender", "dep:rustix", "dep:tower-http", "dep:rustls", "dep:tokio-rustls", "dep:hyper-util",
   "leptos/ssr", "leptos_meta/ssr", "leptos_router/ssr",
 ]

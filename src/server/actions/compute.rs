@@ -605,10 +605,11 @@ pub(super) async fn key_pair_import(x: &mut Exec<'_>, name: &str, public_key: &s
 /// /os-keypairs` (2.10), as Nova stopped generating keys in 2.92. The private key is returned
 /// once as a `Secret` (`{name}.pem`), and only when the write really happened (not in dry-run).
 pub(super) async fn key_pair_generate(x: &mut Exec<'_>, name: &str) -> R<()> {
+    use getrandom::SysRng;
     use openstack_sdk::api::compute::v2::keypair::create_210 as m;
-    use ssh_key::{Algorithm, LineEnding, PrivateKey, rand_core::OsRng};
+    use ssh_key::{Algorithm, LineEnding, PrivateKey, rand_core::UnwrapErr};
     let name = non_empty(name, "name")?;
-    let key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).map_err(sfe("generate key"))?;
+    let key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).map_err(sfe("generate key"))?;
     let public_key = key.public_key().to_openssh().map_err(sfe("encode public key"))?;
     let body = m::KeypairBuilder::default()
         .name(name)
