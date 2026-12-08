@@ -6,6 +6,105 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.20] - 2026-12-08
+
+### Changed
+
+- `AGENTS.md`: every commit that bumps the version adds its `CHANGELOG.md` entry.
+- `CHANGELOG.md` is complete again, with 1.0.7 and 1.0.9 to 1.0.19.
+
+## [1.0.19] - 2026-12-08
+
+### Changed
+
+- *Create Flavor*, *Edit Flavor* and *Create Host Aggregate* are laid out like *Launch Instance*;
+  projects and hosts are one searchable list, also in *Modify Access* and *Manage Hosts*. The
+  flavor ID starts empty instead of `auto`, and a line over the projects of *Create* / *Edit
+  Flavor* says whether the flavor will be public or private [148].
+- Compute hosts to pick from are marked when disabled or down [148].
+
+## [1.0.18] - 2026-12-08
+
+### Changed
+
+- *Create Image* starts on *File* when uploads are enabled; before, on *URL* when the cloud
+  allowed it.
+
+### Fixed
+
+- *Upload to Image* offers the `public` visibility to admins only. A `public` default falls back
+  to `private` for everyone else.
+
+## [1.0.17] - 2026-12-08
+
+### Changed
+
+- *Create Firewall Group* is laid out like *Launch Instance*, in three steps. *Policies* has a
+  diagram of which way ingress and egress go, and an example under each [148].
+
+## [1.0.16] - 2026-12-07
+
+### Security
+
+- `serde_json` 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650).
+
+## [1.0.15] - 2026-12-07
+
+### Fixed
+
+- On phones the list pager wraps instead of making the page, and any open dialog, wider than the
+  screen.
+
+## [1.0.14] - 2026-12-07
+
+### Fixed
+
+- *Availability Zone Hints* in *Create Network* no longer fails on clouds that answer 400 to the
+  filtered zone list [148].
+
+## [1.0.13] - 2026-12-07
+
+### Changed
+
+- *Create Image* is laid out like *Launch Instance*, in three steps: *Image Details*, *Source and
+  Settings* and *Metadata* [148].
+
+## [1.0.12] - 2026-12-07
+
+### Changed
+
+- *Create Port* and *Edit Port* are laid out like *Launch Instance*; security groups are one
+  searchable list [148].
+
+## [1.0.11] - 2026-12-06
+
+### Changed
+
+- *Create Network* and *Create Subnet* are laid out like *Launch Instance*. *Create Subnet* from
+  a network's subnets is now the same two-step wizard [148].
+
+## [1.0.10] - 2026-12-06
+
+### Changed
+
+- *Create Load Balancer* is laid out like *Launch Instance* [148].
+
+## [1.0.9] - 2026-12-05
+
+### Added
+
+- *Launch Instance* has a *Metadata* step [147].
+- Flavors can be filtered by VCPUs, and by the families set in `[launch] flavor_families` (empty
+  by default) [147].
+
+### Changed
+
+- *Launch Instance* is redesigned: fields sized to their content, a counter, switches, zone
+  chips, boot source cards and floating labels. Picks are one searchable list instead of two
+  tables, and ordered picks are chips that can be dragged or moved with the arrow keys [147].
+- Every wizard's stepper is evenly spaced; on phones, long wizards show *Step n of N* with a
+  progress bar [147].
+
 ## [1.0.8] - 2026-12-04
 
 ### Changed
@@ -17,6 +116,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `CONFIGURATION.md`: post-quantum TLS, with how to create and check an ML-DSA certificate.
+
+## [1.0.7] - 2026-12-03
+
+### Fixed
+
+- Deleting a resource from its own detail page goes back to the list instead of staying on *This
+  resource does not exist, or it was deleted* [146].
 
 ## [1.0.6] - 2026-12-03
 

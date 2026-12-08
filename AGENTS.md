@@ -481,3 +481,6 @@ until it is. In English, short, and kept true when the code changes.
 - Markdown docs (`README.md`, `CONFIGURATION.md`, `SECURITY.md`) change with the behaviour: a new
   setting is documented in `CONFIGURATION.md` and `moonlight.conf.example` in the same change;
   a change to a guard, a gate or a secret's handling updates `SECURITY.md`.
+- `CHANGELOG.md`: every commit that bumps the version adds that version's entry, in the same
+  commit: what changes for whoever runs or uses Moonlight, under *Added*, *Changed*, *Fixed* or
+  *Security*, with the `ROADMAP.md` item in brackets.
