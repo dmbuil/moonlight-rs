@@ -1,6 +1,6 @@
 [package]
 name = "moonlight"
-version = "1.0.20"
+version = "1.0.21"
 edition = "2024"
 description = "Moonlight: a fast, read-only OpenStack dashboard (Horizon replacement PoC) in Rust + Leptos"
 license = "Apache-2.0"
@@ -16,7 +16,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Secret payloads are wiped from memory when dropped.
 zeroize = { version = "1", features = ["derive"] }
-chrono = { version = "0.4", default-features = false, features = ["serde", "clock", "wasmbind", "std"] }
+# Dates and times, the SDK's own types. `js` reads the browser's clock in WASM; no time zone
+# database: everything is UTC.
+jiff = { version = "1", default-features = false, features = ["std", "serde", "js"] }
 
 # client (hydrate) only
 console_error_panic_hook = { version = "0.1", optional = true }
@@ -28,7 +30,7 @@ web-sys = { version = "0.3", features = ["HtmlDocument", "Location", "Window", "
 axum = { version = "0.8", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "io-util"], optional = true }
 leptos_axum = { version = "0.8", optional = true }
-openstack_sdk = { version = "0.22.8", default-features = false, features = ["async", "compute", "network", "block_storage", "image", "identity", "load_balancer"], optional = true }
+openstack_sdk = { version = "0.24", default-features = false, features = ["async", "compute", "network", "block_storage", "image", "identity", "load_balancer"], optional = true }
 secrecy = { version = "0.10", optional = true }
 # Image file uploads are streamed to Glance, which the SDK (whole `Vec<u8>` bodies) can't do.
 # Same TLS stack and features as the SDK's own client.
@@ -42,7 +44,7 @@ base64 = { version = "0.22", optional = true }
 tracing = { version = "0.1", optional = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"], optional = true }
 http = { version = "1", optional = true }
-json-patch = { version = "4", optional = true }
+json-patch = { version = "5", optional = true }
 ssh-key = { version = "0.6", default-features = false, features = ["std", "ed25519", "getrandom"], optional = true }
 toml = { version = "1", optional = true }
 # openrc / clouds.yaml downloads from Jinja templates an operator can replace.

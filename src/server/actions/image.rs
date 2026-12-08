@@ -112,7 +112,7 @@ pub(super) async fn image_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
 /// only: it is streamed outside the SDK) or a `web-download`
 /// `POST /images/{id}/import` for a URL.
 pub(super) async fn image_create(x: &mut Exec<'_>, spec: &ImageSpec) -> R<()> {
-    use openstack_sdk::api::image::v2::image::{create as m, import::create as imp};
+    use openstack_sdk::api::image::v2::image::{create as m, import_26 as imp};
     let url = spec.url.as_deref().map(image_source_url).transpose()?;
     if spec.upload_bytes.is_some() && (url.is_some() || spec.upload_bytes == Some(0)) {
         return Err(AppError::invalid(
@@ -159,13 +159,13 @@ pub(super) async fn image_create(x: &mut Exec<'_>, spec: &ImageSpec) -> R<()> {
     }
     if let Some(url) = url {
         let method = imp::MethodBuilder::default()
-            .name("web-download")
+            .name(imp::Name::WebDownload)
             .uri(url)
             .build()
             .map_err(build_err)?;
         x.send(
             imp::Request::builder()
-                .image_id(image)
+                .id(image)
                 .method(method)
                 .build()
                 .map_err(build_err)?,

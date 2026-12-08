@@ -154,16 +154,14 @@ pub fn next_offset(page: &Value, offset: u64, got: usize) -> Option<u64> {
 /// send naive UTC with microseconds (`2026-10-30T10:00:00.000000`), Neutron's
 /// agents a space instead of `T` (`2026-10-30 10:00:00`); RFC 3339 passes.
 pub fn utc_rfc3339(v: &str) -> Option<String> {
-    if let Ok(t) = chrono::DateTime::parse_from_rfc3339(v) {
-        return Some(
-            t.with_timezone(&chrono::Utc)
-                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-        );
-    }
-    ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f"]
-        .iter()
-        .find_map(|f| chrono::NaiveDateTime::parse_from_str(v, f).ok())
-        .map(|n| n.and_utc().to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+    let t: jiff::Timestamp = v.parse().ok().or_else(|| {
+        let naive = ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f"]
+            .iter()
+            .find_map(|f| jiff::civil::DateTime::strptime(f, v).ok())?;
+        jiff::tz::Offset::UTC.to_timestamp(naive).ok()
+    })?;
+    // Precision 0: whole seconds, fractions cut off.
+    Some(format!("{t:.0}"))
 }
 
 #[cfg(test)]

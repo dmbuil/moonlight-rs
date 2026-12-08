@@ -4,7 +4,7 @@
 //! placed like `Combo`'s (`position: fixed`, flipping up near the bottom), not
 //! the browser's own picker. Esc or a click outside closes it.
 
-use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
+use jiff::civil::{Date, Time};
 use leptos::prelude::*;
 
 use crate::components::mistica_icons::{ALARM_CLOCK, CALENDAR, MisticaIcon, TIME};
@@ -12,17 +12,17 @@ use crate::i18n::{K, month_name, use_i18n, weekday_initials};
 
 /// The days to draw for `year`/`month`: whole Monday-first weeks, `None` for
 /// the blanks before the 1st and after the last day.
-pub fn month_grid(year: i32, month: u32) -> Vec<Option<NaiveDate>> {
-    let Some(first) = NaiveDate::from_ymd_opt(year, month, 1) else {
+pub fn month_grid(year: i32, month: u32) -> Vec<Option<Date>> {
+    let first = i16::try_from(year)
+        .ok()
+        .zip(i8::try_from(month).ok())
+        .and_then(|(y, m)| Date::new(y, m, 1).ok());
+    let Some(first) = first else {
         return vec![];
     };
-    let lead = first.weekday().num_days_from_monday() as usize;
-    let (ny, nm) = shift_month(year, month, 1);
-    let days = NaiveDate::from_ymd_opt(ny, nm, 1)
-        .map(|n| (n - first).num_days())
-        .unwrap_or(30) as u32;
-    let mut out: Vec<Option<NaiveDate>> = vec![None; lead];
-    out.extend((1..=days).map(|d| NaiveDate::from_ymd_opt(year, month, d)));
+    let lead = first.weekday().to_monday_zero_offset() as usize;
+    let mut out: Vec<Option<Date>> = vec![None; lead];
+    out.extend((1..=first.days_in_month()).map(|d| Date::new(first.year(), first.month(), d).ok()));
     while !out.len().is_multiple_of(7) {
         out.push(None);
     }
@@ -37,18 +37,18 @@ pub fn shift_month(year: i32, month: u32, by: i32) -> (i32, u32) {
 
 /// `HH:MM` with one part replaced; the other part kept from `current` (or 00).
 pub fn set_time_part(current: &str, hour: Option<u32>, minute: Option<u32>) -> String {
-    let now = NaiveTime::parse_from_str(current.trim(), "%H:%M")
-        .or_else(|_| NaiveTime::parse_from_str(current.trim(), "%H:%M:%S"))
+    let now = Time::strptime("%H:%M", current.trim())
+        .or_else(|_| Time::strptime("%H:%M:%S", current.trim()))
         .ok();
-    let h = hour.or(now.map(|t| t.hour())).unwrap_or(0);
-    let m = minute.or(now.map(|t| t.minute())).unwrap_or(0);
+    let h = hour.or(now.map(|t| t.hour() as u32)).unwrap_or(0);
+    let m = minute.or(now.map(|t| t.minute() as u32)).unwrap_or(0);
     format!("{h:02}:{m:02}")
 }
 
 /// Today's date in UTC: the first day [`DatePicker`] allows with `future_only`, and the month it
 /// opens on when the field is empty.
-fn today() -> NaiveDate {
-    chrono::Utc::now().date_naive()
+fn today() -> Date {
+    crate::model::utc_now().date()
 }
 
 /// `left/top` for a popup under (or above) `anchor`, `height` its usual size.
@@ -89,19 +89,19 @@ pub fn DatePicker(
     let pos = RwSignal::new(String::new());
     let anchor: NodeRef<leptos::html::Div> = NodeRef::new();
     let shown = RwSignal::new((2026, 1u32));
-    let picked = move || NaiveDate::parse_from_str(value.get().trim(), "%Y-%m-%d").ok();
+    let picked = move || Date::strptime("%Y-%m-%d", value.get().trim()).ok();
     let toggle = move |_| {
         if open.get_untracked() {
             open.set(false);
             return;
         }
-        let base = NaiveDate::parse_from_str(value.get_untracked().trim(), "%Y-%m-%d").unwrap_or_else(|_| today());
-        shown.set((base.year(), base.month()));
+        let base = Date::strptime("%Y-%m-%d", value.get_untracked().trim()).unwrap_or_else(|_| today());
+        shown.set((base.year().into(), base.month() as u32));
         pos.set(place(anchor, 340.0));
         open.set(true);
     };
-    let choose = move |d: NaiveDate| {
-        on_change.run(d.format("%Y-%m-%d").to_string());
+    let choose = move |d: Date| {
+        on_change.run(d.strftime("%Y-%m-%d").to_string());
         open.set(false);
     };
     let step = move |by: i32| shown.update(|(y, m)| (*y, *m) = shift_month(*y, *m, by));
@@ -144,7 +144,7 @@ pub fn DatePicker(
                                     view! {
                                         <button type="button" class="cal-day" class:today=d == t class:selected=Some(d) == sel
                                             disabled=past aria-pressed=(Some(d) == sel).to_string()
-                                            aria-label=d.format("%Y-%m-%d").to_string() on:click=move |_| choose(d)>
+                                            aria-label=d.strftime("%Y-%m-%d").to_string() on:click=move |_| choose(d)>
                                             {d.day()}
                                         </button>
                                     }.into_any()
@@ -177,9 +177,9 @@ pub fn TimePicker(
     let pos = RwSignal::new(String::new());
     let anchor: NodeRef<leptos::html::Div> = NodeRef::new();
     let parts = move || {
-        NaiveTime::parse_from_str(value.get().trim(), "%H:%M")
+        Time::strptime("%H:%M", value.get().trim())
             .ok()
-            .map(|t| (t.hour(), t.minute()))
+            .map(|t| (t.hour() as u32, t.minute() as u32))
     };
     let toggle = move |_| {
         if !open.get_untracked() {
@@ -206,7 +206,7 @@ pub fn TimePicker(
                 </button>
             </div>
             <button type="button" class="picker-now" title=move || i18n.t(K::NowUtcHelp) aria-label=move || i18n.t(K::NowUtcHelp)
-                on:click=move |_| on_change.run(chrono::Utc::now().format("%H:%M").to_string())>
+                on:click=move |_| on_change.run(jiff::Timestamp::now().strftime("%H:%M").to_string())>
                 <MisticaIcon paths=ALARM_CLOCK/>
             </button>
             <Show when=move || open.get()>

@@ -132,7 +132,7 @@ File only, no environment variable. The last column names the Horizon equivalent
 | Key | Default | Meaning | Horizon |
 |---|---|---|---|
 | `[keystone] interface` | `public` | Catalog interface for every service: `public`, `internal` or `admin`. | `OPENSTACK_ENDPOINT_TYPE` |
-| `[tls] ca_file` | unset (system store) | PEM bundle for a cloud signed by a private CA. | `OPENSTACK_SSL_CACERT` |
+| `[tls] ca_file` | unset (system store) | PEM bundle for a cloud signed by a private CA. A file without a usable certificate makes every connection fail (with `verify = false` it is only logged). | `OPENSTACK_SSL_CACERT` |
 | `[tls] verify` | `true` | `false` disables certificate checks: test clouds only. | `OPENSTACK_SSL_NO_VERIFY` |
 | `[session] revoke_on_logout` | `true` | Keystone revokes the token on logout (`DELETE /v3/auth/tokens`, sent only with `[writes] mode = "on"`). The server forgets the token in every mode. | `TOKEN_DELETION_DISABLED` (inverted) |
 | `[session] timeout_minutes` | `60` | A sign-in lasts at most this long, even if the token lives longer. | `SESSION_TIMEOUT` |

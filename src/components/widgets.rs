@@ -322,8 +322,8 @@ pub fn age_since(lang: crate::i18n::Lang, rfc3339: &str) -> String {
 
 /// Seconds from an RFC 3339 timestamp to now; `None` if it doesn't parse.
 fn seconds_since(rfc3339: &str) -> Option<i64> {
-    let t = chrono::DateTime::parse_from_rfc3339(rfc3339).ok()?;
-    Some((chrono::Utc::now() - t.with_timezone(&chrono::Utc)).num_seconds())
+    let t: jiff::Timestamp = rfc3339.parse().ok()?;
+    Some(jiff::Timestamp::now().duration_since(t).as_secs())
 }
 
 /// An age for a table cell: each unit in a `nowrap` span, the comma kept with
@@ -352,9 +352,8 @@ pub fn age_cell_since(lang: crate::i18n::Lang, rfc3339: &str) -> AnyView {
 /// zone; they are UTC), so a reader in another zone doesn't take them for
 /// local time.
 pub fn utc_time(v: &str) -> String {
-    let utc = v.ends_with('Z')
-        || v.ends_with("+00:00")
-        || chrono::NaiveDateTime::parse_from_str(v, "%Y-%m-%dT%H:%M:%S%.f").is_ok();
+    let utc =
+        v.ends_with('Z') || v.ends_with("+00:00") || jiff::civil::DateTime::strptime("%Y-%m-%dT%H:%M:%S%.f", v).is_ok();
     if utc {
         format!("{} UTC", short_time(v))
     } else {
@@ -362,11 +361,9 @@ pub fn utc_time(v: &str) -> String {
     }
 }
 
-/// Short, readable timestamp: `2026-09-14 10:22`.
+/// Short, readable timestamp: `2026-09-14 10:22`, in the value's own offset (no conversion).
 pub fn short_time(rfc3339: &str) -> String {
-    chrono::DateTime::parse_from_rfc3339(rfc3339)
-        .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
-        .unwrap_or_else(|_| rfc3339.replace('T', " ").chars().take(16).collect())
+    rfc3339.replace('T', " ").chars().take(16).collect()
 }
 
 // ---------------------------------------------------------------------------

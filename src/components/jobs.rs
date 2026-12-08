@@ -316,7 +316,7 @@ thread_local! {
 
 /// Milliseconds since the epoch (the browser's clock in the page).
 fn now_ms() -> f64 {
-    chrono::Utc::now().timestamp_millis() as f64
+    jiff::Timestamp::now().as_millisecond() as f64
 }
 
 /// Where an image upload is.

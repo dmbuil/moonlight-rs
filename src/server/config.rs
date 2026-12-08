@@ -63,9 +63,9 @@ pub struct Config {
     /// `[tls] verify`: check the cloud's certificates.
     pub verify_tls: bool,
     /// `[session]`.
-    pub session_timeout: chrono::Duration,
+    pub session_timeout: jiff::SignedDuration,
     /// A token this close to expiring counts as expired (`token_margin_seconds`).
-    pub token_margin: chrono::Duration,
+    pub token_margin: jiff::SignedDuration,
     /// Days before a password expires to start warning; `None` = never warn.
     pub password_expiry_warning_days: Option<u32>,
     /// `[login]`: what the login page shows (sent to the browser).

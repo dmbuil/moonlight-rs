@@ -296,7 +296,7 @@ impl AccessRule {
 /// today, both combine; neither = never. All in UTC, like `now` (the current UTC
 /// time). The result must be later than `now`: "today" alone, or a time that
 /// already passed, would be in the past. Returns `YYYY-MM-DDTHH:MM:SS`.
-pub fn app_credential_expiry(date: &str, time: &str, now: chrono::NaiveDateTime) -> Result<Option<String>, String> {
+pub fn app_credential_expiry(date: &str, time: &str, now: jiff::civil::DateTime) -> Result<Option<String>, String> {
     let today = now.date();
     let (date, time) = (date.trim(), time.trim());
     if date.is_empty() && time.is_empty() {
@@ -305,24 +305,24 @@ pub fn app_credential_expiry(date: &str, time: &str, now: chrono::NaiveDateTime)
     let d = if date.is_empty() {
         today
     } else {
-        chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| format!("not a date (YYYY-MM-DD): {date}"))?
+        jiff::civil::Date::strptime("%Y-%m-%d", date).map_err(|_| format!("not a date (YYYY-MM-DD): {date}"))?
     };
     let t = if time.is_empty() {
-        chrono::NaiveTime::MIN
+        jiff::civil::Time::MIN
     } else {
-        chrono::NaiveTime::parse_from_str(time, "%H:%M")
-            .or_else(|_| chrono::NaiveTime::parse_from_str(time, "%H:%M:%S"))
+        jiff::civil::Time::strptime("%H:%M", time)
+            .or_else(|_| jiff::civil::Time::strptime("%H:%M:%S", time))
             .map_err(|_| format!("not a time (HH:MM): {time}"))?
     };
-    let at = d.and_time(t);
+    let at = d.to_datetime(t);
     if at <= now {
         return Err(format!(
             "the expiration ({} UTC) must be later than now ({} UTC)",
-            at.format("%Y-%m-%d %H:%M"),
-            now.format("%Y-%m-%d %H:%M")
+            at.strftime("%Y-%m-%d %H:%M"),
+            now.strftime("%Y-%m-%d %H:%M")
         ));
     }
-    Ok(Some(at.format("%Y-%m-%dT%H:%M:%S").to_string()))
+    Ok(Some(at.strftime("%Y-%m-%dT%H:%M:%S").to_string()))
 }
 
 #[cfg(test)]
@@ -332,10 +332,7 @@ mod app_credential_tests {
     #[test]
     fn expiry_follows_horizon() {
         // 20:20 UTC, the moment of the browser test (21:20 in Madrid).
-        let now = chrono::NaiveDate::from_ymd_opt(2026, 10, 26)
-            .unwrap()
-            .and_hms_opt(20, 20, 0)
-            .unwrap();
+        let now = jiff::civil::date(2026, 10, 26).at(20, 20, 0, 0);
         assert_eq!(app_credential_expiry("", "", now), Ok(None), "never expires");
         assert_eq!(
             app_credential_expiry("2026-12-31", "", now).unwrap().as_deref(),
@@ -380,10 +377,7 @@ mod app_credential_tests {
 
     #[test]
     fn secret_expiry_is_flagged_30_days_ahead() {
-        let now = chrono::NaiveDate::from_ymd_opt(2026, 10, 27)
-            .unwrap()
-            .and_hms_opt(12, 0, 0)
-            .unwrap();
+        let now = jiff::civil::date(2026, 10, 27).at(12, 0, 0, 0);
         assert_eq!(expiry(None, now), Expiry::Never);
         assert_eq!(
             expiry(Some("2026-10-27T11:59:00"), now),

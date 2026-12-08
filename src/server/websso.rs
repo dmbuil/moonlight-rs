@@ -28,8 +28,8 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
 use cookie::{Cookie, CookieJar, Key, SameSite};
+use jiff::Timestamp;
 
 /// Moonlight's path that Keystone posts the token to. With `[session]
 /// public_url`'s origin in front, it is the `origin` Keystone checks against
@@ -184,9 +184,9 @@ pub fn is_callback(method: &http::Method, path: &str, enabled: bool) -> bool {
 }
 
 /// `Set-Cookie` of a new nonce for `choice`, valid until `now + NONCE_SECONDS`.
-pub fn nonce_cookie(key: &Key, now: DateTime<Utc>, choice: &str) -> String {
+pub fn nonce_cookie(key: &Key, now: Timestamp, choice: &str) -> String {
     let nonce = serde_json::to_string(&Nonce {
-        expires: now.timestamp() + NONCE_SECONDS,
+        expires: now.as_second() + NONCE_SECONDS,
         choice: choice.into(),
     })
     .expect("nonce serialises");
@@ -213,7 +213,7 @@ fn nonce_attrs(c: cookie::CookieBuilder<'static>) -> cookie::CookieBuilder<'stat
 /// The nonce in `cookie_header` if it decrypts under `key` and has not
 /// expired: the hash of the cookie value (the key for the replay check) and
 /// the choice it was issued for.
-pub fn valid_nonce(cookie_header: &str, key: &Key, now: DateTime<Utc>) -> Option<(String, String)> {
+pub fn valid_nonce(cookie_header: &str, key: &Key, now: Timestamp) -> Option<(String, String)> {
     let raw = Cookie::split_parse(cookie_header.to_owned())
         .flatten()
         .find(|c| c.name() == NONCE_COOKIE)?
@@ -222,7 +222,7 @@ pub fn valid_nonce(cookie_header: &str, key: &Key, now: DateTime<Utc>) -> Option
     jar.add_original(raw.clone());
     let plain = jar.private(key).get(NONCE_COOKIE)?;
     let nonce: Nonce = serde_json::from_str(plain.value()).ok()?;
-    (nonce.expires > now.timestamp()).then(|| (super::os::hash_key(&["websso-nonce", raw.value()]), nonce.choice))
+    (nonce.expires > now.as_second()).then(|| (super::os::hash_key(&["websso-nonce", raw.value()]), nonce.choice))
 }
 
 /// Keystone's auto-submitting form sends `Origin: <keystone>`, or `null` when
@@ -280,7 +280,7 @@ pub async fn start(
             (
                 [(
                     http::header::SET_COOKIE,
-                    nonce_cookie(&st.cookie_key, Utc::now(), choice),
+                    nonce_cookie(&st.cookie_key, Timestamp::now(), choice),
                 )],
                 Redirect::to(&url),
             )
@@ -325,7 +325,7 @@ pub async fn callback(
         .filter_map(|v| v.to_str().ok())
         .collect::<Vec<_>>()
         .join("; ");
-    let nonce = valid_nonce(&cookies, &st.cookie_key, Utc::now());
+    let nonce = valid_nonce(&cookies, &st.cookie_key, Timestamp::now());
     // `get_with` is atomic: of two requests with the same nonce, one inserts.
     let fresh = match &nonce {
         Some((n, _)) => {
@@ -484,7 +484,7 @@ mod tests {
     #[test]
     fn the_nonce_cookie_comes_back_cross_site_and_is_valid_ten_minutes() {
         let key = Key::generate();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let set = nonce_cookie(&key, now, "oidc");
         assert!(set.starts_with("__Host-ml_sso="));
         for attr in ["HttpOnly", "SameSite=None", "Secure", "Path=/", "Max-Age=600"] {
@@ -495,9 +495,16 @@ mod tests {
             choice, "oidc",
             "the choice travels in the nonce: Keystone's POST doesn't say it"
         );
-        assert!(valid_nonce(&sent(&set), &key, now + chrono::Duration::seconds(NONCE_SECONDS - 1)).is_some());
+        assert!(
+            valid_nonce(
+                &sent(&set),
+                &key,
+                now + jiff::SignedDuration::from_secs(NONCE_SECONDS - 1)
+            )
+            .is_some()
+        );
         assert_eq!(
-            valid_nonce(&sent(&set), &key, now + chrono::Duration::seconds(NONCE_SECONDS)),
+            valid_nonce(&sent(&set), &key, now + jiff::SignedDuration::from_secs(NONCE_SECONDS)),
             None,
             "expired"
         );
@@ -513,7 +520,7 @@ mod tests {
     #[test]
     fn a_missing_forged_or_foreign_key_nonce_is_refused() {
         let key = Key::generate();
-        let now = Utc::now();
+        let now = Timestamp::now();
         assert_eq!(
             valid_nonce("", &key, now),
             None,

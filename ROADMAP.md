@@ -161,7 +161,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 146 | ✅ 🐞 FIX: deleting a resource from its own detail page goes back to the list, not to *This resource does not exist* | — | S | — |
 | 147 | ✅ *Launch Instance* redesign: evenly spaced stepper, fields sized to their content, a *Metadata* step, Mística controls | — | L | 143 |
 | 148 | ✅ The other multi-step wizards (*Create Load Balancer*, *Create Network*…) laid out as *Launch Instance* | P3 | L | 147 |
-| 149 | Upgrade `openstack_sdk` from 0.22.8 to 0.24 | P2 | M | — |
+| 149 | ✅ Upgrade `openstack_sdk` from 0.22.8 to 0.24 | — | M | — |
 | 150 | Key Manager on the SDK's own module (`openstack-sdk-key-manager`), once upstream completes it | P3 | M | 149, 55, 58, 75 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
@@ -198,7 +198,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 53, 55, 54, 56, 57, 60, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 78, 80, 81, 82, 83, 84,
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
-138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147**.
+138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10074,6 +10074,25 @@ the practices say.
 
 ## 149. Upgrade `openstack_sdk` from 0.22.8 to 0.24
 
+> ✅ **Done.** 2026-12-08, version 1.0.21. The user signed in by password on the test cloud.
+> WebSSO and TOTP sign-ins were not tried; WebSSO reads the token with the same code
+> (`os::login_result`).
+>
+> - `openstack_sdk` 0.24 with `key_manager` off, `json-patch` 5 (the SDK's), `jiff` 1 in place of
+>   `chrono` in Moonlight's own code (the open question: done in the same change).
+> - SDK changes that reached the code: Glance's import is now `image::import_26` (typed method
+>   name, `id`), and a token's expiry is `TokenTimestamp` (`os::token_expiry`). Barbican uses
+>   `ServiceType::KeyManager`; endpoint resolution is unchanged.
+> - Compared the generated modules and the core, auth and TLS code of both releases: microversion
+>   negotiation and discovery are unchanged. A `ca_file` with no usable certificate now fails.
+> - `chrono` is still in the tree: `openstack_sdk` 0.24 requires
+>   `openstack-sdk-auth-oidcaccesstoken` 0.22 (no 0.24 release), so RUSTSEC-2026-0543 stays in
+>   `deny.toml`. That plugin is built on the old auth core; Moonlight doesn't use it.
+> - Verified: both clippy variants and both `cargo doc` variants clean, 714 tests, `cargo deny
+>   check` ok. On the test cloud, reads only: 45 list and detail pages returned 200 with no error
+>   (Barbican included), a session cookie from the previous build was accepted, and the date and
+>   time pickers of *Create Application Credential* work (not submitted).
+
 **Goal.** Run on the current SDK (gtema/openstack). 0.24.0, released on 2026-12-07, fixes the
 loading of CA files (PEM or DER, failing loudly) and starts a Key Manager integration (item
 150). Nothing changes for users.
@@ -10128,10 +10147,11 @@ changelog at each SDK upgrade), or adopt call by call as each one proves right.
 ## Also pending (from the PoC)
 
 - Keep an eye on two advisories silenced in `deny.toml` on 2026-12-02; drop each entry as soon
-  as an upgrade allows it. RUSTSEC-2026-0543: `chrono` is unmaintained, no safe version; it comes
-  from Moonlight and from `openstack_sdk`, so watch the SDK's releases. RUSTSEC-2026-0620:
-  `curve25519-dalek` 4.1.3 (via `ssh-key` → `ed25519-dalek`) is wrong on AVX-512 when built with
-  nightly Rust only, so never ship a nightly build while it is there; watch `ssh-key` releases.
+  as an upgrade allows it. RUSTSEC-2026-0543: `chrono` is unmaintained, no safe version; since
+  item 149 it comes only from `openstack-sdk-auth-oidcaccesstoken` 0.22, which `openstack_sdk`
+  0.24 still requires, so watch the SDK's releases. RUSTSEC-2026-0620: `curve25519-dalek` 4.1.3
+  (via `ssh-key` → `ed25519-dalek`) is wrong on AVX-512 when built with nightly Rust only, so
+  never ship a nightly build while it is there; watch `ssh-key` releases.
 - Validate `MOONLIGHT_WRITES=on` end to end on DevStack or a lab project.
 - OIDC login (Keystone WebSSO, Horizon's `WEBSSO_*` settings): item 80. Token renewal: item 77, discarded.
 - The login page's `<Title text=…>` closure (`pages/login.rs`) sometimes panics during SSR

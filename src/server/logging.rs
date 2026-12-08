@@ -82,7 +82,7 @@ fn appender(path: &Path, log: &Log) -> Result<RollingFileAppender, String> {
         Rotation::Daily => rolling::Rotation::DAILY,
     };
     if !log.keep_current() {
-        let current = dir.join(current_name(name, log.rotation, chrono::Utc::now()));
+        let current = dir.join(current_name(name, log.rotation, jiff::Timestamp::now()));
         match std::fs::remove_file(&current) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                 return Err(err(format!("can't start {} empty: {e}", current.display())));
@@ -117,11 +117,11 @@ fn appender(path: &Path, log: &Log) -> Result<RollingFileAppender, String> {
 
 /// The file `tracing-appender` writes now: the prefix alone with `never`, else
 /// the prefix and the UTC period (its own date formats).
-fn current_name(prefix: &str, rotation: Rotation, now: chrono::DateTime<chrono::Utc>) -> String {
+fn current_name(prefix: &str, rotation: Rotation, now: jiff::Timestamp) -> String {
     match rotation {
         Rotation::Never => prefix.to_string(),
-        Rotation::Daily => format!("{prefix}.{}", now.format("%Y-%m-%d")),
-        Rotation::Hourly => format!("{prefix}.{}", now.format("%Y-%m-%d-%H")),
+        Rotation::Daily => format!("{prefix}.{}", now.strftime("%Y-%m-%d")),
+        Rotation::Hourly => format!("{prefix}.{}", now.strftime("%Y-%m-%d-%H")),
     }
 }
 
@@ -241,7 +241,7 @@ mod tests {
         let [(name, text, _)] = files.as_slice() else {
             panic!("one file expected: {files:?}")
         };
-        let date = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let date = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
         assert_eq!(name, &format!("m.log.{date}"), "daily rotation by default");
         let line: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
         assert_eq!(
@@ -281,7 +281,7 @@ mod tests {
     fn a_restart_keeps_the_current_file_unless_keep_is_off() {
         // With one file allowed, tracing-appender deleted the current
         // file on every start; the log then only had lines since the last restart.
-        let today = current_name("m.log", Rotation::Daily, chrono::Utc::now());
+        let today = current_name("m.log", Rotation::Daily, jiff::Timestamp::now());
         for rotation in [Rotation::Daily, Rotation::Never] {
             let t = Tmp::new(&format!("restart-{rotation:?}"));
             let name = if rotation == Rotation::Never {
@@ -340,11 +340,7 @@ mod tests {
             "newest two of this log; other files untouched"
         );
         assert_eq!(
-            current_name(
-                "m.log",
-                Rotation::Hourly,
-                chrono::DateTime::from_timestamp(0, 0).unwrap()
-            ),
+            current_name("m.log", Rotation::Hourly, jiff::Timestamp::UNIX_EPOCH),
             "m.log.1970-01-01-00"
         );
     }

@@ -112,13 +112,7 @@ pub const SINCE_EVER: &str = "1970-01-01T00:00:00Z";
 /// in which only servers that changed show, live ones included; `0` turns the toggle off for
 /// them. A server Nova never updated has no `updated_at` and is missed even from the epoch,
 /// which doesn't happen to a server that ever booted.
-pub fn deleted_since(
-    list: PagedList,
-    q: &ListQuery,
-    admin: bool,
-    days: u32,
-    now: chrono::DateTime<chrono::Utc>,
-) -> Option<String> {
+pub fn deleted_since(list: PagedList, q: &ListQuery, admin: bool, days: u32, now: jiff::Timestamp) -> Option<String> {
     if !q.deleted || list != PagedList::Instances {
         return None;
     }
@@ -129,10 +123,10 @@ pub fn deleted_since(
         return None;
     }
     let since = now
-        .checked_sub_signed(chrono::Duration::days(i64::from(days)))
+        .checked_sub(jiff::SignedDuration::from_hours(24 * i64::from(days)))
         .map_or_else(
-            || SINCE_EVER.to_string(),
-            |t| t.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            |_| SINCE_EVER.to_string(),
+            |t| t.strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
         );
     Some(since)
 }
@@ -655,8 +649,7 @@ mod tests {
 
     #[test]
     fn show_deleted_asks_nova_for_changes_since() {
-        use chrono::TimeZone;
-        let now = chrono::Utc.with_ymd_and_hms(2026, 11, 16, 10, 30, 0).unwrap();
+        let now: jiff::Timestamp = "2026-11-16T10:30:00Z".parse().unwrap();
         let on = ListQuery {
             deleted: true,
             ..Default::default()

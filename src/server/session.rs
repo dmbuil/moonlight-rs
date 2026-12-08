@@ -1,10 +1,10 @@
 //! The session lives entirely in an encrypted, HttpOnly cookie (AES-GCM via
 //! the `cookie` crate's private jar). The server keeps no per-user state.
 
-use chrono::{DateTime, Utc};
 use cookie::{Cookie, CookieJar, Key, SameSite};
 use http::HeaderValue;
 use http::header::{COOKIE, SET_COOKIE};
+use jiff::{SignedDuration, Timestamp};
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -28,7 +28,7 @@ pub fn cookie_name(secure: bool) -> &'static str {
 pub struct Session {
     /// Unscoped Keystone token: rescoped per project on demand.
     pub token: String,
-    pub expires_at: DateTime<Utc>,
+    pub expires_at: Timestamp,
     pub user_id: String,
     pub user: String,
     pub domain: String,
@@ -38,10 +38,10 @@ pub struct Session {
     /// When the user signed in: `[session] timeout_minutes` counts from here.
     /// Required: a cookie from before this field no longer decodes
     /// and signs out once; a default of "now" made it never time out.
-    pub logged_in_at: DateTime<Utc>,
+    pub logged_in_at: Timestamp,
     /// Keystone's `password_expires_at`, for the expiry warning.
     #[serde(default)]
-    pub password_expires_at: Option<DateTime<Utc>>,
+    pub password_expires_at: Option<Timestamp>,
     /// Identity › Domains' *Set Domain Context*: `(id, name)` scoping the
     /// identity lists instead of the user's own domain.
     #[serde(default)]
@@ -85,27 +85,27 @@ impl std::fmt::Debug for Session {
 
 impl Session {
     /// The sign-in ends with the token or after `timeout`, whichever comes first.
-    pub fn ends_at(&self, timeout: chrono::Duration) -> DateTime<Utc> {
+    pub fn ends_at(&self, timeout: SignedDuration) -> Timestamp {
         self.expires_at.min(self.logged_in_at + timeout)
     }
 
     /// `margin` keeps a request from starting with a dying token.
-    pub fn is_expired(&self, now: DateTime<Utc>, timeout: chrono::Duration, margin: chrono::Duration) -> bool {
+    pub fn is_expired(&self, now: Timestamp, timeout: SignedDuration, margin: SignedDuration) -> bool {
         self.ends_at(timeout) <= now + margin
     }
 
     /// Days until the password expires, when that is within `warn_days`.
-    pub fn password_warning(&self, now: DateTime<Utc>, warn_days: Option<u32>) -> Option<i64> {
-        let days = (self.password_expires_at? - now).num_days();
+    pub fn password_warning(&self, now: Timestamp, warn_days: Option<u32>) -> Option<i64> {
+        let days = self.password_expires_at?.duration_since(now).as_hours() / 24;
         (days <= i64::from(warn_days?)).then_some(days.max(0))
     }
 }
 
 /// Encrypts the session into a `Set-Cookie` header value.
 /// The cookie lives until `ends_at`.
-pub fn encode(session: &Session, key: &Key, secure: bool, ends_at: DateTime<Utc>) -> String {
+pub fn encode(session: &Session, key: &Key, secure: bool, ends_at: Timestamp) -> String {
     let json = serde_json::to_string(session).expect("session serialises");
-    let max_age = (ends_at - Utc::now()).num_seconds().max(0);
+    let max_age = ends_at.duration_since(Timestamp::now()).as_secs().max(0);
     let mut jar = CookieJar::new();
     jar.private_mut(key).add(
         Cookie::build((cookie_name(secure), json))
@@ -189,7 +189,15 @@ pub fn from_headers(headers: &http::HeaderMap) -> Option<Session> {
 /// The session, or a redirect to the login page.
 pub fn require() -> Result<Session, AppError> {
     match current() {
-        Some(s) if !s.is_expired(Utc::now(), state().config.session_timeout, state().config.token_margin) => Ok(s),
+        Some(s)
+            if !s.is_expired(
+                Timestamp::now(),
+                state().config.session_timeout,
+                state().config.token_margin,
+            ) =>
+        {
+            Ok(s)
+        }
         _ => {
             leptos_axum::redirect("/login");
             // During an SSR render `redirect` only adds the Location header. Only
@@ -345,14 +353,14 @@ mod tests {
     fn sample() -> Session {
         Session {
             token: "gAAAAAB-secret-token".into(),
-            expires_at: Utc::now() + chrono::Duration::hours(1),
+            expires_at: Timestamp::now() + SignedDuration::from_hours(1),
             user_id: "u1".into(),
             user: "admin2".into(),
             domain: "Default".into(),
             project_id: "p1".into(),
             project_name: "Proyecto A".into(),
             region: Some("es-central-1".into()),
-            logged_in_at: Utc::now(),
+            logged_in_at: Timestamp::now(),
             password_expires_at: None,
             domain_context: None,
             websso: None,
@@ -443,9 +451,9 @@ mod tests {
 
     #[test]
     fn expiry_has_a_safety_margin_and_a_session_timeout() {
-        let (min, sec) = (chrono::Duration::minutes, chrono::Duration::seconds);
+        let (min, sec) = (SignedDuration::from_mins, SignedDuration::from_secs);
         let mut s = sample();
-        let now = Utc::now();
+        let now = Timestamp::now();
         s.logged_in_at = now;
         s.expires_at = now + sec(30);
         assert!(s.is_expired(now, min(60), sec(60)), "inside the margin");
@@ -468,6 +476,19 @@ mod tests {
             .retain(|k, _| k != "password_expires_at" && k != "domain_context");
         let s: Session = serde_json::from_value(v).unwrap();
         assert!(s.password_expires_at.is_none() && s.domain_context.is_none());
+    }
+
+    #[test]
+    fn cookie_times_written_by_chrono_still_decode() {
+        // Sessions outlive an upgrade: earlier builds wrote `chrono`'s RFC 3339 form.
+        let mut v = serde_json::to_value(sample()).unwrap();
+        v["expires_at"] = "2026-12-08T10:30:00.123456789Z".into();
+        v["password_expires_at"] = "2027-01-01T00:00:00Z".into();
+        let s: Session = serde_json::from_value(v).unwrap();
+        assert_eq!(
+            (s.expires_at.as_second(), s.password_expires_at.map(|t| t.to_string())),
+            (1_796_725_800, Some("2027-01-01T00:00:00Z".to_string()))
+        );
     }
 
     #[test]
@@ -527,10 +548,10 @@ mod tests {
 
     #[test]
     fn password_warning_only_inside_the_threshold() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut s = sample();
         assert_eq!(s.password_warning(now, Some(7)), None, "no expiry date");
-        s.password_expires_at = Some(now + chrono::Duration::days(3) + chrono::Duration::hours(1));
+        s.password_expires_at = Some(now + SignedDuration::from_hours(3 * 24 + 1));
         assert_eq!(s.password_warning(now, Some(7)), Some(3));
         assert_eq!(s.password_warning(now, Some(2)), None);
         assert_eq!(s.password_warning(now, None), None, "warning disabled (default)");
