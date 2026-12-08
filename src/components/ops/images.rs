@@ -235,15 +235,17 @@ fn create_image_form(
     } else {
         "private".into()
     };
-    let mut sources = vec![("none".to_string(), tr(K::ImageSourceNone))];
+    // The first one offered is preselected: *File*, then *URL*, then no data.
+    let mut sources = Vec::new();
     // *File*: `[images] upload`, whatever the cloud, since the upload is plain Glance.
     if img.upload != ImageUpload::Off {
-        sources.insert(0, ("file".to_string(), tr(K::ImageSourceFile)));
+        sources.push(("file".to_string(), tr(K::ImageSourceFile)));
     }
     // Glance rejects `web-download` when the method is off (`GET /v2/info/import`).
     if img.allow_location && url_import {
-        sources.insert(0, ("url".to_string(), tr(K::ImageSourceUrl)));
+        sources.push(("url".to_string(), tr(K::ImageSourceUrl)));
     }
+    sources.push(("none".to_string(), tr(K::ImageSourceNone)));
     let first_source = sources[0].0.clone();
     let visibilities: Vec<(String, String)> = vis
         .iter()
@@ -621,7 +623,7 @@ mod tests {
         );
         assert_eq!(
             source_values(&d(&with(ImageUpload::Direct, true), true)),
-            ["url", "file", "none"]
+            ["file", "url", "none"]
         );
         assert_eq!(
             source_values(&d(&with(ImageUpload::Proxy, true), false)),
