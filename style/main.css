@@ -732,6 +732,22 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 /* Floating label: the box is 56px tall and the label, after the control, rises when it has focus
    or text (`placeholder=" "`). */
 .float-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* Firewall traffic directions (components/flow.rs): the diagram and the arrow before a policy. */
+.flow-in { --flow: var(--accent); color: var(--flow); }
+.flow-out { --flow: light-dark(#7A3FBF, #C49BF0); color: var(--flow); }
+.flow-arrow { flex: none; }
+.wizard-pane > .field.led > small { margin-left: 36px; }
+.wizard-pane > .flow-figure { grid-column: 1 / -1; justify-self: center; width: 100%; max-width: 640px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+.flow-node { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; text-align: center; font-size: 14px; }
+.flow-node > span { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.flow-device { border-color: var(--control); font-weight: 500; }
+.flow-icon { color: var(--ink-2); }
+.flow-ways { display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.flow-way { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; font-weight: 500; }
+.flow-way i { position: relative; align-self: stretch; height: 2px; background: var(--flow); }
+.flow-way i::after { content: ""; position: absolute; top: -4px; border: 5px solid transparent; }
+.flow-way.flow-in i::after { right: 0; border-left-color: var(--flow); border-right: 0; }
+.flow-way.flow-out i::after { left: 0; border-right-color: var(--flow); border-left: 0; }
 .float { position: relative; flex: 0 1 auto; min-width: 0; width: 100%; }
 .field .float > input { width: 100%; height: 56px; padding: 22px 15px 4px; }
 .field .float > label { position: absolute; left: 16px; top: 18px; max-width: calc(100% - 32px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--ink-2); pointer-events: none; transform-origin: 0 0; transition: transform var(--motion) var(--ease); }

@@ -243,6 +243,9 @@ Layout and controls:
 - Several picks show as numbered chips, dragged (mouse or finger) or moved with the arrow keys,
   also where order changes nothing (security groups), so such steps behave alike.
 - Show only what applies to the current choices (`when`, `show_if`).
+- A choice that is easy to get backwards gets a diagram over its step (`Step::figure`) and the
+  matching mark beside its field (`Field::lead`), as *Create Firewall Group*'s ingress and
+  egress (`components/flow.rs`).
 - Long lists get filter chips. Groupings that depend on a cloud's naming come from
   `moonlight.conf`, empty by default; a filter that would match nothing has no chip.
 - Reuse the editor another dialog has (metadata: *Add from catalog* and *Add custom*, as in

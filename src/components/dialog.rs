@@ -12,6 +12,7 @@ use leptos_router::location::Url;
 
 use crate::api::{get_choices, list_metadata_options, run_action};
 use crate::components::controls::{Counter, RadioStyle, Radios};
+use crate::components::flow::{FirewallFlow, Flow, FlowArrow};
 use crate::components::leave::Removal;
 use crate::components::pick::{PickList, PickTable};
 use crate::components::select::Combo;
@@ -233,6 +234,8 @@ pub struct Field {
     pub floating: bool,
     /// The unit shown at the end of a [`Field::floating`] box (`GB`).
     pub suffix: Option<&'static str>,
+    /// A traffic direction arrow before a [`Field::floating`] box ([`Field::lead`]).
+    pub lead: Option<Flow>,
 }
 
 impl Field {
@@ -267,6 +270,7 @@ impl Field {
             look: None,
             floating: false,
             suffix: None,
+            lead: None,
         }
     }
     /// One-line text.
@@ -403,6 +407,11 @@ impl Field {
     /// Puts the label inside the box ([`Field::floating`]); text, number and select fields.
     pub fn floating(mut self) -> Self {
         self.floating = true;
+        self
+    }
+    /// Draws the arrow of `flow` before a floating box (a firewall policy's direction).
+    pub fn lead(mut self, flow: Flow) -> Self {
+        self.lead = Some(flow);
         self
     }
     /// Shows `unit` at the end of a floating box.
@@ -563,6 +572,15 @@ pub struct Step {
     /// Steps can be switched off (e.g. *Subnet* when no subnet is created);
     /// their fields are then neither validated nor submitted.
     pub enabled: Option<fn(&Vals) -> bool>,
+    /// A diagram over the step's fields.
+    pub figure: Option<Figure>,
+}
+
+/// The diagrams a [`Step`] can show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Figure {
+    /// Which way ingress and egress run ([`FirewallFlow`]).
+    FirewallFlow,
 }
 
 impl Step {
@@ -574,7 +592,13 @@ impl Step {
             fields: fields.to_vec(),
             required: false,
             enabled: None,
+            figure: None,
         }
+    }
+    /// Shows `figure` over the step's fields.
+    pub fn figure(mut self, figure: Figure) -> Self {
+        self.figure = Some(figure);
+        self
     }
     /// Help text shown at the top of the step.
     pub fn help(mut self, h: impl Into<String>) -> Self {
@@ -1369,6 +1393,9 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                                     // The step's title over its help: the stepper's labels hide on a phone.
                                     {move || wizard.then(|| { let h = steps.with_value(|st| st[step.get()].title.clone()); view! { <h3 class="step-title">{h}</h3> } })}
                                     {move || wizard.then(|| steps.with_value(|st| st[step.get()].help.clone()).map(|h| view! { <p class="step-help">{h}</p> }))}
+                                    {move || wizard.then(|| steps.with_value(|st| st[step.get()].figure).map(|f| match f {
+                                        Figure::FirewallFlow => view! { <FirewallFlow/> },
+                                    }))}
                                     {fields.iter().cloned().map(|f| {
                                         let name = f.name;
                                         let in_step = Signal::derive(move || !wizard || step_of(name) == Some(step.get()));
@@ -1830,7 +1857,8 @@ fn FieldView(
         let unit = field
             .suffix
             .map(|u| view! { <span class="suffix" aria-hidden="true">{u}</span> });
-        let boxed = view! { <div class="float-row"><div class="float" class:has-suffix=field.suffix.is_some()>{control}{label_view}{unit}</div>{tip}</div> };
+        let lead = field.lead.map(|flow| view! { <FlowArrow flow=flow/> });
+        let boxed = view! { <div class="float-row">{lead}<div class="float" class:has-suffix=field.suffix.is_some()>{control}{label_view}{unit}</div>{tip}</div> };
         (None, boxed.into_any())
     } else {
         let head = match tip {
@@ -1843,8 +1871,9 @@ fn FieldView(
     let class = field
         .width
         .map_or_else(|| "field".to_string(), |w| format!("field {}", w.class()));
+    let led = field.lead.is_some();
     view! {
-        <div class=class class:short=short class:half=half class:quarter=quarter class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
+        <div class=class class:led=led class:short=short class:half=half class:quarter=quarter class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
             {label_view}
             {control}
             {help.map(|h| view! { <small class="muted" style:display=move || if help_for.is_none_or(|v| get() == v) { "" } else { "none" }>{h}</small> })}

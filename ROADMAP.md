@@ -10015,6 +10015,16 @@ dark, at 1440px and phone width.
 > variants clean, `cargo nextest` 708/708, and in the browser, nothing submitted: steps 1 and 2
 > in Spanish dark (URL, file, none, AMI), Admin step 2, and light theme on a 390px viewport (no
 > sideways overflow). **Not checked:** picking a file, step 3, English.
+>
+> Slice 5 built (1.0.17): *Create Firewall Group* (`firewall.rs`). Mockup
+> `new-branding/mockup/firewall-wizard.html`, as the user shaped it: three steps, *Firewall
+> Group* (admin state switch, name, description), *Policies* and *Ports*. *Policies* has a
+> centred diagram with the Heat icons (`components/flow.rs`, `Step::figure`), then ingress and
+> egress on one line, each with a direction arrow (`Field::lead`) and, instead of the (i), a
+> longer line with an example (allowed in `LONG_FOOTNOTES`). *Ports*, *Add Port* and *Add
+> Policy*'s rules are `Look::List`. *Edit Firewall Group* is unchanged (keeps the (i)).
+> Requests unchanged. Verified: both clippy variants clean, `cargo nextest` 709/709.
+> **Not checked:** the built dialogs in the browser.
 
 **Goal.** Every multi-step wizard reads and behaves like *Launch Instance* (item 147): fields
 sized to their content, Mística's controls, one searchable list for picks. The agreed practices
