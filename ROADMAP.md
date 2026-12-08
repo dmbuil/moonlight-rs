@@ -10085,9 +10085,9 @@ the practices say.
 >   `ServiceType::KeyManager`; endpoint resolution is unchanged.
 > - Compared the generated modules and the core, auth and TLS code of both releases: microversion
 >   negotiation and discovery are unchanged. A `ca_file` with no usable certificate now fails.
-> - `chrono` is still in the tree: `openstack_sdk` 0.24 requires
->   `openstack-sdk-auth-oidcaccesstoken` 0.22 (no 0.24 release), so RUSTSEC-2026-0543 stays in
->   `deny.toml`. That plugin is built on the old auth core; Moonlight doesn't use it.
+> - `chrono` left the tree in 1.0.22: `openstack_sdk` 0.24 asks for
+>   `openstack-sdk-auth-oidcaccesstoken` "0.22", and its 0.22.9 is built on the new auth core
+>   (1.0.21 had locked 0.22.7 and kept the advisory ignored).
 > - Verified: both clippy variants and both `cargo doc` variants clean, 714 tests, `cargo deny
 >   check` ok. On the test cloud, reads only: 45 list and detail pages returned 200 with no error
 >   (Barbican included), a session cookie from the previous build was accepted, and the date and
@@ -10146,12 +10146,10 @@ changelog at each SDK upgrade), or adopt call by call as each one proves right.
 
 ## Also pending (from the PoC)
 
-- Keep an eye on two advisories silenced in `deny.toml` on 2026-12-02; drop each entry as soon
-  as an upgrade allows it. RUSTSEC-2026-0543: `chrono` is unmaintained, no safe version; since
-  item 149 it comes only from `openstack-sdk-auth-oidcaccesstoken` 0.22, which `openstack_sdk`
-  0.24 still requires, so watch the SDK's releases. RUSTSEC-2026-0620: `curve25519-dalek` 4.1.3
-  (via `ssh-key` → `ed25519-dalek`) is wrong on AVX-512 when built with nightly Rust only, so
-  never ship a nightly build while it is there; watch `ssh-key` releases.
+- `deny.toml` silences one advisory: RUSTSEC-2024-0436, `paste` is unmaintained, a build-time
+  proc-macro reached through Leptos's `either_of`; drop the entry when Leptos drops it. CI's
+  `cargo deny` doesn't check `loadtest/`, where `goose` still brings `chrono`
+  (`cargo deny --manifest-path loadtest/Cargo.toml check advisories`).
 - Validate `MOONLIGHT_WRITES=on` end to end on DevStack or a lab project.
 - OIDC login (Keystone WebSSO, Horizon's `WEBSSO_*` settings): item 80. Token renewal: item 77, discarded.
 - The login page's `<Title text=…>` closure (`pages/login.rs`) sometimes panics during SSR
