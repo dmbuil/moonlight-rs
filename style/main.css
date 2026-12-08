@@ -701,6 +701,9 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .foot-spacer { flex: 1; }
 
 /* One searchable list instead of the two tables (`pick::PickList`). */
+.pick-summary { margin: 0 0 8px; font-size: 14px; }
+.pick-summary > span { margin-right: 10px; padding: 2px 10px; border: 1px solid var(--control); border-radius: 999px; font-size: 12px; font-weight: 500; }
+.host-pill { margin-left: 8px; font-weight: 400; }
 .pick-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .pick-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .pick-list.nothing > :not(.pick-empty) { display: none; }

@@ -236,6 +236,17 @@ pub struct Field {
     pub suffix: Option<&'static str>,
     /// A traffic direction arrow before a [`Field::floating`] box ([`Field::lead`]).
     pub lead: Option<Flow>,
+    /// A line over a pick saying what it means as it stands ([`Field::summary`]).
+    pub summary: Option<Box<[Summary; 2]>>,
+    /// A [`Look::List`] also lists picked values its choices lack ([`Field::keep_unknown`]).
+    pub keep_unknown: bool,
+}
+
+/// A [`Field::summary`] line: a short tag and what it means.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Summary {
+    pub tag: String,
+    pub text: String,
 }
 
 impl Field {
@@ -271,6 +282,8 @@ impl Field {
             floating: false,
             suffix: None,
             lead: None,
+            summary: None,
+            keep_unknown: false,
         }
     }
     /// One-line text.
@@ -412,6 +425,18 @@ impl Field {
     /// Draws the arrow of `flow` before a floating box (a firewall policy's direction).
     pub fn lead(mut self, flow: Flow) -> Self {
         self.lead = Some(flow);
+        self
+    }
+    /// Shows `none` over the control while nothing is picked, `some` once something is
+    /// (a flavor with no projects is public).
+    pub fn summary(mut self, none: Summary, some: Summary) -> Self {
+        self.summary = Some(Box::new([none, some]));
+        self
+    }
+    /// Keeps a row for a picked value that is no longer among the choices (a deleted
+    /// project's flavor access), so it shows and can be unpicked.
+    pub fn keep_unknown(mut self) -> Self {
+        self.keep_unknown = true;
         self
     }
     /// Shows `unit` at the end of a floating box.
@@ -1764,7 +1789,12 @@ fn FieldView(
         }
         Kind::Pick { src, multi } => {
             let src2 = src.clone();
-            let options = Signal::derive(move || resolve(&src, values, choices));
+            let initial = if field.keep_unknown {
+                get_untracked_value(values, name)
+            } else {
+                String::new()
+            };
+            let options = Signal::derive(move || resolve(&src, values, choices).map(|l| with_unknown(l, &initial)));
             let set_kind = Signal::derive(move || values.with(|v| choice_set_for(&src2, v)));
             let blocked = Callback::new(move |c: Choice| {
                 block.as_ref().and_then(|b| values.with(|v| choices.with(|s| b(name, &c, v, s))))
@@ -1872,9 +1902,18 @@ fn FieldView(
         .width
         .map_or_else(|| "field".to_string(), |w| format!("field {}", w.class()));
     let led = field.lead.is_some();
+    let summary = field.summary.map(|lines| {
+        let [none, some] = *lines;
+        let (none, some) = (StoredValue::new(none), StoredValue::new(some));
+        move || {
+            let line = if get().is_empty() { none } else { some }.get_value();
+            view! { <p class="pick-summary" aria-live="polite"><span>{line.tag}</span>{line.text}</p> }
+        }
+    });
     view! {
         <div class=class class:led=led class:short=short class:half=half class:quarter=quarter class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
             {label_view}
+            {summary}
             {control}
             {help.map(|h| view! { <small class="muted" style:display=move || if help_for.is_none_or(|v| get() == v) { "" } else { "none" }>{h}</small> })}
             {error_view}

@@ -160,7 +160,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 145 | ✅ Plugins managed by admins only: everyone still uses what they offer (a QoS policy in a select), only admins get the panel and its writes | — | M | 5 |
 | 146 | ✅ 🐞 FIX: deleting a resource from its own detail page goes back to the list, not to *This resource does not exist* | — | S | — |
 | 147 | ✅ *Launch Instance* redesign: evenly spaced stepper, fields sized to their content, a *Metadata* step, Mística controls | — | L | 143 |
-| 148 | 🚧 The other multi-step wizards (*Create Load Balancer*, *Create Network*…) laid out as *Launch Instance* | P3 | L | 147 |
+| 148 | ✅ The other multi-step wizards (*Create Load Balancer*, *Create Network*…) laid out as *Launch Instance* | P3 | L | 147 |
 | 149 | Upgrade `openstack_sdk` from 0.22.8 to 0.24 | P2 | M | — |
 | 150 | Key Manager on the SDK's own module (`openstack-sdk-key-manager`), once upstream completes it | P3 | M | 149, 55, 58, 75 |
 
@@ -9949,7 +9949,7 @@ dark, at 1440px and phone width.
 
 ## 148. The other wizards, laid out as *Launch Instance*
 
-> 🚧 **In progress.** Slice 1 of 6 built: *Create Load Balancer* (`octavia.rs`), on branch
+> ✅ **Done** (six slices). Slice 1: *Create Load Balancer* (`octavia.rs`), on branch
 > `other-wizards-layout` (stacked on PR #33). Mockup approved by the user:
 > `new-branding/mockup/lb-wizard.html` (git-ignored; `git add -f`). Switches for every admin
 > state, *Create …* and *Advanced options* toggle and the pool TLS toggle; chips for the listener
@@ -10025,6 +10025,18 @@ dark, at 1440px and phone width.
 > Policy*'s rules are `Look::List`. *Edit Firewall Group* is unchanged (keeps the (i)).
 > Requests unchanged. Verified: both clippy variants clean, `cargo nextest` 709/709.
 > **Not checked:** the built dialogs in the browser.
+>
+> Slice 6 built (1.0.19): *Create Flavor* / *Edit Flavor* and *Create Host Aggregate*
+> (`admin_compute.rs`). Mockup `new-branding/mockup/compute-wizard.html`, approved with the
+> flavor ID empty by default (was `auto`). Sizes are floating boxes, two lines of three;
+> projects and hosts are `Look::List`, also in *Modify Access* and *Manage Hosts*. A line over
+> *Create* / *Edit Flavor*'s projects says *Public* or *Private* (`Field::summary`; not in
+> *Modify Access*, where picking none does not make a flavor public). Picks that are no longer
+> choices keep a row (`Field::keep_unknown`). Hosts show *Disabled* / *Down* pills.
+> Requests unchanged. Verified: both clippy variants clean, `cargo nextest` 712/712, and on the
+> test cloud, nothing submitted: both wizards in Spanish dark, *Modify Access* opened, *Create
+> Flavor* step 1 at 390px light. **Not checked:** the host pills (no host is disabled or down
+> there), *Manage Hosts*, *Edit Flavor*, English.
 
 **Goal.** Every multi-step wizard reads and behaves like *Launch Instance* (item 147): fields
 sized to their content, Mística's controls, one searchable list for picks. The agreed practices

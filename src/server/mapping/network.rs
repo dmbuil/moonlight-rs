@@ -125,14 +125,26 @@ pub fn pool_choices(raw: &[Value]) -> Vec<Choice> {
 /// enabled and up ones, the hosts an admin can migrate to (Horizon's *New
 /// Host*); else all (*Manage Hosts* of an aggregate).
 pub fn compute_host_choices(raw: &[Value], usable: bool) -> Vec<Choice> {
-    let mut hosts: Vec<String> = host_services(raw)
+    let mut services: Vec<_> = host_services(raw)
         .into_iter()
         .filter(|s| !s.host.is_empty() && (!usable || (s.enabled && s.up)))
-        .map(|s| s.host)
         .collect();
-    hosts.sort();
-    hosts.dedup();
-    hosts.into_iter().map(|h| Choice::new(&h, &h)).collect()
+    services.sort_by(|a, b| a.host.cmp(&b.host));
+    services.dedup_by(|a, b| a.host == b.host);
+    services
+        .into_iter()
+        .map(|s| {
+            let mut c = Choice::new(&s.host, &s.host);
+            // What keeps the host from taking instances, shown beside its name.
+            if !s.enabled {
+                c.tags.push(("status".into(), "disabled".into()));
+            }
+            if !s.up {
+                c.tags.push(("state".into(), "down".into()));
+            }
+            c
+        })
+        .collect()
 }
 
 /// DHCP agents per network ID, from each DHCP agent's `dhcp-networks`
@@ -1500,6 +1512,25 @@ mod tests {
         let names = |r| zone_choices(&raw, r).into_iter().map(|c| c.label).collect::<Vec<_>>();
         assert_eq!(names("network"), ["az1", "az2"]);
         assert_eq!(names("router"), ["az1"], "unavailable zones are left out");
+    }
+
+    #[test]
+    fn compute_hosts_are_marked_when_disabled_or_down() {
+        let raw = [
+            serde_json::json!({"binary": "nova-compute", "host": "b", "status": "disabled", "state": "down"}),
+            serde_json::json!({"binary": "nova-compute", "host": "a", "status": "enabled", "state": "up"}),
+        ];
+        let marks: Vec<_> = compute_host_choices(&raw, false)
+            .into_iter()
+            .map(|c| (c.value, c.tags.into_iter().map(|(_, v)| v).collect::<Vec<_>>()))
+            .collect();
+        assert_eq!(
+            marks,
+            [
+                ("a".to_string(), vec![]),
+                ("b".to_string(), vec!["disabled".to_string(), "down".to_string()])
+            ]
+        );
     }
 
     #[test]
