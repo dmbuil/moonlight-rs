@@ -192,6 +192,13 @@ call `plugin_enabled(p)?` in each of its server functions and list its actions i
 or preset by the caller runs `Dialog::on_change` once its set loads, as a user pick would.
 Visibility is transitive: hiding a field hides fields that depend on it.
 
+Mística's controls are opt-in, per field, so other dialogs keep their look:
+`.look(Look::Counter { max } | Look::Switch | Look::Radios(RadioStyle::…) | Look::List { … })`,
+`.floating()` with `.suffix()`, and `.width(FieldWidth::…)` in a wizard pane. A look draws the
+same string value as the field's kind, so rules, `check` and `build` don't change.
+*Launch Instance* uses them; the controls are in `components/controls.rs` and
+`pick::PickList`.
+
 Where help goes. A field's footnote (`.help()`) is one short sentence of at most 90 characters
 (105 in Spanish); the rest, and anything a complex field needs (formats, examples, what
 OpenStack does with the value), goes into its (i), `.tip()` in a `K::Tip…` key: lines, dashed
@@ -201,6 +208,50 @@ warn about a consequence or a precondition stay visible however long: they are o
 (`field_footnotes_are_short_unless_they_warn`) checks the rest. Text about a wizard step as a
 whole goes into the step's help line (`Step::help`), and in a one-step dialog into its intro
 (`Dialog::intro`); both are always shown, so keep them short.
+
+### Lay out a multi-step wizard
+
+Agreed with the user on *Launch Instance* (roadmap 147), the reference for every other wizard
+(roadmap 148).
+
+Process:
+
+- Propose the layout first, as a clickable mockup reviewed step by step; build once approved, in
+  slices that are each usable.
+- Keep Horizon's step order and rules (required steps, disabled choices, submit only once valid)
+  and the `moonlight.conf` settings. Add a Horizon step that end customers miss (*Metadata*);
+  leave out what they don't need to know (*Scheduler Hints*).
+
+Layout and controls:
+
+- A field is as wide as its content (`.width(FieldWidth::…)`); only lists, tables and scripts
+  use the whole pane. A name and its description share one width.
+- A yes/no or a check box is a *Switch*. A few exclusive values are radio chips, or selectable
+  cards when each needs a line of explanation. Zones are chips in their `widgets::az_color`, as
+  in *Instances*, and a select above five.
+- A small bounded count is a *Counter*: held, it speeds up; the number can also be typed. No
+  note explaining the hold.
+- A pick from a table is one searchable list (`Look::List`), not *Allocated* / *Available*:
+  radios or check boxes, a *None* row first when optional, the reason under a disabled row's
+  name, picked rows kept in sight whatever the filters say. Rows show the pills their list page
+  shows.
+- Several picks show as numbered chips, dragged (mouse or finger) or moved with the arrow keys,
+  also where order changes nothing (security groups), so such steps behave alike.
+- Show only what applies to the current choices (`when`, `show_if`).
+- Long lists get filter chips. Groupings that depend on a cloud's naming come from
+  `moonlight.conf`, empty by default; a filter that would match nothing has no chip.
+- Reuse the editor another dialog has (metadata: *Add from catalog* and *Add custom*, as in
+  *Create Image*), without extra suggestions.
+
+Errors, narrow screens and checks:
+
+- Errors are translated and outline only the inputs at fault, not the controls beside them.
+- The stepper handles many steps by itself (narrower labels above six; *Step n of N* with a
+  progress bar below 760px, where the footer's submit button has its own line below 520px).
+  Check long wizards in Spanish between 760 and 1040px.
+- Controls work from the keyboard. Check both languages, light and dark, desktop and a 390px
+  phone with no sideways overflow, nothing submitted. Wait for the dev build
+  (`scripts/dev.sh wait`): its `erase_components` can fail where clippy passes.
 
 ---
 

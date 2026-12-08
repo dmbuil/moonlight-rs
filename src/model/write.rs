@@ -236,6 +236,9 @@ pub struct LaunchSpec {
     /// `adminPass` (only offered with `[launch] can_set_password`). Masked in previews.
     #[serde(default)]
     pub admin_pass: Option<String>,
+    /// The instance's `metadata`, as *Update Metadata* edits it later.
+    #[serde(default)]
+    pub metadata: Vec<(String, String)>,
 }
 
 /// Horizon's limit for the customization script.

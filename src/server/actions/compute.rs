@@ -5,8 +5,9 @@ use super::*;
 /// `ServerLaunch`: `POST /servers` (2.19, for `description`), following Horizon's launch wizard.
 /// The boot source becomes `imageRef` or a `block_device_mapping_v2` entry (a new volume from an
 /// image, an existing volume or a volume snapshot); networks and ports go in `networks`,
-/// security groups by name, the server group as a scheduler hint. Fails on an empty name, flavor
-/// or source, a count outside 1–100 or user data over 16 KB.
+/// security groups by name, the server group as a scheduler hint, and `metadata` when there is any.
+/// Fails on an empty name, flavor or source, a count outside 1–100, user data over 16 KB or a
+/// metadata key that is empty, repeated or too long.
 pub(super) async fn launch(x: &mut Exec<'_>, s: &LaunchSpec) -> R<()> {
     // 2.19 adds `description`; everything else is as in 2.1.
     use openstack_sdk::api::compute::v2::server::create_219 as m;
@@ -41,6 +42,10 @@ pub(super) async fn launch(x: &mut Exec<'_>, s: &LaunchSpec) -> R<()> {
     }
     if let Some(p) = s.admin_pass.as_deref().filter(|p| !p.is_empty()) {
         b.admin_pass(p);
+    }
+    let metadata = checked_metadata(&s.metadata)?;
+    if !metadata.is_empty() {
+        b.metadata(metadata.into_iter());
     }
     b.os_dcf_disk_config(if s.manual_disk_partition {
         m::OsDcfDiskConfig::Manual
@@ -792,6 +797,27 @@ mod tests {
             config_drive: false,
             manual_disk_partition: false,
             admin_pass: None,
+            metadata: vec![],
+        }
+    }
+
+    #[tokio::test]
+    async fn launch_sends_metadata_only_when_there_is_some() {
+        let spec = LaunchSpec {
+            metadata: vec![(" role ".into(), "web".into()), ("empty".into(), "".into())],
+            ..launch_spec()
+        };
+        let b = body(&dry(OsAction::ServerLaunch(spec)).await[0]);
+        assert_eq!(b["server"]["metadata"], json!({"empty": "", "role": "web"}));
+        let b = body(&dry(OsAction::ServerLaunch(launch_spec())).await[0]);
+        assert!(b["server"].get("metadata").is_none(), "{b}");
+        for bad in [vec![("", "v")], vec![("a", "1"), ("a", "2")]] {
+            let spec = LaunchSpec {
+                metadata: bad.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+                ..launch_spec()
+            };
+            let mut x = Exec::new(WriteMode::DryRun, None);
+            assert!(apply(&mut x, &OsAction::ServerLaunch(spec)).await.is_err(), "{bad:?}");
         }
     }
 

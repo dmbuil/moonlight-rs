@@ -183,6 +183,14 @@ can_set_password = false
 # Flavor order: id | name | ram | disk | vcpus. (CREATE_INSTANCE_FLAVOR_SORT)
 flavor_sort = "ram"
 flavor_sort_reverse = false
+# Family chips over the wizard's flavor list, in this order: each keeps the flavors whose name
+# matches one of its patterns (* any run, ? one character; case counts). The first family that
+# matches takes the flavor; one that matches none shows under All only. Empty: no family chips.
+flavor_families = []
+# flavor_families = [
+#   { name = "A", match = ["A?.*", "AP*"] },
+#   { name = "C", match = ["C?.*", "CP*"] },
+# ]
 
 [network]
 # Prefilled DNS servers when creating a subnet. (OPENSTACK_NEUTRON_NETWORK)

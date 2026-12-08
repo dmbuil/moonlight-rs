@@ -205,6 +205,21 @@ pub struct LaunchPrefs {
     pub flavor_sort: FlavorSort,
     /// Sort `flavor_sort` descending.
     pub flavor_sort_reverse: bool,
+    /// The *Family* chips over the wizard's flavor list, in this order; none by default, since
+    /// flavor naming is each cloud's own.
+    pub flavor_families: Vec<FlavorFamily>,
+}
+
+/// One entry of `[launch] flavor_families`: a chip that keeps the flavors whose name matches.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlavorFamily {
+    /// What the chip says, in every language.
+    pub name: String,
+    /// Flavor name patterns, `*` (any run) and `?` (one character) as wildcards. The first
+    /// family with a matching pattern takes the flavor.
+    #[serde(rename = "match")]
+    pub patterns: Vec<String>,
 }
 
 impl Default for LaunchPrefs {
@@ -221,6 +236,7 @@ impl Default for LaunchPrefs {
             can_set_password: false,
             flavor_sort: FlavorSort::Ram,
             flavor_sort_reverse: false,
+            flavor_families: Vec::new(),
         }
     }
 }
