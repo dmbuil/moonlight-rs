@@ -4592,18 +4592,17 @@ pub async fn choices(os: &AsyncOpenStack, project_id: &str, set: ChoiceSet) -> R
             );
             mapping::owned_choices(&raw?, &names)
         }
+        // Unfiltered, here and for `RouterZones`: ttcp-dev's Neutron answers 400 to
+        // the `resource` filter (while advertising the extensions); the mapper filters instead.
         ChoiceSet::NetworkZones => mapping::zone_choices(
-            &list_where!(
+            &list_all!(
                 os,
                 openstack_sdk::api::network::v2::availability_zone::list,
-                "network AZs",
-                |b| b.resource("network").state("available")
+                "network AZs"
             )
             .await?,
             "network",
         ),
-        // Unfiltered: ttcp-dev's Neutron answers 400 to `resource=router` (while
-        // advertising `router_availability_zone`); the mapper filters instead.
         ChoiceSet::ComputeHosts | ChoiceSet::AllComputeHosts => mapping::compute_host_choices(
             &get_list!(
                 os,

@@ -1,6 +1,7 @@
 //! Admin › Compute: flavors, aggregates, services, migration.
 
 use super::*;
+use crate::components::dialog::{FieldWidth, Look, Summary};
 
 /// A required whole number, named in the error.
 fn num_req(v: &Values, k: &str, label: K, lang: Lang) -> Result<i64, String> {
@@ -24,45 +25,65 @@ fn edit_flavor_dialog(lang: Lang, f: &FlavorRow) -> Dialog {
 fn flavor_form(lang: Lang, old: Option<&FlavorRow>) -> Dialog {
     let tr = |k| t(lang, k).to_string();
     let num = |n: i64| n.to_string();
+    let line = |tag, text| Summary {
+        tag: tr(tag),
+        text: tr(text),
+    };
     let mut fields = vec![
         Field::text("name", tr(K::Name))
             .value(old.map(|f| f.name.clone()).unwrap_or_default())
-            .required(),
+            .required()
+            .floating()
+            .width(FieldWidth::L),
         Field::text("flavor_id", tr(K::FlavorId))
-            .value("auto")
             .help(tr(K::FlavorIdHelp))
-            .tip(tr(K::TipFlavorId)),
-        // Sizes are a few digits each: three a line, two lines (the user found
-        // eight full-width one-liners too long a step).
+            .tip(tr(K::TipFlavorId))
+            .floating()
+            .width(FieldWidth::M),
+        // Sizes are a few digits each: two lines of three (the user found eight
+        // full-width one-liners too long a step).
         Field::number("vcpus", tr(K::Vcpus), 1)
             .value(old.map(|f| num(f.vcpus)).unwrap_or_default())
             .required()
-            .short(),
+            .floating()
+            .quarter(),
         Field::number("ram", tr(K::RamMb), 1)
             .value(old.map(|f| num(f.ram_mb)).unwrap_or_default())
             .required()
-            .short(),
+            .floating()
+            .quarter(),
         Field::number("disk", tr(K::RootDiskGb), 0)
             .value(old.map_or("0".into(), |f| num(f.disk_gb)))
             .required()
             .tip(tr(K::TipFlavorRootDisk))
-            .short(),
+            .floating()
+            .quarter(),
         Field::number("ephemeral", tr(K::EphemeralDiskGb), 0)
             .value(old.map_or("0".into(), |f| num(f.ephemeral_gb)))
             .tip(tr(K::TipFlavorEphemeral))
-            .short(),
+            .floating()
+            .quarter()
+            .new_line(),
         Field::number("swap", tr(K::SwapDiskMb), 0)
             .value(old.map_or("0".into(), |f| num(f.swap_mb)))
             .tip(tr(K::TipFlavorSwap))
-            .short(),
+            .floating()
+            .quarter(),
         Field::text("rxtx", tr(K::RxtxFactor))
             .value(old.and_then(|f| f.rxtx_factor).map_or("1.0".into(), |r| r.to_string()))
             .tip(tr(K::TipRxtxFactor))
-            .short(),
-        Field::multi("projects", tr(K::Projects), Source::Set(ChoiceSet::AllProjects))
+            .floating()
+            .quarter(),
+        Field::pick_many("projects", tr(K::Projects), Source::Set(ChoiceSet::AllProjects))
             .value(
                 old.map(|f| f.access.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>().join(","))
                     .unwrap_or_default(),
+            )
+            .look(Look::List { families: None })
+            .keep_unknown()
+            .summary(
+                line(K::Public, K::FlavorPublicSummary),
+                line(K::Private, K::FlavorPrivateSummary),
             )
             .tip(tr(K::TipFlavorProjects)),
     ];
@@ -169,8 +190,10 @@ fn admin_flavor_menu(lang: Lang, f: &FlavorRow, edit: bool) -> Vec<MenuItem> {
                 t(lang, K::ModifyAccess),
                 t(lang, K::Save),
                 vec![
-                    Field::multi("projects", t(lang, K::Projects), Source::Set(ChoiceSet::AllProjects))
+                    Field::pick_many("projects", t(lang, K::Projects), Source::Set(ChoiceSet::AllProjects))
                         .value(current.join(","))
+                        .look(Look::List { families: None })
+                        .keep_unknown()
                         .help(t(lang, K::FlavorAccess)),
                 ],
                 move |v| {
@@ -206,9 +229,16 @@ fn admin_flavor_menu(lang: Lang, f: &FlavorRow, edit: bool) -> Vec<MenuItem> {
 pub fn create_aggregate_dialog(lang: Lang) -> Dialog {
     let tr = |k| t(lang, k).to_string();
     let fields = vec![
-        Field::text("name", tr(K::Name)).required(),
-        Field::text("zone", tr(K::AvailabilityZone)).help(tr(K::AggregateZoneHelp)),
-        Field::multi("hosts", tr(K::Hosts), Source::Set(ChoiceSet::AllComputeHosts)),
+        Field::text("name", tr(K::Name))
+            .required()
+            .floating()
+            .width(FieldWidth::L),
+        Field::text("zone", tr(K::AvailabilityZone))
+            .help(tr(K::AggregateZoneHelp))
+            .floating()
+            .width(FieldWidth::M),
+        Field::pick_many("hosts", tr(K::Hosts), Source::Set(ChoiceSet::AllComputeHosts))
+            .look(Look::List { families: None }),
     ];
     Dialog::form(tr(K::CreateAggregate), tr(K::CreateAggregate), fields, move |v| {
         Ok(OsAction::AggregateCreate {
@@ -218,7 +248,7 @@ pub fn create_aggregate_dialog(lang: Lang) -> Dialog {
         })
     })
     .wizard(vec![
-        Step::new(tr(K::CreateAggregate), &["name", "zone"]).help(tr(K::AggregateStepHelp)),
+        Step::new(tr(K::HostAggregate), &["name", "zone"]).help(tr(K::AggregateStepHelp)),
         Step::new(tr(K::ManageHosts), &["hosts"]),
     ])
 }
@@ -254,8 +284,10 @@ pub fn aggregate_items(lang: Lang, a: &AggregateRow) -> Vec<MenuItem> {
             t(lang, K::ManageHosts),
             t(lang, K::Save),
             vec![
-                Field::multi("hosts", t(lang, K::Hosts), Source::Set(ChoiceSet::AllComputeHosts))
-                    .value(current.join(",")),
+                Field::pick_many("hosts", t(lang, K::Hosts), Source::Set(ChoiceSet::AllComputeHosts))
+                    .value(current.join(","))
+                    .look(Look::List { families: None })
+                    .keep_unknown(),
             ],
             move |v| {
                 let new = v.list("hosts");
@@ -479,6 +511,37 @@ mod tests {
     use super::super::testing::*;
     use super::*;
     use crate::components::dialog::Kind;
+
+    #[test]
+    fn flavor_and_aggregate_wizard_layout() {
+        let d = create_flavor_dialog(Lang::EnUs);
+        let field = |d: &Dialog, n: &str| d.fields.iter().find(|f| f.name == n).unwrap().clone();
+        assert_eq!(field(&d, "flavor_id").default, "", "empty: Nova generates the ID");
+        let sizes: Vec<_> = d
+            .fields
+            .iter()
+            .filter(|f| f.quarter)
+            .map(|f| (f.name, f.new_line))
+            .collect();
+        assert_eq!(
+            sizes,
+            [
+                ("vcpus", false),
+                ("ram", false),
+                ("disk", false),
+                ("ephemeral", true),
+                ("swap", false),
+                ("rxtx", false)
+            ],
+            "two lines of three"
+        );
+        let projects = field(&d, "projects");
+        assert_eq!(projects.look, Some(Look::List { families: None }));
+        assert!(projects.summary.is_some() && projects.keep_unknown);
+        let a = create_aggregate_dialog(Lang::EnUs);
+        assert_eq!(field(&a, "hosts").look, Some(Look::List { families: None }));
+        assert_eq!(a.steps[1].fields, ["hosts"]);
+    }
 
     #[test]
     fn create_flavor_is_private_with_projects() {

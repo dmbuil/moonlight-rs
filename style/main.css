@@ -347,8 +347,10 @@ a.btn, a.btn:hover { text-decoration: none; }
   background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
   background-position: right 17px center, right 12px center; background-size: 5px 5px; background-repeat: no-repeat;
 }
-.pager { display: flex; align-items: center; gap: 8px; padding: 4px 2px 10px; color: var(--ink-2); font-size: 13px; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 2px 10px; color: var(--ink-2); font-size: 13px; }
 .pager .spacer { flex: 1; }
+/* On a phone the two page buttons take their own line, together. */
+@media (max-width: 520px) { .pager .spacer { flex-basis: 100%; } }
 /* *Count all*: reads as a link, is a button (it calls the server). */
 .pager .count-all {
   padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer;
@@ -663,15 +665,18 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .modal.s { max-width: 460px; }
 .modal.l { max-width: 1040px; }
 .modal-body.wizard { display: flex; flex-direction: column; gap: 0; padding-top: 0; }
-/* A six-column grid: everything spans the row, `Field::short` fields two columns (three a line). */
-.wizard-pane { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: start; gap: 14px; min-width: 0; }
+/* A twelve-column grid: everything spans the row, `Field::short` fields four columns (three a
+   line), `half` six, `quarter` three. */
+.wizard-pane { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-content: start; gap: 14px; min-width: 0; }
 .wizard-pane > * { grid-column: 1 / -1; }
-.wizard-pane > .field.short { grid-column: span 2; }
-.wizard-pane > .field.half { grid-column: span 3; }
+.wizard-pane > .field.short { grid-column: span 4; }
+.wizard-pane > .field.half { grid-column: span 6; }
+.wizard-pane > .field.quarter { grid-column: span 3; }
 /* A checkbox beside a select lines up with the select's control, not its label. */
 .wizard-pane > .field.check.half { align-self: end; padding-bottom: 9px; }
-.wizard-pane > .field.short.new-line { grid-column: 1 / span 2; }
-.wizard-pane > .field.half.new-line { grid-column: 1 / span 3; }
+.wizard-pane > .field.short.new-line { grid-column: 1 / span 4; }
+.wizard-pane > .field.half.new-line { grid-column: 1 / span 6; }
+.wizard-pane > .field.quarter.new-line { grid-column: 1 / span 3; }
 /* A field narrower than its line (`Field::width`): only the control, so label, footnote and
    error keep the room. */
 .wizard-pane > .field.w-xs { --w: 168px; }
@@ -683,8 +688,9 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .wizard-pane > .field:is(.w-xs, .w-m, .w-l, .w-xl) > :is(input, textarea, .combo),
 .wizard-pane > .field:is(.w-xs, .w-m, .w-l, .w-xl) > .float-row > .float { width: var(--w-max); }
 @media (max-width: 520px) {
-  .wizard-pane > .field.short { grid-column: span 3; }
-  .wizard-pane > .field.short.new-line { grid-column: 1 / span 3; }
+  .wizard-pane > .field.short { grid-column: span 6; }
+  .wizard-pane > .field.short.new-line { grid-column: 1 / span 6; }
+  .wizard-pane > .field.quarter, .wizard-pane > .field.quarter.new-line { grid-column: 1 / -1; }
   .wizard-pane > .field.half, .wizard-pane > .field.half.new-line { grid-column: 1 / -1; }
 }
 /* Only the wizard keeps a steady height while switching steps, unless the window is too short
@@ -695,6 +701,9 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .foot-spacer { flex: 1; }
 
 /* One searchable list instead of the two tables (`pick::PickList`). */
+.pick-summary { margin: 0 0 8px; font-size: 14px; }
+.pick-summary > span { margin-right: 10px; padding: 2px 10px; border: 1px solid var(--control); border-radius: 999px; font-size: 12px; font-weight: 500; }
+.host-pill { margin-left: 8px; font-weight: 400; }
 .pick-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .pick-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .pick-list.nothing > :not(.pick-empty) { display: none; }
@@ -726,10 +735,29 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 /* Floating label: the box is 56px tall and the label, after the control, rises when it has focus
    or text (`placeholder=" "`). */
 .float-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* Firewall traffic directions (components/flow.rs): the diagram and the arrow before a policy. */
+.flow-in { --flow: var(--accent); color: var(--flow); }
+.flow-out { --flow: light-dark(#7A3FBF, #C49BF0); color: var(--flow); }
+.flow-arrow { flex: none; }
+.wizard-pane > .field.led > small { margin-left: 36px; }
+.wizard-pane > .flow-figure { grid-column: 1 / -1; justify-self: center; width: 100%; max-width: 640px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+.flow-node { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; text-align: center; font-size: 14px; }
+.flow-node > span { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.flow-device { border-color: var(--control); font-weight: 500; }
+.flow-icon { color: var(--ink-2); }
+.flow-ways { display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.flow-way { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; font-weight: 500; }
+.flow-way i { position: relative; align-self: stretch; height: 2px; background: var(--flow); }
+.flow-way i::after { content: ""; position: absolute; top: -4px; border: 5px solid transparent; }
+.flow-way.flow-in i::after { right: 0; border-left-color: var(--flow); border-right: 0; }
+.flow-way.flow-out i::after { left: 0; border-right-color: var(--flow); border-left: 0; }
 .float { position: relative; flex: 0 1 auto; min-width: 0; width: 100%; }
 .field .float > input { width: 100%; height: 56px; padding: 22px 15px 4px; }
 .field .float > label { position: absolute; left: 16px; top: 18px; max-width: calc(100% - 32px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--ink-2); pointer-events: none; transform-origin: 0 0; transition: transform var(--motion) var(--ease); }
 .field .float > input:focus ~ label, .field .float > input:not(:placeholder-shown) ~ label { transform: translateY(-11px) scale(.78); }
+/* A select with a floating label: the same 56px box, the label always raised (it always shows a value). */
+.field .float > .combo > .combo-trigger { min-height: 56px; padding: 22px 15px 4px; border-radius: 12px; }
+.field .float > .combo ~ label { transform: translateY(-11px) scale(.78); }
 .field .float.has-suffix > input { padding-right: 46px; appearance: textfield; }
 .float.has-suffix > input::-webkit-inner-spin-button { appearance: none; }
 .float > .suffix { position: absolute; right: 15px; top: 18px; line-height: 20px; color: var(--ink-2); pointer-events: none; }
@@ -771,10 +799,13 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .field.check.switch input:checked::after { transform: translateX(20px); }
 .field.check.switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Switches sharing a line with a 56px box line up with its middle. */
-.wizard-pane > .field.check.switch.short { align-self: start; padding-top: 17px; }
+.wizard-pane > .field.check.switch:is(.short, .half) { align-self: start; padding: 17px 0 0; }
+@media (min-width: 521px) and (max-width: 760px) {
+  .wizard-pane > .field.quarter { grid-column: span 6; }
+}
 @media (max-width: 760px) {
   .wizard-pane > .field.short:is(.switch, .w-xs), .wizard-pane > .field.short.switch.new-line { grid-column: 1 / -1; }
-  .wizard-pane > .field.check.switch.short { padding-top: 0; }
+  .wizard-pane > .field.check.switch:is(.short, .half) { padding-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .field.check.switch input::before, .field.check.switch input::after { transition: none; } }
 

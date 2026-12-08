@@ -12,6 +12,7 @@ use leptos_router::location::Url;
 
 use crate::api::{get_choices, list_metadata_options, run_action};
 use crate::components::controls::{Counter, RadioStyle, Radios};
+use crate::components::flow::{FirewallFlow, Flow, FlowArrow};
 use crate::components::leave::Removal;
 use crate::components::pick::{PickList, PickTable};
 use crate::components::select::Combo;
@@ -178,6 +179,8 @@ pub struct Field {
     /// The starting value, in the same string form the field submits.
     pub default: String,
     pub help: Option<String>,
+    /// The help shows only while the field itself has this value.
+    pub help_for: Option<&'static str>,
     /// Only shown (and submitted) when another field has this value.
     pub when: Option<(&'static str, &'static str)>,
     /// Extra condition over all values (for "a or b" rules).
@@ -199,6 +202,9 @@ pub struct Field {
     /// Half the row: two consecutive half fields share a line (Create Image's format and
     /// architecture, minimum disk and RAM).
     pub half: bool,
+    /// A quarter of the row: four consecutive quarter fields share a line (a monitor's delay, timeout
+    /// and retries); two a line below 760px, one below 520px.
+    pub quarter: bool,
     /// The control's width in a wizard pane ([`Field::width`]); the whole row when `None`.
     pub width: Option<FieldWidth>,
     /// Starts a new line even when the field before it left room (a hidden field
@@ -228,6 +234,19 @@ pub struct Field {
     pub floating: bool,
     /// The unit shown at the end of a [`Field::floating`] box (`GB`).
     pub suffix: Option<&'static str>,
+    /// A traffic direction arrow before a [`Field::floating`] box ([`Field::lead`]).
+    pub lead: Option<Flow>,
+    /// A line over a pick saying what it means as it stands ([`Field::summary`]).
+    pub summary: Option<Box<[Summary; 2]>>,
+    /// A [`Look::List`] also lists picked values its choices lack ([`Field::keep_unknown`]).
+    pub keep_unknown: bool,
+}
+
+/// A [`Field::summary`] line: a short tag and what it means.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Summary {
+    pub tag: String,
+    pub text: String,
 }
 
 impl Field {
@@ -241,6 +260,7 @@ impl Field {
             required: false,
             default: String::new(),
             help: None,
+            help_for: None,
             when: None,
             show_if: None,
             empty_label: None,
@@ -249,6 +269,7 @@ impl Field {
             danger: false,
             short: false,
             half: false,
+            quarter: false,
             width: None,
             new_line: false,
             rows: None,
@@ -260,6 +281,9 @@ impl Field {
             look: None,
             floating: false,
             suffix: None,
+            lead: None,
+            summary: None,
+            keep_unknown: false,
         }
     }
     /// One-line text.
@@ -373,6 +397,11 @@ impl Field {
         self.half = true;
         self
     }
+    /// Lays the field out at a quarter of the row, beside the quarter fields next to it.
+    pub fn quarter(mut self) -> Self {
+        self.quarter = true;
+        self
+    }
     /// Starts the field on a new line (see [`Field::new_line`]).
     pub fn new_line(mut self) -> Self {
         self.new_line = true;
@@ -388,9 +417,26 @@ impl Field {
         self.look = Some(look);
         self
     }
-    /// Puts the label inside the box ([`Field::floating`]); text and number fields only.
+    /// Puts the label inside the box ([`Field::floating`]); text, number and select fields.
     pub fn floating(mut self) -> Self {
         self.floating = true;
+        self
+    }
+    /// Draws the arrow of `flow` before a floating box (a firewall policy's direction).
+    pub fn lead(mut self, flow: Flow) -> Self {
+        self.lead = Some(flow);
+        self
+    }
+    /// Shows `none` over the control while nothing is picked, `some` once something is
+    /// (a flavor with no projects is public).
+    pub fn summary(mut self, none: Summary, some: Summary) -> Self {
+        self.summary = Some(Box::new([none, some]));
+        self
+    }
+    /// Keeps a row for a picked value that is no longer among the choices (a deleted
+    /// project's flavor access), so it shows and can be unpicked.
+    pub fn keep_unknown(mut self) -> Self {
+        self.keep_unknown = true;
         self
     }
     /// Shows `unit` at the end of a floating box.
@@ -451,6 +497,11 @@ impl Field {
     pub fn help(mut self, h: impl Into<String>) -> Self {
         self.help = Some(h.into());
         self
+    }
+    /// Help text shown only while the field has `value` (what that choice means).
+    pub fn help_for(mut self, value: &'static str, h: impl Into<String>) -> Self {
+        self.help_for = Some(value);
+        self.help(h)
     }
     /// Shows (and submits) the field only while `field` has `value`. Transitive:
     /// hiding a field hides those that depend on it.
@@ -546,6 +597,15 @@ pub struct Step {
     /// Steps can be switched off (e.g. *Subnet* when no subnet is created);
     /// their fields are then neither validated nor submitted.
     pub enabled: Option<fn(&Vals) -> bool>,
+    /// A diagram over the step's fields.
+    pub figure: Option<Figure>,
+}
+
+/// The diagrams a [`Step`] can show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Figure {
+    /// Which way ingress and egress run ([`FirewallFlow`]).
+    FirewallFlow,
 }
 
 impl Step {
@@ -557,7 +617,13 @@ impl Step {
             fields: fields.to_vec(),
             required: false,
             enabled: None,
+            figure: None,
         }
+    }
+    /// Shows `figure` over the step's fields.
+    pub fn figure(mut self, figure: Figure) -> Self {
+        self.figure = Some(figure);
+        self
     }
     /// Help text shown at the top of the step.
     pub fn help(mut self, h: impl Into<String>) -> Self {
@@ -1352,6 +1418,9 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                                     // The step's title over its help: the stepper's labels hide on a phone.
                                     {move || wizard.then(|| { let h = steps.with_value(|st| st[step.get()].title.clone()); view! { <h3 class="step-title">{h}</h3> } })}
                                     {move || wizard.then(|| steps.with_value(|st| st[step.get()].help.clone()).map(|h| view! { <p class="step-help">{h}</p> }))}
+                                    {move || wizard.then(|| steps.with_value(|st| st[step.get()].figure).map(|f| match f {
+                                        Figure::FirewallFlow => view! { <FirewallFlow/> },
+                                    }))}
                                     {fields.iter().cloned().map(|f| {
                                         let name = f.name;
                                         let in_step = Signal::derive(move || !wizard || step_of(name) == Some(step.get()));
@@ -1557,6 +1626,7 @@ fn FieldView(
     let label = field.label.clone();
     let req = field.required;
     let help = field.help.clone();
+    let help_for = field.help_for;
     let tip = field.tip.clone().map(|text| {
         let aria = format!("{}: {}", field.label, i18n.t(K::MoreInfo));
         view! { <InfoTip text=text label=aria id=id.clone()/> }
@@ -1719,7 +1789,12 @@ fn FieldView(
         }
         Kind::Pick { src, multi } => {
             let src2 = src.clone();
-            let options = Signal::derive(move || resolve(&src, values, choices));
+            let initial = if field.keep_unknown {
+                get_untracked_value(values, name)
+            } else {
+                String::new()
+            };
+            let options = Signal::derive(move || resolve(&src, values, choices).map(|l| with_unknown(l, &initial)));
             let set_kind = Signal::derive(move || values.with(|v| choice_set_for(&src2, v)));
             let blocked = Callback::new(move |c: Choice| {
                 block.as_ref().and_then(|b| values.with(|v| choices.with(|s| b(name, &c, v, s))))
@@ -1812,7 +1887,8 @@ fn FieldView(
         let unit = field
             .suffix
             .map(|u| view! { <span class="suffix" aria-hidden="true">{u}</span> });
-        let boxed = view! { <div class="float-row"><div class="float" class:has-suffix=field.suffix.is_some()>{control}{label_view}{unit}</div>{tip}</div> };
+        let lead = field.lead.map(|flow| view! { <FlowArrow flow=flow/> });
+        let boxed = view! { <div class="float-row">{lead}<div class="float" class:has-suffix=field.suffix.is_some()>{control}{label_view}{unit}</div>{tip}</div> };
         (None, boxed.into_any())
     } else {
         let head = match tip {
@@ -1821,15 +1897,25 @@ fn FieldView(
         };
         (Some(head), control)
     };
-    let (short, half, new_line) = (field.short, field.half, field.new_line);
+    let (short, half, quarter, new_line) = (field.short, field.half, field.quarter, field.new_line);
     let class = field
         .width
         .map_or_else(|| "field".to_string(), |w| format!("field {}", w.class()));
+    let led = field.lead.is_some();
+    let summary = field.summary.map(|lines| {
+        let [none, some] = *lines;
+        let (none, some) = (StoredValue::new(none), StoredValue::new(some));
+        move || {
+            let line = if get().is_empty() { none } else { some }.get_value();
+            view! { <p class="pick-summary" aria-live="polite"><span>{line.tag}</span>{line.text}</p> }
+        }
+    });
     view! {
-        <div class=class class:short=short class:half=half class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
+        <div class=class class:led=led class:short=short class:half=half class:quarter=quarter class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
             {label_view}
+            {summary}
             {control}
-            {help.map(|h| view! { <small class="muted">{h}</small> })}
+            {help.map(|h| view! { <small class="muted" style:display=move || if help_for.is_none_or(|v| get() == v) { "" } else { "none" }>{h}</small> })}
             {error_view}
         </div>
     }.into_any()

@@ -873,11 +873,16 @@ pub(super) fn vnic_type_field(lang: Lang, current: Option<&str>) -> Field {
         .value(current.unwrap_or("normal"))
         .required()
         .tip(t(lang, K::TipVnicType))
+        .floating()
+        .half()
 }
 
 /// The port dialogs' *Port Security* check (`port_security`). Needs [`needs::PORT_SECURITY`].
 pub(super) fn port_security_field(lang: Lang, on: bool) -> Field {
-    Field::check("port_security", t(lang, K::PortSecurity), on).tip(t(lang, K::TipPortSecurity))
+    Field::check("port_security", t(lang, K::PortSecurity), on)
+        .tip(t(lang, K::TipPortSecurity))
+        .look(Look::Switch)
+        .half()
 }
 
 /// The port dialogs' *Security Groups* (`groups`, IDs), for their second step.
@@ -887,6 +892,7 @@ pub(super) fn port_groups_field(lang: Lang) -> Field {
         t(lang, K::SecurityGroups),
         Source::Set(ChoiceSet::SecurityGroupIds),
     )
+    .look(Look::List { families: None })
 }
 
 /// Whether the port dialogs' *Security Groups* step is open: port security is on, or the cloud
@@ -904,18 +910,27 @@ pub(super) fn port_groups_on(v: &Vals) -> bool {
 pub fn edit_port_dialog(lang: Lang, port_id: &str, current: &PortSettings, groups_first: bool) -> Dialog {
     let (id, before) = (port_id.to_string(), current.clone());
     let caps = caps();
+    // The switches lead the step, then the name (as in the other wizards).
     let mut fields = vec![
-        Field::text("name", t(lang, K::Name)).value(current.name.clone()),
-        Field::check("admin_up", t(lang, K::EnableAdminState), current.admin_up),
+        Field::check("admin_up", t(lang, K::EnableAdminState), current.admin_up)
+            .look(Look::Switch)
+            .half(),
     ];
-    let mut info = vec!["name", "admin_up"];
-    if needs::PORT_BINDING.met(&caps) {
-        fields.push(vnic_type_field(lang, current.vnic_type.as_deref()));
-        info.push("vnic_type");
-    }
+    let mut info = vec!["admin_up"];
     if needs::PORT_SECURITY.met(&caps) {
         fields.push(port_security_field(lang, current.port_security));
         info.push("port_security");
+    }
+    fields.push(
+        Field::text("name", t(lang, K::Name))
+            .value(current.name.clone())
+            .floating()
+            .width(FieldWidth::L),
+    );
+    info.push("name");
+    if needs::PORT_BINDING.met(&caps) {
+        fields.push(vnic_type_field(lang, current.vnic_type.as_deref()).width(FieldWidth::M));
+        info.push("vnic_type");
     }
     fields.push(port_groups_field(lang).value(current.security_group_ids.join(",")));
     let steps = vec![

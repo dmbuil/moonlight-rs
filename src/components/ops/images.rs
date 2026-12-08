@@ -1,6 +1,8 @@
 //! Images, key pairs and server groups.
 
 use super::*;
+use crate::components::controls::RadioStyle;
+use crate::components::dialog::{FieldWidth, Look};
 
 /// An image's menu: launch, edit, delete.
 pub fn image_items(lang: Lang, im: &Image) -> Vec<MenuItem> {
@@ -233,69 +235,93 @@ fn create_image_form(
     } else {
         "private".into()
     };
-    let mut sources = vec![("none".to_string(), tr(K::ImageSourceNone))];
+    // The first one offered is preselected: *File*, then *URL*, then no data.
+    let mut sources = Vec::new();
     // *File*: `[images] upload`, whatever the cloud, since the upload is plain Glance.
     if img.upload != ImageUpload::Off {
-        sources.insert(0, ("file".to_string(), tr(K::ImageSourceFile)));
+        sources.push(("file".to_string(), tr(K::ImageSourceFile)));
     }
     // Glance rejects `web-download` when the method is off (`GET /v2/info/import`).
     if img.allow_location && url_import {
-        sources.insert(0, ("url".to_string(), tr(K::ImageSourceUrl)));
+        sources.push(("url".to_string(), tr(K::ImageSourceUrl)));
     }
+    sources.push(("none".to_string(), tr(K::ImageSourceNone)));
     let first_source = sources[0].0.clone();
+    let visibilities: Vec<(String, String)> = vis
+        .iter()
+        .map(|v| {
+            let label = match *v {
+                "private" => K::VisibilityPrivate,
+                "shared" => K::VisibilityShared,
+                "community" => K::VisibilityCommunity,
+                _ => K::VisibilityPublic,
+            };
+            (v.to_string(), tr(label))
+        })
+        .collect();
     let mut fields = vec![
-        Field::text("name", tr(K::ImageName)).required(),
-        Field::area("description", tr(K::Description)).rows(2),
-        // The source and its URL or file share a line (only one of the two shows).
+        Field::text("name", tr(K::ImageName))
+            .required()
+            .floating()
+            .width(FieldWidth::L),
+        Field::text("description", tr(K::Description))
+            .floating()
+            .width(FieldWidth::L),
         Field::select("source", tr(K::ImageSource), Source::Static(sources))
             .value(first_source)
             .required()
-            .help(tr(K::ImageSourceNoneHelp))
-            .half(),
+            .help_for("none", tr(K::ImageSourceNoneHelp))
+            .look(Look::Radios(RadioStyle::Chips)),
         Field::text("url", tr(K::Url))
             .required()
             .help(tr(K::ImageUrlHelp))
             .tip(tr(K::TipImageUrl))
             .when("source", "url")
-            .half(),
+            .floating(),
         Field::file("file", tr(K::ImageSourceFile))
             .required()
             .help(tr(K::ImageFileHelp))
-            .when("source", "file")
-            .half(),
-        // Format and architecture, then minimum disk and RAM, share a line each; the AMI-only
-        // kernel and ramdisk (full rows) sit between the two pairs.
+            .when("source", "file"),
+        // Format, architecture and the two minimums share one line; the AMI-only kernel and
+        // ramdisk take the next.
         Field::select("disk_format", tr(K::DiskFormat), options_raw(&formats))
             .value(formats.first().copied().unwrap_or("qcow2"))
             .required()
             .tip(tr(K::TipDiskFormat))
-            .half(),
-        // The hint is a tooltip: a help line would make this row taller than its neighbours.
+            .floating()
+            .quarter(),
         Field::text("architecture", tr(K::Architecture))
             .tip(tr(K::ArchitectureHelp))
-            .half(),
-        Field::text("kernel_id", tr(K::KernelId))
-            .when("disk_format", "ami")
-            .tip(tr(K::TipKernelId)),
-        Field::text("ramdisk_id", tr(K::RamdiskId))
-            .when("disk_format", "ami")
-            .tip(tr(K::TipRamdiskId)),
+            .floating()
+            .quarter(),
         Field::number("min_disk", tr(K::MinDiskGb), 0)
             .value("0")
             .tip(tr(K::TipMinDisk))
-            .half(),
+            .floating()
+            .quarter(),
         Field::number("min_ram", tr(K::MinRamMb), 0)
             .value("0")
             .tip(tr(K::TipMinRam))
+            .floating()
+            .quarter(),
+        Field::text("kernel_id", tr(K::KernelId))
+            .when("disk_format", "ami")
+            .tip(tr(K::TipKernelId))
+            .floating()
             .half(),
-        Field::select("visibility", tr(K::Visibility), options_raw(&vis))
+        Field::text("ramdisk_id", tr(K::RamdiskId))
+            .when("disk_format", "ami")
+            .tip(tr(K::TipRamdiskId))
+            .floating()
+            .half(),
+        Field::select("visibility", tr(K::Visibility), Source::Static(visibilities))
             .value(default_vis)
             .required()
             .tip(tr(K::TipImageVisibility))
-            .half(),
+            .look(Look::Radios(RadioStyle::Chips)),
         Field::check("protected", tr(K::Protected), false)
             .tip(tr(K::TipImageProtected))
-            .half(),
+            .look(Look::Switch),
         Field::key_values("metadata", tr(K::Metadata), &[])
             .help(tr(K::MetadataHelp))
             .tip(tr(K::TipImageMetadata))
@@ -307,14 +333,22 @@ fn create_image_form(
             2,
             Field::select("owner", tr(K::Project), Source::Set(ChoiceSet::AllProjects))
                 .help(tr(K::ImageOwnerHelp))
-                .empty_label(tr(K::SelectProject)),
+                .empty_label(tr(K::SelectProject))
+                .floating()
+                .searchable()
+                .width(FieldWidth::M),
         );
     }
     let (max_bytes, offered) = (
         img.max_upload_bytes(),
         formats.iter().map(|f| f.to_string()).collect::<Vec<_>>(),
     );
-    let details: Vec<&'static str> = fields.iter().map(|f| f.name).filter(|n| *n != "metadata").collect();
+    // Name and description on the first step; everything else but the metadata on the second.
+    let settings: Vec<&'static str> = fields
+        .iter()
+        .map(|f| f.name)
+        .filter(|n| !["name", "description", "metadata"].contains(n))
+        .collect();
     let mut dialog = Dialog::form(tr(K::CreateImage), tr(K::CreateImage), fields, move |v| {
         let file = if v.get("source") == "file" {
             let picked =
@@ -355,9 +389,10 @@ fn create_image_form(
             owner: v.opt("owner"),
         }))
     });
-    // Horizon's wizard: the details, then the metadata.
+    // Horizon's details are two steps here: what the image is called, then its data and settings.
     dialog = dialog.wizard(vec![
-        Step::new(tr(K::ImageDetails), &details),
+        Step::new(tr(K::ImageDetails), &["name", "description"]),
+        Step::new(tr(K::ImageSourceSettings), &settings),
         Step::new(tr(K::Metadata), &["metadata"]),
     ]);
     // Picking a file preselects its disk format (Horizon does), and a file over the limit is
@@ -588,7 +623,7 @@ mod tests {
         );
         assert_eq!(
             source_values(&d(&with(ImageUpload::Direct, true), true)),
-            ["url", "file", "none"]
+            ["file", "url", "none"]
         );
         assert_eq!(
             source_values(&d(&with(ImageUpload::Proxy, true), false)),
@@ -623,7 +658,10 @@ mod tests {
             ["name", "description", "owner"],
             "an admin picks the owner after the description"
         );
-        assert!(d.steps[0].fields.contains(&"owner"), "on the details step");
+        assert!(
+            d.steps[1].fields.contains(&"owner"),
+            "on the second step, with the settings"
+        );
         let base = [
             ("name", "deb"),
             ("source", "none"),
@@ -644,28 +682,19 @@ mod tests {
     #[test]
     fn create_image_is_a_wizard_with_metadata_on_its_own_step() {
         let d = create_image_form(Lang::EnUs, &Default::default(), false, true, false);
-        assert_eq!(d.steps.len(), 2);
-        assert_eq!(d.steps[1].fields, ["metadata"], "metadata is the second step");
+        assert_eq!(d.steps.len(), 3);
+        assert_eq!(d.steps[0].fields, ["name", "description"]);
+        assert_eq!(d.steps[2].fields, ["metadata"], "metadata is the last step");
         let mut in_steps: Vec<_> = d.steps.iter().flat_map(|s| s.fields.clone()).collect();
         let mut all: Vec<_> = d.fields.iter().map(|f| f.name).collect();
         in_steps.sort();
         all.sort();
         assert_eq!(in_steps, all, "every field is on exactly one step");
-        let half: Vec<_> = d.fields.iter().filter(|f| f.half).map(|f| f.name).collect();
+        let quarters: Vec<_> = d.fields.iter().filter(|f| f.quarter).map(|f| f.name).collect();
         assert_eq!(
-            half,
-            [
-                "source",
-                "url",
-                "file",
-                "disk_format",
-                "architecture",
-                "min_disk",
-                "min_ram",
-                "visibility",
-                "protected"
-            ],
-            "pairs share a line"
+            quarters,
+            ["disk_format", "architecture", "min_disk", "min_ram"],
+            "one line of four"
         );
     }
 

@@ -160,7 +160,9 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 145 | ✅ Plugins managed by admins only: everyone still uses what they offer (a QoS policy in a select), only admins get the panel and its writes | — | M | 5 |
 | 146 | ✅ 🐞 FIX: deleting a resource from its own detail page goes back to the list, not to *This resource does not exist* | — | S | — |
 | 147 | ✅ *Launch Instance* redesign: evenly spaced stepper, fields sized to their content, a *Metadata* step, Mística controls | — | L | 143 |
-| 148 | The other multi-step wizards (*Create Load Balancer*, *Create Network*…) laid out as *Launch Instance* | P3 | L | 147 |
+| 148 | ✅ The other multi-step wizards (*Create Load Balancer*, *Create Network*…) laid out as *Launch Instance* | P3 | L | 147 |
+| 149 | Upgrade `openstack_sdk` from 0.22.8 to 0.24 | P2 | M | — |
+| 150 | Key Manager on the SDK's own module (`openstack-sdk-key-manager`), once upstream completes it | P3 | M | 149, 55, 58, 75 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -9947,6 +9949,95 @@ dark, at 1440px and phone width.
 
 ## 148. The other wizards, laid out as *Launch Instance*
 
+> ✅ **Done** (six slices). Slice 1: *Create Load Balancer* (`octavia.rs`), on branch
+> `other-wizards-layout` (stacked on PR #33). Mockup approved by the user:
+> `new-branding/mockup/lb-wizard.html` (git-ignored; `git add -f`). Switches for every admin
+> state, *Create …* and *Advanced options* toggle and the pool TLS toggle; chips for the listener
+> protocol (kept as chips although seven values, by the user's choice), algorithm, persistence and
+> HTTP method; zone chips for the availability zone; floating labels and widths on names, port,
+> connection limit (typed, not a counter: the limits are large), timeouts (`ms`) and monitor
+> delays (`s`); the monitor type stays a select (six values). *Insert headers* stays a checkbox
+> list (no chip look for multi-selects). The helpers are shared, so the standalone listener, pool
+> and monitor dialogs get the same look. Requests unchanged. Verified: both clippy variants clean,
+> `cargo nextest` 708/708, wizard opened in Spanish in dark theme on the test cloud (steps 1 and
+> 2 seen, the rest checked by DOM), nothing submitted. **Not checked:** light theme, 390px phone,
+> *Create Listener* standalone dialogs by eye. Left: slices 2–6 (see the table below).
+>
+> Revised after the first review: each step starts with its *Create …* switch and the admin
+> state beside it, then the name; the load balancer's admin state leads step 1. Subnet, flavor
+> and monitor type are floating selects (`Field::floating` now works on selects), the monitor's
+> delay, timeout and retries share one line (`Field::quarter`; the wizard grid has twelve columns
+> now, every earlier span doubled), the HTTP fields and timeouts sit in pairs. The availability
+> zone is a floating select beside the flavor (not zone chips), and the unit suffixes are gone
+> (the labels already say *(s)* and *(ms)*). Checked afterwards, nothing submitted: light theme,
+> the advanced listener options, 900px, 700px (quarter fields two a line), and a real 390px
+> viewport on all five steps (no sideways overflow; the quarter fields take a line each below
+> 520px, as their labels truncate otherwise). The standalone listener, pool and monitor dialogs
+> could not be opened (the test project has no load balancer). The mockup was not updated.
+>
+> Slice 2 built (1.0.11): *Create Network* (Project and Admin) and *Create Subnet* in
+> `networks.rs`. Mockup `new-branding/mockup/network-wizard.html`, approved with *Create subnet*
+> under the name. Step 1: admin state, name, *Create subnet*; Admin adds project and provider type
+> (floating selects, a line), physical network and segmentation ID, MTU, zone hints, and *Shared*
+> and *External* switches at the end. The subnet steps (`subnet_steps`, shared by both wizards and
+> *Create Subnet* from a network's *Associated subnets*, which is now a two-step wizard too):
+> name, CIDR beside *IPv4* / *IPv6* chips, gateway beside *Disable gateway*; DHCP beside the IPv6
+> mode, pools and DNS side by side, host routes below. `.switch.half` aligns with a 56px box.
+> Verified in the browser (dark, Spanish, nothing submitted): Project steps 1–2, *Create Subnet*
+> steps 1–2 with IPv6 chosen. Checked later (1.0.14, an admin project): the Admin variant, its
+> three steps on desktop (dark) and at 390px (light). That found *Availability Zone Hints*
+> failing on the test cloud (Neutron answers 400 to the filtered zone list): `NetworkZones` now
+> lists unfiltered, as `RouterZones` does. The cloud has no network zones, so the field itself
+> has not been seen. The Project variant was not checked in light theme or at narrow widths.
+>
+> Slice 3 built: *Create Port* (`networks.rs`) and *Edit Port* (`instances.rs`),
+> also reached from an instance's *Interfaces*. Mockup `new-branding/mockup/port-wizard.html`,
+> approved with the subnet as a filterable dropdown and draggable group chips. Info: admin state
+> and port security switches (port security leads, as it opens step 2), the name, VNIC type beside
+> the MAC address, device ID beside device owner, subnet (dropdown with filter) beside the fixed
+> IP; *Edit Port* has the switches, name and VNIC type. Security groups: the `PickList` of
+> *Launch Instance* (filter, check boxes, numbered chips, `Look::List`; the chips drag and move
+> with the arrow keys as built in 147). Requests unchanged. Verified: both clippy variants clean,
+> `cargo nextest` 708/708, and in the browser on the test cloud, nothing submitted: *Create Port*
+> both steps (picking groups, reordering the chips by arrow keys and by dragging, the subnet's
+> filter box), *Edit Port* both steps (current group preselected, port security off closes step
+> 2) in Spanish dark theme, and *Create Port* in light theme on a 390px viewport (no sideways
+> overflow). **Not checked:** *Edit Port* opened from an instance's *Interfaces*, light theme or
+> narrow widths for *Edit Port*.
+>
+> Slice 4 built (1.0.13): *Create Image*, Project and Admin (`images.rs`). Mockup
+> `new-branding/mockup/image-wizard.html`, approved after the user split the details in two:
+> *Image Details* (name, description, now one line), *Source and Settings* (Admin's project;
+> source as chips, then the URL or the file; format, architecture, minimum disk and RAM on one
+> line; AMI's kernel and ramdisk; visibility as translated chips; *Protected* switch), then
+> *Metadata*. New `Field::help_for` (help shown only while the field has a value: the *None*
+> note). *Edit Image*, a one-page form, is unchanged. Request unchanged. Verified: both clippy
+> variants clean, `cargo nextest` 708/708, and in the browser, nothing submitted: steps 1 and 2
+> in Spanish dark (URL, file, none, AMI), Admin step 2, and light theme on a 390px viewport (no
+> sideways overflow). **Not checked:** picking a file, step 3, English.
+>
+> Slice 5 built (1.0.17): *Create Firewall Group* (`firewall.rs`). Mockup
+> `new-branding/mockup/firewall-wizard.html`, as the user shaped it: three steps, *Firewall
+> Group* (admin state switch, name, description), *Policies* and *Ports*. *Policies* has a
+> centred diagram with the Heat icons (`components/flow.rs`, `Step::figure`), then ingress and
+> egress on one line, each with a direction arrow (`Field::lead`) and, instead of the (i), a
+> longer line with an example (allowed in `LONG_FOOTNOTES`). *Ports*, *Add Port* and *Add
+> Policy*'s rules are `Look::List`. *Edit Firewall Group* is unchanged (keeps the (i)).
+> Requests unchanged. Verified: both clippy variants clean, `cargo nextest` 709/709.
+> **Not checked:** the built dialogs in the browser.
+>
+> Slice 6 built (1.0.19): *Create Flavor* / *Edit Flavor* and *Create Host Aggregate*
+> (`admin_compute.rs`). Mockup `new-branding/mockup/compute-wizard.html`, approved with the
+> flavor ID empty by default (was `auto`). Sizes are floating boxes, two lines of three;
+> projects and hosts are `Look::List`, also in *Modify Access* and *Manage Hosts*. A line over
+> *Create* / *Edit Flavor*'s projects says *Public* or *Private* (`Field::summary`; not in
+> *Modify Access*, where picking none does not make a flavor public). Picks that are no longer
+> choices keep a row (`Field::keep_unknown`). Hosts show *Disabled* / *Down* pills.
+> Requests unchanged. Verified: both clippy variants clean, `cargo nextest` 712/712, and on the
+> test cloud, nothing submitted: both wizards in Spanish dark, *Modify Access* opened, *Create
+> Flavor* step 1 at 390px light. **Not checked:** the host pills (no host is disabled or down
+> there), *Manage Hosts*, *Edit Flavor*, English.
+
 **Goal.** Every multi-step wizard reads and behaves like *Launch Instance* (item 147): fields
 sized to their content, Mística's controls, one searchable list for picks. The agreed practices
 are in `AGENTS.md`, *Lay out a multi-step wizard*: read them first. Step order, rules and the
@@ -9980,6 +10071,59 @@ the practices say.
 - `Look::Counter` needs a maximum: optional numbers where empty means unlimited (*Connection
   Limit*) and ports probably stay typed fields with a width.
 - Whether long selects (subnets, flavors of a load balancer) become lists or stay selects.
+
+## 149. Upgrade `openstack_sdk` from 0.22.8 to 0.24
+
+**Goal.** Run on the current SDK (gtema/openstack). 0.24.0, released on 2026-12-07, fixes the
+loading of CA files (PEM or DER, failing loudly) and starts a Key Manager integration (item
+150). Nothing changes for users.
+
+**Implementation.** `Cargo.toml` (`openstack_sdk` with `default-features = false`; leave the new
+`key_manager` feature off, that is item 150). It needs Rust 1.96 or later. Read the 0.23.0 and
+0.24.0 release notes first. What to check:
+
+- **Key Manager calls.** `openstack_sdk_core` now has `ServiceType::KeyManager`. Moonlight's
+  `JsonRequest::key_manager` (`server/actions/mod.rs`) uses
+  `ServiceType::Other("key-manager".into())` and writes `v1/` into the path, because the catalog
+  lists Barbican unversioned. Verify that the endpoint is still found and that the new version
+  discovery does not give `/v1/v1/`. Check the Key Manager panels, and *Create Load Balancer*'s
+  certificate choices, against the test cloud.
+- **Configuration.** 0.23.0 splits `CloudConfig` into public and secure parts, and changes the
+  loading of external auth plugins: `server/os.rs` (`config_for`, `connect`), with `cacert` and
+  `verify`. `auth_cache: Some(false)` must stay (AGENTS.md: never write tokens to disk). Sign in
+  by password, TOTP, application credential and WebSSO.
+- **Breaking in 0.24.0.** The `RawQuery` traits are gone (no use found in `src/`), and `chrono`
+  is replaced by `jiff`. Moonlight still depends on `chrono` itself, so the RUSTSEC-2026-0543
+  entry of `deny.toml` stays until it moves too (see *Also pending*); update its reason.
+
+Both clippy variants, `cargo nextest` (the dry-run tests must build the same requests),
+`cargo deny check`, and a read of every panel group on the test cloud.
+
+**Open question.** Move Moonlight off `chrono` in the same change, or separately (proposal:
+separately).
+
+## 150. Key Manager on the SDK's own module
+
+**Goal.** Replace Moonlight's hand-written Barbican requests with the SDK's, once upstream
+completes them, as every other service with an SDK module does. Nothing changes for users.
+
+**Implementation.** Blocked on upstream: `openstack-sdk-key-manager` 0.1.0 (2026-12-07,
+`openstack_sdk` feature `key_manager`) is a first, generated scaffolding. It already has
+modules under `v1/` for secrets (with payload, metadata, ACL and consumers), containers,
+orders, quotas, secret stores and transport keys. Before adopting it, review each call Moonlight
+makes against the crate: path, query, body and headers, and what it does not cover. Pay
+attention to what item 55 built by hand: the unversioned catalog endpoint, `limit`/`offset`
+paging, the payload read (`Cache-Control: no-store`, asked in the secret's own content type,
+possibly binary) and IDs taken from `*_ref` URLs.
+
+Code to move: `server/actions/keymgr.rs`, `JsonRequest::key_manager` (`server/actions/mod.rs`),
+the Key Manager reads in `server/fetch.rs` and `server/mapping/keymgr.rs`, and the other users
+of Barbican (load balancer certificates, quotas). The dry-run tests assert the requests, so they
+show any difference. If this lands before item 59 (preferred secret store), build 59 on the
+crate's `secret_store` module.
+
+**Open question.** What "completed" means: wait for a later release of the crate (check its
+changelog at each SDK upgrade), or adopt call by call as each one proves right.
 
 ## Also pending (from the PoC)
 
