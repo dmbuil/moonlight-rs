@@ -880,8 +880,11 @@ pub async fn floating_ip_detail(
 }
 
 /// GET of an endpoint the SDK lacks (trunks), through `actions::JsonRequest`.
-async fn get_json(os: &AsyncOpenStack, ep: super::actions::JsonRequest, what: &'static str) -> R<Value> {
-    debug_assert_eq!(ep.method, http::Method::GET, "fetch.rs is GET-only");
+async fn get_json<E>(os: &AsyncOpenStack, ep: E, what: &'static str) -> R<Value>
+where
+    E: openstack_sdk::api::RestEndpoint + Send + Sync,
+{
+    debug_assert_eq!(ep.method(), http::Method::GET, "fetch.rs is GET-only");
     counted(ep.query_async(os)).await.map_err(sfe(what))
 }
 
@@ -1264,22 +1267,54 @@ fn arr_of<'a>(v: &'a Value, key: &str) -> &'a [Value] {
 
 // --- Key Manager (Barbican) ---------------------------------------
 
+use openstack_sdk::api::key_manager::v1 as km;
+
 /// Barbican's largest page by default (`max_limit_paging`); fewer round trips
 /// than its default of 10.
-const KM_PAGE: u64 = 100;
+const KM_PAGE: i32 = 100;
 /// Stops a list that never ends (a Barbican reporting a wrong `total`).
 const KM_MAX_PAGES: u32 = 50;
 
-/// Every item of a Barbican list (`secrets`, `containers`): `limit`/`offset`
-/// pages until `total`.
-async fn km_all(os: &AsyncOpenStack, key: &'static str, what: &'static str) -> R<Vec<Value>> {
-    use super::actions::JsonRequest;
+/// A typed read that keeps the whole response body, without the endpoint's
+/// `response_key`: Barbican's lists carry `total` beside the items, and the ACL and
+/// quota mappers read the outer key.
+struct Whole<E>(E);
+
+impl<E: openstack_sdk::api::RestEndpoint> openstack_sdk::api::RestEndpoint for Whole<E> {
+    fn method(&self) -> http::Method {
+        self.0.method()
+    }
+    fn endpoint(&self) -> std::borrow::Cow<'static, str> {
+        self.0.endpoint()
+    }
+    fn service_type(&self) -> openstack_sdk::types::ServiceType {
+        self.0.service_type()
+    }
+    fn parameters(&self) -> openstack_sdk::api::QueryParams<'_> {
+        self.0.parameters()
+    }
+    fn request_headers(&self) -> Option<&http::HeaderMap> {
+        self.0.request_headers()
+    }
+}
+
+/// Every item of a Barbican list: `limit`/`offset` pages until `total`. Not the SDK's
+/// `paged`, which would follow Barbican's `next` URL: it is built from `host_href`,
+/// whose scheme or port can be wrong behind a proxy.
+async fn km_all<E>(
+    os: &AsyncOpenStack,
+    key: &'static str,
+    what: &'static str,
+    page_at: impl Fn(i32, i32) -> R<E>,
+) -> R<Vec<Value>>
+where
+    E: openstack_sdk::api::RestEndpoint + Send + Sync,
+{
     let (mut out, mut offset, mut pages) = (Vec::new(), 0u64, 0u32);
     loop {
-        let ep = JsonRequest::key_manager(http::Method::GET, key, None)
-            .param("limit", KM_PAGE.to_string())
-            .param("offset", offset.to_string());
-        let page = get_json(os, ep, what).await?;
+        // `KM_MAX_PAGES` pages of `KM_PAGE` stay far inside `i32`.
+        let ep = page_at(KM_PAGE, i32::try_from(offset).unwrap_or(i32::MAX))?;
+        let page = get_json(os, Whole(ep), what).await?;
         pages += 1;
         let items = page.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
         let next = mapping::next_offset(&page, offset, items.len());
@@ -1291,10 +1326,54 @@ async fn km_all(os: &AsyncOpenStack, key: &'static str, what: &'static str) -> R
     }
 }
 
+/// The token's project's effective quotas (`GET v1/quotas`).
+async fn km_quotas(os: &AsyncOpenStack) -> R<Value> {
+    let ep = km::quota::get::Request::builder()
+        .build()
+        .map_err(sfe("build key manager quotas"))?;
+    get_json(os, Whole(ep), "GET key manager quotas").await
+}
+
+/// Every secret of the project (metadata only).
+async fn km_secrets(os: &AsyncOpenStack) -> R<Vec<Value>> {
+    km_all(os, "secrets", "GET secrets", |limit, offset| {
+        km::secret::list::Request::builder()
+            .limit(limit)
+            .offset(offset)
+            .build()
+            .map_err(sfe("build secrets"))
+    })
+    .await
+}
+
+/// Every container of the project.
+async fn km_containers(os: &AsyncOpenStack) -> R<Vec<Value>> {
+    km_all(os, "containers", "GET containers", |limit, offset| {
+        km::container::list::Request::builder()
+            .limit(limit)
+            .offset(offset)
+            .build()
+            .map_err(sfe("build containers"))
+    })
+    .await
+}
+
+/// Every order of the project.
+async fn km_orders(os: &AsyncOpenStack) -> R<Vec<Value>> {
+    km_all(os, "orders", "GET orders", |limit, offset| {
+        km::order::list::Request::builder()
+            .limit(limit)
+            .offset(offset)
+            .build()
+            .map_err(sfe("build orders"))
+    })
+    .await
+}
+
 /// Key Manager › Secrets: the project's secrets (metadata only).
 pub async fn secrets(os: &AsyncOpenStack) -> R<Timed<Vec<SecretRow>>> {
     let t = Instant::now();
-    let raw = km_all(os, "secrets", "GET secrets").await?;
+    let raw = km_secrets(os).await?;
     Ok(timed(t, mapping::secrets(&raw)))
 }
 
@@ -1324,15 +1403,25 @@ pub async fn secret(
     payload_allowed: bool,
     lb_project: Option<&str>,
 ) -> R<Timed<SecretDetail>> {
-    use super::actions::JsonRequest;
-    let get = |path: String, what| get_json(os, JsonRequest::key_manager(http::Method::GET, path, None), what);
+    let get_ep = km::secret::get::Request::builder()
+        .id(id)
+        .build()
+        .map_err(sfe("build secret"))?;
+    let acl_ep = km::secret::acl::get::Request::builder()
+        .secret_id(id)
+        .build()
+        .map_err(sfe("build secret ACL"))?;
+    let consumers_ep = km::secret::consumer::list::Request::builder()
+        .secret_id(id)
+        .build()
+        .map_err(sfe("build secret consumers"))?;
     let t = Instant::now();
     let (meta, acl, consumers, containers, octavia) = tokio::join!(
-        get(format!("secrets/{id}"), "GET secret"),
-        get(format!("secrets/{id}/acl"), "GET secret ACL"),
-        get(format!("secrets/{id}/consumers"), "GET secret consumers"),
+        get_json(os, get_ep, "GET secret"),
+        get_json(os, Whole(acl_ep), "GET secret ACL"),
+        get_json(os, Whole(consumers_ep), "GET secret consumers"),
         // Containers holding it and used by a service (for the delete warning).
-        km_all(os, "containers", "GET containers"),
+        km_containers(os),
         octavia_cert_refs(os, lb_project),
     );
     let mut meta = meta?;
@@ -1404,26 +1493,23 @@ async fn user_names(os: &AsyncOpenStack, ids: &[String]) -> Vec<(String, String)
 /// asked in its own content type, as text; binary payloads come back base64.
 /// Returns (payload, content type, whether it is base64).
 pub async fn secret_payload(os: &AsyncOpenStack, id: &str) -> R<(String, String, bool)> {
-    use super::actions::JsonRequest;
     use base64::Engine;
     use zeroize::Zeroize;
-    let meta = get_json(
-        os,
-        JsonRequest::key_manager(http::Method::GET, format!("secrets/{id}"), None),
-        "GET secret",
-    )
-    .await?;
+    let ep = km::secret::get::Request::builder()
+        .id(id)
+        .build()
+        .map_err(sfe("build secret"))?;
+    let meta = get_json(os, ep, "GET secret").await?;
     let content_type = mapping::secrets(std::slice::from_ref(&meta))
         .remove(0)
         .content_type
         .ok_or_else(|| AppError::invalid("this secret has no payload"))?;
-    let mut ep = JsonRequest::key_manager(http::Method::GET, format!("secrets/{id}/payload"), None);
-    let mut headers = http::HeaderMap::new();
-    headers.insert(
-        http::header::ACCEPT,
-        http::HeaderValue::from_str(&content_type).map_err(|_| AppError::invalid("unusable content type"))?,
-    );
-    ep.headers = Some(headers);
+    let accept = http::HeaderValue::from_str(&content_type).map_err(|_| AppError::invalid("unusable content type"))?;
+    let ep = km::secret::payload::get::Request::builder()
+        .secret_id(id)
+        .header(http::header::ACCEPT, accept)
+        .build()
+        .map_err(sfe("build secret payload"))?;
     let rsp = counted(openstack_sdk::api::raw(ep).query_async(os))
         .await
         .map_err(sfe("GET secret payload"))?;
@@ -1444,10 +1530,7 @@ pub async fn secret_payload(os: &AsyncOpenStack, id: &str) -> R<(String, String,
 /// Key Manager › Containers, their secrets named.
 pub async fn containers(os: &AsyncOpenStack) -> R<Timed<Vec<ContainerRow>>> {
     let t = Instant::now();
-    let (c, sec) = tokio::join!(
-        km_all(os, "containers", "GET containers"),
-        km_all(os, "secrets", "GET secrets")
-    );
+    let (c, sec) = tokio::join!(km_containers(os), km_secrets(os));
     let raw = c?;
     let secrets = sec.unwrap_or_default();
     Ok(timed(t, mapping::containers(&raw, &secrets)))
@@ -1456,20 +1539,18 @@ pub async fn containers(os: &AsyncOpenStack) -> R<Timed<Vec<ContainerRow>>> {
 /// Key Manager › Orders: the project's orders, newest first.
 pub async fn orders(os: &AsyncOpenStack) -> R<Timed<Vec<OrderRow>>> {
     let t = Instant::now();
-    let raw = km_all(os, "orders", "GET orders").await?;
+    let raw = km_orders(os).await?;
     Ok(timed(t, mapping::orders(&raw)))
 }
 
 /// One order.
 pub async fn order(os: &AsyncOpenStack, id: &str) -> R<Timed<OrderRow>> {
-    use super::actions::JsonRequest;
+    let ep = km::order::get::Request::builder()
+        .id(id)
+        .build()
+        .map_err(sfe("build order"))?;
     let t = Instant::now();
-    let mut v = get_json(
-        os,
-        JsonRequest::key_manager(http::Method::GET, format!("orders/{id}"), None),
-        "GET order",
-    )
-    .await?;
+    let mut v = get_json(os, ep, "GET order").await?;
     // As for secrets: the ID is known if an old release omits `order_ref`.
     if v.get("order_ref").and_then(Value::as_str).is_none_or(str::is_empty) {
         v["order_ref"] = Value::String(id.to_string());
@@ -1479,13 +1560,19 @@ pub async fn order(os: &AsyncOpenStack, id: &str) -> R<Timed<OrderRow>> {
 
 /// One container with its ACL; `lb_project` as in [`secret`].
 pub async fn container(os: &AsyncOpenStack, id: &str, lb_project: Option<&str>) -> R<Timed<ContainerDetail>> {
-    use super::actions::JsonRequest;
-    let get = |path: String, what| get_json(os, JsonRequest::key_manager(http::Method::GET, path, None), what);
+    let get_ep = km::container::get::Request::builder()
+        .id(id)
+        .build()
+        .map_err(sfe("build container"))?;
+    let acl_ep = km::container::acl::get::Request::builder()
+        .container_id(id)
+        .build()
+        .map_err(sfe("build container ACL"))?;
     let t = Instant::now();
     let (c, sec, acl, octavia) = tokio::join!(
-        get(format!("containers/{id}"), "GET container"),
-        km_all(os, "secrets", "GET secrets"),
-        get(format!("containers/{id}/acl"), "GET container ACL"),
+        get_json(os, get_ep, "GET container"),
+        km_secrets(os),
+        get_json(os, Whole(acl_ep), "GET container ACL"),
         octavia_cert_refs(os, lb_project),
     );
     let c = c?;
@@ -1879,22 +1966,14 @@ pub async fn quotas(
             Err(e) if e.kind == ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e),
         };
-        let pq = |p: &str| {
-            get_json(
-                os,
-                JsonRequest::key_manager(http::Method::GET, format!("project-quotas/{p}"), None),
-                "GET key manager project quotas",
-            )
+        let pq = async |p: &str| {
+            let ep = km::project_quota::get::Request::builder()
+                .project_quota_id(p)
+                .build()
+                .map_err(sfe("build key manager project quotas"))?;
+            get_json(os, Whole(ep), "GET key manager project quotas").await
         };
-        let (t, m, q) = tokio::join!(
-            pq(project_id),
-            pq(session_project),
-            get_json(
-                os,
-                JsonRequest::key_manager(http::Method::GET, "quotas", None),
-                "GET key manager quotas"
-            )
-        );
+        let (t, m, q) = tokio::join!(pq(project_id), pq(session_project), km_quotas(os));
         let (t, m) = (opt(t)?, opt(m).ok());
         Ok::<_, AppError>(mapping::key_manager_project_rows(
             t.as_ref(),
@@ -1907,23 +1986,24 @@ pub async fn quotas(
             return barbican_other.await;
         }
         // `v1/quotas` is the token's project: the session's, as `project_id`.
-        let km = |path: &'static str, what| {
-            get_json(
-                os,
-                JsonRequest::key_manager(http::Method::GET, path, None).param("limit", "1"),
-                what,
-            )
-        };
-        let quotas = get_json(
-            os,
-            JsonRequest::key_manager(http::Method::GET, "quotas", None),
-            "GET key manager quotas",
-        );
+        // Totals only: one item of each list.
+        let secrets = km::secret::list::Request::builder()
+            .limit(1)
+            .build()
+            .map_err(sfe("build secrets total"))?;
+        let containers = km::container::list::Request::builder()
+            .limit(1)
+            .build()
+            .map_err(sfe("build containers total"))?;
+        let orders = km::order::list::Request::builder()
+            .limit(1)
+            .build()
+            .map_err(sfe("build orders total"))?;
         let (q, se, co, or) = tokio::join!(
-            quotas,
-            km("secrets", "GET secrets total"),
-            km("containers", "GET containers total"),
-            km("orders", "GET orders total")
+            km_quotas(os),
+            get_json(os, Whole(secrets), "GET secrets total"),
+            get_json(os, Whole(containers), "GET containers total"),
+            get_json(os, Whole(orders), "GET orders total")
         );
         let (se, co, or) = (soft_value(se), soft_value(co), soft_value(or));
         Ok::<_, AppError>(mapping::key_manager_quota_rows(
@@ -4850,7 +4930,7 @@ pub async fn choices(os: &AsyncOpenStack, project_id: &str, set: ChoiceSet) -> R
             );
             mapping::group_volume_choices(&g?, &vo?, &soft(vt))
         }
-        ChoiceSet::Secrets => mapping::secret_choices(&km_all(os, "secrets", "GET secrets").await?),
+        ChoiceSet::Secrets => mapping::secret_choices(&km_secrets(os).await?),
         ChoiceSet::TokenRoles => super::os::token_role_names(os)
             .into_iter()
             .map(|r| Choice::new(r.clone(), r))
@@ -4860,10 +4940,7 @@ pub async fn choices(os: &AsyncOpenStack, project_id: &str, set: ChoiceSet) -> R
             mapping::lb_member_subnet_choices(&n.networks, &n.subnets)
         }
         ChoiceSet::LbCertificates => {
-            let (c, sec) = tokio::join!(
-                km_all(os, "containers", "GET containers"),
-                km_all(os, "secrets", "GET secrets")
-            );
+            let (c, sec) = tokio::join!(km_containers(os), km_secrets(os));
             mapping::lb_certificate_choices(&c?, &sec?)
         }
         // The project's subnets and shared networks' (`shared=true`, which Neutron
@@ -4928,6 +5005,22 @@ fn zones(v: &[Value]) -> Vec<Choice> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Barbican's `total` sits beside the items: with the SDK's `response_key` applied,
+    /// paging would stop after the first page.
+    #[test]
+    fn whole_keeps_the_query_and_drops_the_response_key() {
+        use openstack_sdk::api::RestEndpoint;
+        use openstack_sdk::api::key_manager::v1::secret::list;
+        let ep = Whole(list::Request::builder().limit(100).offset(200).build().unwrap());
+        assert!(ep.response_key().is_none());
+        let mut url = url::Url::parse("http://x/").unwrap();
+        ep.parameters().add_to_url(&mut url);
+        assert_eq!(
+            (ep.endpoint().as_ref(), url.query()),
+            ("secrets", Some("limit=100&offset=200"))
+        );
+    }
     use serde_json::json;
 
     /// Hundreds of simultaneous Placement GETs got ttcp-dev to refuse

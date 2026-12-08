@@ -1,70 +1,84 @@
-//! Barbican writes: secrets, containers, ACLs; orders.
+//! Barbican writes: secrets, containers, ACLs; orders; project quotas.
+//!
+//! The requests are the SDK's. Their builders derive `Debug` with the payload or the
+//! passphrase in them, so a built request is never formatted or logged.
 
 use super::*;
+use openstack_sdk::api::key_manager::v1 as km;
+use zeroize::Zeroizing;
 
 /// Barbican's secret types (`POST /v1/secrets` `secret_type`).
 pub const SECRET_TYPES: [&str; 6] = ["symmetric", "public", "private", "passphrase", "certificate", "opaque"];
 
-/// `PUT …/acl` replacing the whole `read` ACL. User IDs go in the
-/// body, but are checked like IDs: one per entry, no separators.
-fn acl_put(path: &str, project_access: bool, users: &[String]) -> R<JsonRequest> {
+/// The user IDs of an ACL: they go in the body, but are checked like IDs: one per
+/// entry, no separators.
+fn acl_users(users: &[String]) -> R<Vec<Cow<'_, str>>> {
     for u in users {
         check_id(u)?;
         if u.contains(',') || u.contains(char::is_whitespace) {
             return Err(AppError::invalid(format!("not a valid user ID: {u:?}")));
         }
     }
-    let body = json!({ "read": { "project-access": project_access, "users": users } });
-    Ok(JsonRequest::key_manager(http::Method::PUT, path, Some(body)))
+    Ok(users.iter().map(|u| Cow::from(u.as_str())).collect())
 }
 
-/// `POST /v1/secrets`. Barbican refuses a content type without a payload, so
-/// both go together; `application/octet-stream` payloads are base64
-/// (`payload_content_encoding`), checked here so a typo fails before sending.
-fn secret_body(s: &SecretSpec) -> R<Value> {
+/// The payload as it is sent: `None` when there is none. `application/octet-stream`
+/// payloads are base64, checked here so a typo fails before sending, without the
+/// whitespace a pasted block carries. Wiped when dropped.
+fn secret_payload(s: &SecretSpec) -> R<Option<Zeroizing<String>>> {
     use base64::Engine;
+    let Some(p) = s.payload.as_ref().filter(|p| !p.0.is_empty()) else {
+        return Ok(None);
+    };
+    match s.payload_content_type.as_str() {
+        "text/plain" => Ok(Some(Zeroizing::new(p.0.clone()))),
+        "application/octet-stream" => {
+            let clean = Zeroizing::new(p.0.split_whitespace().collect::<String>());
+            let decoded = base64::engine::general_purpose::STANDARD
+                .decode(clean.as_bytes())
+                .map(Zeroizing::new);
+            decoded.map_err(|_| AppError::invalid("the payload is not valid base64"))?;
+            Ok(Some(clean))
+        }
+        other => Err(AppError::invalid(format!("unsupported payload content type {other}"))),
+    }
+}
+
+/// `POST /v1/secrets`, borrowing `payload` (from [`secret_payload`]). Barbican
+/// refuses a content type without a payload, so both go together.
+fn secret_request<'a>(s: &'a SecretSpec, payload: Option<&'a str>) -> R<km::secret::create::Request<'a>> {
     if !SECRET_TYPES.contains(&s.secret_type.as_str()) {
         return Err(AppError::invalid(format!("unknown secret type {}", s.secret_type)));
     }
-    let mut b = serde_json::Map::new();
-    b.insert("secret_type".into(), json!(s.secret_type));
+    let mut b = km::secret::create::Request::builder();
+    b.secret_type(enum_of::<km::secret::create::SecretType>(
+        &s.secret_type,
+        "secret type",
+    )?);
     if let Some(n) = opt(&s.name) {
-        b.insert("name".into(), json!(n));
+        b.name(Some(Cow::from(n)));
     }
-    if let Some(p) = s.payload.as_ref().filter(|p| !p.0.is_empty()) {
-        b.insert("payload".into(), json!(p.0));
-        b.insert("payload_content_type".into(), json!(s.payload_content_type));
-        match s.payload_content_type.as_str() {
-            "text/plain" => {}
-            "application/octet-stream" => {
-                let clean: String = p.0.split_whitespace().collect();
-                let mut decoded = base64::engine::general_purpose::STANDARD
-                    .decode(&clean)
-                    .map_err(|_| AppError::invalid("the payload is not valid base64"))?;
-                zeroize::Zeroize::zeroize(&mut decoded);
-                b.insert("payload".into(), json!(clean));
-                b.insert("payload_content_encoding".into(), json!("base64"));
-            }
-            other => return Err(AppError::invalid(format!("unsupported payload content type {other}"))),
+    if let Some(p) = payload {
+        b.payload(p);
+        b.payload_content_type(Some(Cow::from(s.payload_content_type.as_str())));
+        if s.payload_content_type == "application/octet-stream" {
+            b.payload_content_encoding(km::secret::create::PayloadContentEncoding::Base64);
         }
     }
     if let Some(a) = opt(&s.algorithm) {
-        b.insert("algorithm".into(), json!(a));
+        b.algorithm(a);
     }
-    match s.bit_length {
-        Some(n) if n <= 0 => return Err(AppError::invalid("the bit length must be positive")),
-        Some(n) => {
-            b.insert("bit_length".into(), json!(n));
-        }
-        None => {}
+    if let Some(n) = s.bit_length {
+        let n = i32::try_from(n).ok().filter(|n| *n > 0);
+        b.bit_length(n.ok_or_else(|| AppError::invalid("the bit length must be positive"))?);
     }
     if let Some(m) = opt(&s.mode) {
-        b.insert("mode".into(), json!(m));
+        b.mode(m);
     }
     if let Some(e) = opt(&s.expiration) {
-        b.insert("expiration".into(), json!(e));
+        b.expiration(e);
     }
-    Ok(Value::Object(b))
+    b.build().map_err(build_err)
 }
 
 /// The roles each container type takes (`None`: any, for `generic`), and the
@@ -87,7 +101,11 @@ pub fn container_roles(container_type: &str) -> Option<(&'static [&'static str],
 /// `POST /v1/containers`: secrets by role, as refs. Each ref must be an
 /// http(s) URL ending in a safe ID; roles of a typed container are
 /// checked and each used once.
-fn container_body(name: Option<&str>, container_type: &str, secrets: &[(String, String)]) -> R<Value> {
+fn container_request<'a>(
+    name: Option<&'a str>,
+    container_type: &str,
+    secrets: &'a [(String, String)],
+) -> R<km::container::create::Request<'a>> {
     if !["generic", "certificate", "rsa"].contains(&container_type) {
         return Err(AppError::invalid(format!("unknown container type {container_type}")));
     }
@@ -104,7 +122,12 @@ fn container_body(name: Option<&str>, container_type: &str, secrets: &[(String, 
             Some(id) if r.starts_with("https://") || r.starts_with("http://") => check_id(id)?,
             _ => return Err(AppError::invalid(format!("not a secret reference: {r}"))),
         }
-        refs.push(json!({"name": role, "secret_ref": r}));
+        let secret = km::container::create::SecretRefsBuilder::default()
+            .name(Some(Cow::from(role)))
+            .secret_ref(r.as_str())
+            .build()
+            .map_err(build_err)?;
+        refs.push(secret);
     }
     if let Some((allowed, required)) = container_roles(container_type) {
         let roles: Vec<&str> = secrets.iter().map(|(r, _)| r.trim()).collect();
@@ -120,78 +143,77 @@ fn container_body(name: Option<&str>, container_type: &str, secrets: &[(String, 
             return Err(AppError::invalid("each role takes one secret"));
         }
     }
-    let mut b = json!({"type": container_type, "secret_refs": refs});
+    let mut b = km::container::create::Request::builder();
+    b._type(enum_of::<km::container::create::Type>(
+        container_type,
+        "container type",
+    )?);
+    b.secret_refs(refs);
     if let Some(n) = name.map(str::trim).filter(|n| !n.is_empty()) {
-        b["name"] = json!(n);
+        b.name(n);
     }
-    Ok(b)
+    b.build().map_err(build_err)
 }
 
 /// `POST /v1/orders`: `{"type", "meta": {…}}`. The spec is checked
 /// again here ([`OrderSpec::check`]), whatever the dialog allowed; the
 /// passphrase is masked in previews (`SECRET_KEYS`).
-fn order_body(o: &OrderSpec) -> R<Value> {
+fn order_request(o: &OrderSpec) -> R<km::order::create::Request<'_>> {
     o.check().map_err(AppError::invalid)?;
-    let mut meta = serde_json::Map::new();
+    let mut meta: Vec<(&str, Value)> = Vec::new();
     if let Some(n) = opt(&o.name) {
-        meta.insert("name".into(), json!(n));
+        meta.push(("name", json!(n)));
     }
-    meta.insert("algorithm".into(), json!(o.algorithm()));
-    meta.insert("bit_length".into(), json!(o.bit_length));
+    meta.push(("algorithm", json!(o.algorithm())));
+    meta.push(("bit_length", json!(o.bit_length)));
     if let Some(m) = opt(&o.mode) {
-        meta.insert("mode".into(), json!(m));
+        meta.push(("mode", json!(m)));
     }
-    meta.insert("payload_content_type".into(), json!("application/octet-stream"));
+    meta.push(("payload_content_type", json!("application/octet-stream")));
     if let Some(e) = opt(&o.expiration) {
-        meta.insert("expiration".into(), json!(e));
+        meta.push(("expiration", json!(e)));
     }
     if let Some(p) = o.passphrase.as_ref().filter(|p| !p.0.is_empty()) {
-        meta.insert("passphrase".into(), json!(p.0));
+        meta.push(("passphrase", json!(p.0)));
     }
-    Ok(json!({"type": o.order_type, "meta": meta}))
+    km::order::create::Request::builder()
+        ._type(o.order_type.as_str())
+        .meta(meta.into_iter())
+        .build()
+        .map_err(build_err)
 }
 
 /// `OrderCreate`: `POST /v1/orders`; Barbican generates the key (or key pair) and answers
 /// with an `order_ref`.
 pub(super) async fn order_create(x: &mut Exec<'_>, spec: &OrderSpec) -> R<()> {
-    x.create(
-        JsonRequest::key_manager(http::Method::POST, "orders", Some(order_body(spec)?)),
-        "order",
-    )
-    .await?;
+    x.create(order_request(spec)?, "order").await?;
     Ok(())
 }
 
 /// `OrderDelete`: `DELETE /v1/orders/{id}` (the generated secrets stay).
 pub(super) async fn order_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
-    x.send(JsonRequest::key_manager(
-        http::Method::DELETE,
-        format!("orders/{}", non_empty(id, "order")?),
-        None,
-    ))
-    .await?;
-    Ok(())
+    let ep = km::order::delete::Request::builder()
+        .id(non_empty(id, "order")?)
+        .build()
+        .map_err(build_err)?;
+    x.send(ep).await
 }
 
 /// `SecretCreate`: `POST /v1/secrets` (the payload is masked in the preview).
 pub(super) async fn secret_create(x: &mut Exec<'_>, spec: &SecretSpec) -> R<()> {
-    x.create(
-        JsonRequest::key_manager(http::Method::POST, "secrets", Some(secret_body(spec)?)),
-        "secret",
-    )
-    .await?;
+    let payload = secret_payload(spec)?;
+    x.create(secret_request(spec, payload.as_ref().map(|p| p.as_str()))?, "secret")
+        .await?;
     Ok(())
 }
 
 /// `SecretDelete`: `DELETE /v1/secrets/{id}`.
 pub(super) async fn secret_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
-    x.send(JsonRequest::key_manager(
-        http::Method::DELETE,
-        format!("secrets/{}", non_empty(id, "secret")?),
-        None,
-    ))
-    .await?;
-    Ok(())
+    let ep = km::secret::delete::Request::builder()
+        .id(non_empty(id, "secret")?)
+        .build()
+        .map_err(build_err)?;
+    x.send(ep).await
 }
 
 /// `ContainerCreate`: `POST /v1/containers`.
@@ -201,9 +223,8 @@ pub(super) async fn container_create(
     container_type: &str,
     secrets: &[(String, String)],
 ) -> R<()> {
-    let body = container_body(name.as_deref(), container_type, secrets)?;
     x.create(
-        JsonRequest::key_manager(http::Method::POST, "containers", Some(body)),
+        container_request(name.as_deref(), container_type, secrets)?,
         "container",
     )
     .await?;
@@ -212,57 +233,88 @@ pub(super) async fn container_create(
 
 /// `ContainerDelete`: `DELETE /v1/containers/{id}` (its secrets stay).
 pub(super) async fn container_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
-    x.send(JsonRequest::key_manager(
-        http::Method::DELETE,
-        format!("containers/{}", non_empty(id, "container")?),
-        None,
-    ))
-    .await?;
-    Ok(())
+    let ep = km::container::delete::Request::builder()
+        .id(non_empty(id, "container")?)
+        .build()
+        .map_err(build_err)?;
+    x.send(ep).await
 }
 
-/// `SecretAclSet`: `PUT /v1/secrets/{id}/acl`, replacing the `read` ACL.
+/// `SecretAclSet`: `PUT /v1/secrets/{id}/acl`, replacing the `read` ACL. That is the
+/// SDK's `acl::acl`; its `acl::set` is a `PATCH`.
 pub(super) async fn secret_acl_set(x: &mut Exec<'_>, id: &str, project_access: &bool, users: &[String]) -> R<()> {
-    x.send(acl_put(
-        &format!("secrets/{}/acl", non_empty(id, "secret")?),
-        *project_access,
-        users,
-    )?)
-    .await?;
-    Ok(())
+    let read = km::secret::acl::acl::ReadBuilder::default()
+        .project_access(*project_access)
+        .users(acl_users(users)?)
+        .build()
+        .map_err(build_err)?;
+    let ep = km::secret::acl::acl::Request::builder()
+        .secret_id(non_empty(id, "secret")?)
+        .read(read)
+        .build()
+        .map_err(build_err)?;
+    x.send(ep).await
 }
 
 /// `SecretAclDelete`: `DELETE /v1/secrets/{id}/acl`, back to the default (project access).
 pub(super) async fn secret_acl_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
-    x.send(JsonRequest::key_manager(
-        http::Method::DELETE,
-        format!("secrets/{}/acl", non_empty(id, "secret")?),
-        None,
-    ))
-    .await?;
-    Ok(())
+    let ep = km::secret::acl::delete::Request::builder()
+        .secret_id(non_empty(id, "secret")?)
+        .build()
+        .map_err(build_err)?;
+    x.send(ep).await
 }
 
 /// `ContainerAclSet`: `PUT /v1/containers/{id}/acl`, replacing the `read` ACL.
 pub(super) async fn container_acl_set(x: &mut Exec<'_>, id: &str, project_access: &bool, users: &[String]) -> R<()> {
-    x.send(acl_put(
-        &format!("containers/{}/acl", non_empty(id, "container")?),
-        *project_access,
-        users,
-    )?)
-    .await?;
-    Ok(())
+    let read = km::container::acl::acl::ReadBuilder::default()
+        .project_access(*project_access)
+        .users(acl_users(users)?)
+        .build()
+        .map_err(build_err)?;
+    let ep = km::container::acl::acl::Request::builder()
+        .container_id(non_empty(id, "container")?)
+        .read(read)
+        .build()
+        .map_err(build_err)?;
+    x.send(ep).await
 }
 
 /// `ContainerAclDelete`: `DELETE /v1/containers/{id}/acl`, back to the default.
 pub(super) async fn container_acl_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
-    x.send(JsonRequest::key_manager(
-        http::Method::DELETE,
-        format!("containers/{}/acl", non_empty(id, "container")?),
-        None,
-    ))
-    .await?;
-    Ok(())
+    let ep = km::container::acl::delete::Request::builder()
+        .container_id(non_empty(id, "container")?)
+        .build()
+        .map_err(build_err)?;
+    x.send(ep).await
+}
+
+/// *Edit Quotas* for Barbican: `PUT /v1/project-quotas/{project}`. Barbican updates
+/// only the keys sent; the others keep their value, or the cloud's default when the
+/// project had none configured. `values` are already checked by [`quota_update`].
+pub(super) async fn project_quota_set(
+    x: &mut Exec<'_>,
+    project_id: &str,
+    values: &std::collections::BTreeMap<String, i64>,
+) -> R<()> {
+    let mut quotas = km::project_quota::set::ProjectQuotasBuilder::default();
+    for (key, v) in values {
+        let v = i32::try_from(*v).map_err(|_| AppError::invalid(format!("quota {key} = {v} is not allowed")))?;
+        match key.as_str() {
+            "secrets" => quotas.secrets(Some(v)),
+            "containers" => quotas.containers(Some(v)),
+            "orders" => quotas.orders(Some(v)),
+            "consumers" => quotas.consumers(Some(v)),
+            "cas" => quotas.cas(Some(v)),
+            other => return Err(AppError::invalid(format!("unknown quota {other}"))),
+        };
+    }
+    let ep = km::project_quota::set::Request::builder()
+        .project_id(project_id)
+        .project_quotas(quotas.build().map_err(build_err)?)
+        .build()
+        .map_err(build_err)?;
+    x.send(ep).await
 }
 
 #[cfg(test)]
@@ -285,7 +337,7 @@ mod tests {
         let r = dry(OsAction::OrderCreate(key)).await;
         assert_eq!(
             (r[0].service.as_str(), r[0].method.as_str(), r[0].path.as_str()),
-            ("key-manager", "POST", "/v1/orders")
+            ("key-manager", "POST", "/orders")
         );
         assert_eq!(
             body(&r[0]),
@@ -319,13 +371,20 @@ mod tests {
             expiration: None,
             passphrase: None,
         };
-        assert!(order_body(&bad).unwrap_err().to_string().contains("bit length"));
+        assert!(order_request(&bad).unwrap_err().to_string().contains("bit length"));
         assert!(
             dry_err(OsAction::OrderCreate(bad)).await,
             "the server checks the size too"
         );
         let r = dry(OsAction::OrderDelete { id: id("o1") }).await;
-        assert_eq!((r[0].method.as_str(), r[0].path.as_str()), ("DELETE", "/v1/orders/o1"));
+        assert_eq!((r[0].method.as_str(), r[0].path.as_str()), ("DELETE", "/orders/o1"));
+    }
+
+    /// The body as it goes on the wire (previews mask the payload).
+    fn sent(s: &SecretSpec) -> Value {
+        let payload = secret_payload(s).unwrap();
+        let ep = secret_request(s, payload.as_ref().map(|p| p.as_str())).unwrap();
+        serde_json::from_slice(&ep.body().unwrap().unwrap().1).unwrap()
     }
 
     fn secret_spec() -> SecretSpec {
@@ -346,7 +405,7 @@ mod tests {
         let r = dry(OsAction::SecretCreate(secret_spec())).await;
         assert_eq!(
             (r[0].service.as_str(), r[0].method.as_str(), r[0].path.as_str()),
-            ("key-manager", "POST", "/v1/secrets")
+            ("key-manager", "POST", "/secrets")
         );
         assert_eq!(
             body(&r[0]),
@@ -357,16 +416,7 @@ mod tests {
             !format!("{:?}", OsAction::SecretCreate(secret_spec())).contains("s3cr3t"),
             "nor does Debug (logs)"
         );
-        let ep = JsonRequest::key_manager(
-            http::Method::POST,
-            "secrets",
-            Some(secret_body(&secret_spec()).unwrap()),
-        );
-        assert_eq!(
-            serde_json::from_slice::<Value>(&ep.body().unwrap().unwrap().1).unwrap()["payload"],
-            "s3cr3t",
-            "sent as typed"
-        );
+        assert_eq!(sent(&secret_spec())["payload"], "s3cr3t", "sent as typed");
     }
 
     #[tokio::test]
@@ -381,7 +431,7 @@ mod tests {
             expiration: None,
             ..secret_spec()
         };
-        let b = secret_body(&bin).unwrap();
+        let b = sent(&bin);
         assert_eq!(
             (b["payload"].as_str(), b["payload_content_encoding"].as_str()),
             (Some("AAECAw=="), Some("base64")),
@@ -399,11 +449,10 @@ mod tests {
             dry_err(OsAction::SecretCreate(bad)).await,
             "invalid base64 is refused before sending"
         );
-        let empty = secret_body(&SecretSpec {
+        let empty = sent(&SecretSpec {
             payload: None,
             ..secret_spec()
-        })
-        .unwrap();
+        });
         assert!(
             empty.get("payload_content_type").is_none(),
             "Barbican refuses a content type without a payload"
@@ -434,7 +483,7 @@ mod tests {
             secrets: vec![cert("certificate", "s1"), cert("private_key", "s2")],
         })
         .await;
-        assert_eq!((r[0].method.as_str(), r[0].path.as_str()), ("POST", "/v1/containers"));
+        assert_eq!((r[0].method.as_str(), r[0].path.as_str()), ("POST", "/containers"));
         assert_eq!(
             body(&r[0]),
             json!({"name": "web", "type": "certificate", "secret_refs": [
@@ -486,7 +535,7 @@ mod tests {
         .await;
         assert_eq!(
             (r[0].service.as_str(), r[0].method.as_str(), r[0].path.as_str()),
-            ("key-manager", "PUT", "/v1/secrets/s1/acl")
+            ("key-manager", "PUT", "/secrets/s1/acl")
         );
         assert_eq!(
             body(&r[0]),
@@ -496,7 +545,7 @@ mod tests {
         let r = dry(OsAction::SecretAclDelete { id: id("s1") }).await;
         assert_eq!(
             (r[0].method.as_str(), r[0].path.as_str()),
-            ("DELETE", "/v1/secrets/s1/acl")
+            ("DELETE", "/secrets/s1/acl")
         );
         assert!(
             dry_err(OsAction::SecretAclSet {
@@ -527,13 +576,13 @@ mod tests {
         .await;
         assert_eq!(
             (r[0].method.as_str(), r[0].path.as_str()),
-            ("PUT", "/v1/containers/c1/acl")
+            ("PUT", "/containers/c1/acl")
         );
         assert_eq!(body(&r[0]), json!({"read": {"project-access": true, "users": ["u1"]}}));
         let r = dry(OsAction::ContainerAclDelete { id: id("c1") }).await;
         assert_eq!(
             (r[0].method.as_str(), r[0].path.as_str()),
-            ("DELETE", "/v1/containers/c1/acl")
+            ("DELETE", "/containers/c1/acl")
         );
         assert!(
             dry_err(OsAction::ContainerAclSet {
@@ -550,13 +599,10 @@ mod tests {
         let r = dry(OsAction::SecretDelete { id: id("s1") }).await;
         assert_eq!(
             (r[0].service.as_str(), r[0].method.as_str(), r[0].path.as_str()),
-            ("key-manager", "DELETE", "/v1/secrets/s1")
+            ("key-manager", "DELETE", "/secrets/s1")
         );
         let r = dry(OsAction::ContainerDelete { id: id("c1") }).await;
-        assert_eq!(
-            (r[0].method.as_str(), r[0].path.as_str()),
-            ("DELETE", "/v1/containers/c1")
-        );
+        assert_eq!((r[0].method.as_str(), r[0].path.as_str()), ("DELETE", "/containers/c1"));
         assert_eq!(OsAction::SecretDelete { id: id("s1") }.plugins(), [Plugin::KeyManager]);
     }
 }

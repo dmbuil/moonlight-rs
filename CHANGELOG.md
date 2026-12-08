@@ -6,6 +6,21 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.23] - 2026-12-08
+
+### Changed
+
+- Key Manager requests are built by the OpenStack SDK (`openstack-sdk-key-manager` 0.1.0).
+  Nothing changes on screen, except that request previews show `/secrets` where they showed
+  `/v1/secrets` [150].
+- Moonlight now runs version discovery on the Key Manager: a `GET` on Barbican's endpoint when
+  it connects, which must answer with its version document [150].
+
+### Security
+
+- The SDK's copies of a Key Manager request body, an order's passphrase included, are not wiped
+  from memory, as Moonlight's own were [150].
+
 ## [1.0.22] - 2026-12-08
 
 ### Security

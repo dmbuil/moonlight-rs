@@ -162,7 +162,13 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 147 | ✅ *Launch Instance* redesign: evenly spaced stepper, fields sized to their content, a *Metadata* step, Mística controls | — | L | 143 |
 | 148 | ✅ The other multi-step wizards (*Create Load Balancer*, *Create Network*…) laid out as *Launch Instance* | P3 | L | 147 |
 | 149 | ✅ Upgrade `openstack_sdk` from 0.22.8 to 0.24 | — | M | — |
-| 150 | Key Manager on the SDK's own module (`openstack-sdk-key-manager`), once upstream completes it | P3 | M | 149, 55, 58, 75 |
+| 150 | ✅ Key Manager on the SDK's own module (`openstack-sdk-key-manager`), once upstream completes it | — | M | 149, 55, 58, 75 |
+| 151 | Volumes: list and cancel pending volume transfers (*Cancel Transfer*) | P2 | S | 22 |
+| 152 | *Retrieve Password* on instances, decrypted in the browser with the key pair's private key | P3 | M | — |
+| 153 | Admin › Hypervisors › Compute Host: *Evacuate Host* and *Migrate Host* | P2 | M | 85, 87 |
+| 154 | Network detail for admins: free IPs per subnet, and the network's DHCP agents (add, remove) | P3 | S | 85 |
+| 155 | Load balancers: statistics, status tree and *Failover* | P3 | M | 54 |
+| 156 | Admin rescue for stuck resources: *Reset State* and *Force Delete* | P2 | M | 85, 89 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -198,7 +204,8 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 53, 55, 54, 56, 57, 60, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 78, 80, 81, 82, 83, 84,
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
-138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149**.
+138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
+150**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10123,6 +10130,25 @@ separately).
 
 ## 150. Key Manager on the SDK's own module
 
+> ✅ **Done.** Every Barbican request is built by `openstack-sdk-key-manager` 0.1.0 (feature
+> `key_manager`); `JsonRequest::key_manager` is gone. `os::discover` now discovers `key-manager`,
+> so paths are `secrets`, not `v1/secrets` (dry-run previews show them so). ACLs use `acl::acl`
+> (`PUT`; `acl::set` is a `PATCH`). Lists still page by `offset` with the 50-page cap
+> (`fetch::km_all`), not through `paged`, which would follow Barbican's `next` URL; `fetch::Whole`
+> keeps the outer key for lists, ACLs and quotas.
+>
+> Checked on ttcp-dev (project *pokemon*, writes on): the three lists and detail pages, payload
+> (text with non-ASCII, and binary, both returned unchanged), store, container, both order types,
+> bulk and background deletes, ACL set and reset on a secret and a container, quota usage, *Edit
+> Quotas* of another project, and the load balancer certificate picker. All test resources were
+> deleted. *pokemon* now has a quota record it did not have before (`secrets = -1`).
+> Not checked live: lists over 100 items, and *Edit Quotas* on the session's own project (same
+> request).
+>
+> Secret hygiene is slightly weaker: the SDK's copy of an order's passphrase and of the JSON body
+> are not wiped. Reading the ACL of a secret another user created answers 403 there, as before the
+> change.
+
 **Goal.** Replace Moonlight's hand-written Barbican requests with the SDK's, once upstream
 completes them, as every other service with an SDK module does. Nothing changes for users.
 
@@ -10143,6 +10169,107 @@ crate's `secret_store` module.
 
 **Open question.** What "completed" means: wait for a later release of the crate (check its
 changelog at each SDK upgrade), or adopt call by call as each one proves right.
+
+## 151. Volumes: list and cancel pending volume transfers
+
+**Goal.** A volume offered to another project stays `awaiting-transfer` until it is accepted.
+Moonlight can create and accept a transfer (item 22) but not withdraw one, so a wrong or
+unwanted offer can't be undone from here. Horizon has *Cancel Transfer* on the volume.
+
+**Implementation.** `os_volume_transfer::list_detailed` to find the transfer of a volume (`id`,
+`volume_id`, `name`) and `os_volume_transfer::delete` to cancel it, the same legacy API as
+create and accept. New `OsAction::VolumeTransferCancel { transfer_id }` with its function in
+`server/actions/block_storage.rs` and a dry-run test. In `components/ops/volumes.rs`, a
+destructive *Cancel Transfer* on `awaiting-transfer` volumes. The menu only has the volume, so
+either the server looks the transfer up by `volume_id` or the action takes the volume ID; prefer
+a lookup in `fetch.rs` made only for volumes in that state. Show the transfer's name on the
+volume detail page. Never show or store the authorization key: Cinder doesn't return it again.
+
+## 152. *Retrieve Password* on instances
+
+**Goal.** Images such as Windows write a generated administrator password to Nova's metadata,
+encrypted with the instance's public key. Horizon's *Retrieve Password* shows it after the user
+supplies the private key, when `OPENSTACK_ENABLE_PASSWORD_RETRIEVE` is on (off by default).
+
+**Implementation.** `compute::v2::server::server_password::get_21` returns the encrypted,
+base64 text; read it through `fetch.rs` and a server function, with `Cache-Control: no-store`
+as *Show Payload* does. A setting in `moonlight.conf`, off by default (`CONFIGURATION.md`,
+`moonlight.conf.example`, `SECURITY.md`). The menu item goes in `instance_items`
+(`components/ops/instances.rs`) for instances that have a key pair.
+
+The private key **must never reach the server**: read it from a file or a text box and decrypt
+in the browser, wiping it afterwards. **Open question.** How to decrypt: Nova uses RSA PKCS#1
+v1.5, which WebCrypto doesn't offer for decryption, so it needs a Rust RSA crate in the WASM
+build. Check its advisories with `cargo deny` first (the `rsa` crate has had a timing one,
+RUSTSEC-2023-0071) and its effect on the bundle size. Fallback: show the encrypted text with the
+`openssl` command that decrypts it.
+
+## 153. Admin › Hypervisors: *Evacuate Host* and *Migrate Host*
+
+**Goal.** Move every instance off a compute host at once, as Horizon's *Admin › Hypervisors ›
+Compute Host*: *Evacuate Host* when the host is down (rebuild its instances elsewhere) and
+*Migrate Host* when its service is disabled (live or cold migrate them). Today an admin has to
+migrate them one by one from Admin › Instances.
+
+**Implementation.** Menu items beside *Enable* / *Disable Service* in `compute_service_items`
+(`components/ops/admin_compute.rs`). The dialog lists the host's instances (server-side `host`
+filter with `all_tenants`) as the destructive selection, offers a target host (default: the
+scheduler's choice) and, for *Migrate Host*, live or cold. Send it as an `OsAction::Batch` of
+per-instance actions, so it runs in the background with progress (item 87):
+`ServerLiveMigrate` and `ServerMigrate` exist; add `ServerEvacuate` on
+`compute::v2::server::evacuate_*`. Keep the requests bounded. Dry-run tests per microversion.
+
+**Open questions.** Which evacuate microversion: 2.14 dropped `onSharedStorage`, 2.68 dropped
+`force`, and from 2.95 evacuated instances are left stopped, which users would notice. Test
+only on a host the user designates: evacuating a host that is really up can corrupt instances.
+
+## 154. Network detail for admins: free IPs and DHCP agents
+
+**Goal.** Horizon's admin network page shows how many IPs each subnet has left and which DHCP
+agents serve the network, with *Add DHCP Agent* and *Remove DHCP Agent*. Moonlight only has the
+agents' count in Admin › Networks.
+
+**Implementation.** Admin › Networks links to `/project/networks/:id` (`NetworkDetailPage`,
+`pages/details.rs`), so show both there for admins rather than adding a second page.
+Free IPs: `network::v2::network_ip_availability::get`, a column in the *Subnets* tab, gated by
+a `needs` constant on the `network-ip-availability` extension. DHCP agents: a tab listing
+`network::v2::network::dhcp_agent::list`, loaded when opened, gated by `needs::DHCP_AGENTS`
+and hidden when the cloud has no DHCP agent (OVN). Add and remove through
+`network::v2::agent::dhcp_network::{create, delete}` as two `OsAction`s with dry-run tests.
+ttcp-dev is OVN, so the agent part can't be checked with data there.
+
+## 155. Load balancers: statistics, status tree and *Failover*
+
+**Goal.** See whether a load balancer is carrying traffic and which part of it is unhealthy, and
+let an admin rebuild a broken one. Horizon's panel has none of these three as such; the
+`openstack loadbalancer stats`, `status` and `failover` commands do.
+
+**Implementation.** `load_balancer::v2::loadbalancer::{stats, status, failover}`. On
+`pages/load_balancers.rs`: a statistics card (active and total connections, bytes in and out,
+request errors), refreshed with the page, and a status view as a tree of listeners, pools,
+members and health monitors with their operating status. *Failover* is an `OsAction` with a
+dry-run test, a destructive dialog (traffic can be interrupted) and for admins only, Octavia's
+default policy. The OVN provider doesn't support all three: check what it answers and hide
+what fails for that provider.
+
+## 156. Admin rescue for stuck resources
+
+**Goal.** Let an admin unstick instances, volumes and snapshots left in `error` or in a
+transient state, without the CLI. Moonlight already has *Update Status* (reset status) for
+volumes and snapshots; it lacks the instance equivalent and force delete.
+
+**Implementation.** Admin dashboard only, each an `OsAction` with a dry-run test and a
+destructive dialog that says what is skipped:
+
+- Instances: *Reset State* (`compute::v2::server::os_reset_state`, `active` or `error`) and
+  *Force Delete* (`server::force_delete`), in `admin_instance_items`
+  (`components/ops/admin_compute.rs`). Nova's force delete is for soft-deleted or stuck
+  instances; check when it helps over a plain delete.
+- Volumes and snapshots: *Force Delete* (`block_storage::v3::volume::os_force_delete`,
+  `snapshot::os_force_delete`), next to `reset_status_item` (`components/ops/admin_storage.rs`).
+
+The dialogs must warn that these change the database record and can leave the real resource
+behind on the hypervisor or storage backend. Backups have the same pair in item 90.
 
 ## Also pending (from the PoC)
 

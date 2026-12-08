@@ -60,7 +60,7 @@ pub fn preview<E: RestEndpoint>(ep: &E) -> R<RequestPreview> {
 }
 
 /// A JSON request the SDK cannot build, or builds wrongly: services it has no API for
-/// (Barbican, Heat, Aodh), Octavia bodies, and port forwarding (its builder types ports
+/// (Heat, Aodh), Octavia bodies, and port forwarding (its builder types ports
 /// as `f32` and ranges as numbers). Still one `RestEndpoint`, so it goes through `Exec`
 /// (dry-run, preview) like every typed one.
 pub struct JsonRequest {
@@ -74,7 +74,7 @@ pub struct JsonRequest {
     pub body: Option<Value>,
     /// Query parameters, in order.
     pub query: Vec<(&'static str, String)>,
-    /// Extra headers (Barbican's payload `Accept`); they replace the SDK's
+    /// Extra headers (a microversion); they replace the SDK's
     /// default `Accept: application/json`.
     pub headers: Option<http::HeaderMap>,
 }
@@ -95,18 +95,6 @@ impl JsonRequest {
             query: Vec::new(),
             headers: None,
         }
-    }
-    /// A Barbican request, built by hand: the SDK's Key Manager module is only a first,
-    /// generated scaffolding, so its feature stays off. And
-    /// catalogs list Barbican unversioned (`https://…:9311`), so paths carry
-    /// `v1/` themselves; discovery is not run for it.
-    pub fn key_manager(method: http::Method, path: impl std::fmt::Display, body: Option<Value>) -> Self {
-        Self::new(
-            method,
-            openstack_sdk::types::ServiceType::KeyManager,
-            format!("v1/{path}"),
-            body,
-        )
     }
     /// A Heat request. The SDK has no Orchestration API. Heat's
     /// catalog URL is versioned and project-scoped (`…/v1/<project_id>`), and
@@ -522,7 +510,7 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
             service,
             project_id,
             values,
-        } => x.send(quota_update(*service, project_id, values)?).await?,
+        } => quota_update(x, *service, project_id, values).await?,
         DefaultQuotaUpdate { service, values } => x.send(default_quota_update(*service, values)?).await?,
         MetadefNamespaceImport {
             definition,

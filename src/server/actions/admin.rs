@@ -6,11 +6,12 @@ use super::*;
 /// the typed `quota_set::set_*` builders: their fields are fixed per release,
 /// and only `values` (each a key of `service.keys()`) is sent. Nova gets no
 /// microversion, so the keys 2.57 dropped (`injected_files`…) are accepted.
-pub(super) fn quota_update(
+pub(super) async fn quota_update(
+    x: &mut Exec<'_>,
     service: QuotaService,
     project_id: &str,
     values: &std::collections::BTreeMap<String, i64>,
-) -> R<JsonRequest> {
+) -> R<()> {
     use openstack_sdk::types::ServiceType;
     let project = non_empty(project_id, "project")?;
     if values.is_empty() {
@@ -31,22 +32,16 @@ pub(super) fn quota_update(
         ),
         QuotaService::Network => (ServiceType::Network, format!("quotas/{project}"), "quota"),
         QuotaService::LoadBalancer => (ServiceType::LoadBalancer, format!("lbaas/quotas/{project}"), "quota"),
-        // Barbican updates only the keys sent; the others keep their value,
-        // or the cloud's default when the project had none configured.
-        QuotaService::KeyManager => {
-            return Ok(JsonRequest::key_manager(
-                http::Method::PUT,
-                format!("project-quotas/{project}"),
-                Some(json!({ "project_quotas": values })),
-            ));
-        }
+        // Barbican has a typed builder with exactly its five keys.
+        QuotaService::KeyManager => return super::keymgr::project_quota_set(x, project, values).await,
     };
-    Ok(JsonRequest::new(
+    x.send(JsonRequest::new(
         http::Method::PUT,
         ty,
         path,
         Some(json!({ wrap: values })),
     ))
+    .await
 }
 
 /// *Update Defaults*: the changed limits of the `default` quota class, keys
@@ -570,7 +565,7 @@ mod tests {
             (
                 QuotaService::KeyManager,
                 "key-manager",
-                "/v1/project-quotas/p1",
+                "/project-quotas/p1",
                 "project_quotas",
                 "containers",
             ),
