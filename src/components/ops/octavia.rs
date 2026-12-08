@@ -647,16 +647,17 @@ pub fn create_load_balancer_dialog(lang: Lang) -> Dialog {
 /// The row menu of a load balancer; *Associate* / *Disassociate Floating IP* depend on the row's
 /// VIP port and floating IP.
 pub fn load_balancer_items(lang: Lang, l: &LoadBalancerRow) -> Vec<MenuItem> {
-    load_balancer_menu(lang, l)
+    load_balancer_menu(lang, l, needs::ADMIN.met(&caps()))
 }
 
 /// The load balancer detail header's menu.
 pub fn load_balancer_detail_items(lang: Lang, d: &LoadBalancerDetail) -> Vec<MenuItem> {
-    load_balancer_menu(lang, &d.row)
+    load_balancer_menu(lang, &d.row, needs::ADMIN.met(&caps()))
 }
 
-/// The load balancer's menu, shared by the row and the detail header.
-fn load_balancer_menu(lang: Lang, l: &LoadBalancerRow) -> Vec<MenuItem> {
+/// The load balancer's menu, shared by the row and the detail header. `admin` adds *Failover*,
+/// unless the provider can't (OVN) or Octavia is still changing the load balancer.
+fn load_balancer_menu(lang: Lang, l: &LoadBalancerRow, admin: bool) -> Vec<MenuItem> {
     let mut items = Vec::new();
     let (i, n, desc, up) = (
         l.id.clone(),
@@ -703,6 +704,20 @@ fn load_balancer_menu(lang: Lang, l: &LoadBalancerRow) -> Vec<MenuItem> {
         }
         _ => {}
     }
+    if admin && !l.is_ovn() && !lb_pending(&l.provisioning_status) {
+        let (i, n) = (l.id.clone(), l.name.clone());
+        items.push(MenuItem::danger(t(lang, K::FailoverLoadBalancer), move || {
+            let mut d = Dialog::confirm(
+                lang,
+                t(lang, K::FailoverLoadBalancer),
+                n.clone(),
+                OsAction::LoadBalancerFailover { id: i.clone() },
+            );
+            // Nothing is deleted: say what it does instead of "can't be undone".
+            d.intro = vec![t(lang, K::YouSelected).into(), t(lang, K::FailoverIntro).into()];
+            d
+        }));
+    }
     let (i, n) = (l.id.clone(), l.name.clone());
     items.push(MenuItem::danger(t(lang, K::DeleteLoadBalancer), move || {
         let mut d = Dialog::confirm(
@@ -741,6 +756,39 @@ mod tests {
             floating_ip: fip.map(|f| f.1.into()),
             floating_ip_id: fip.map(|f| f.0.into()),
         }
+    }
+
+    #[test]
+    fn failover_is_for_admins_of_a_settled_amphora_load_balancer() {
+        let offered = |l: &LoadBalancerRow, admin: bool| {
+            load_balancer_menu(Lang::EnUs, l, admin)
+                .iter()
+                .any(|m| m.label == "Failover Load Balancer")
+        };
+        let mut l = lb_row(None, None);
+        l.provider = Some("amphora".into());
+        assert!(offered(&l, true));
+        assert!(!offered(&l, false), "Octavia keeps failover to admins");
+        l.provisioning_status = "ERROR".into();
+        assert!(offered(&l, true), "a broken one is what failover is for");
+        l.provisioning_status = "PENDING_UPDATE".into();
+        assert!(!offered(&l, true), "Octavia refuses changes while pending");
+        l.provisioning_status = "ACTIVE".into();
+        l.provider = Some("ovn".into());
+        assert!(!offered(&l, true), "OVN has no failover");
+        l.provider = Some("amphora".into());
+        let items = load_balancer_menu(Lang::EnUs, &l, true);
+        let item = items.iter().find(|m| m.label == "Failover Load Balancer").unwrap();
+        let crate::components::dialog::ItemKind::Dialog(open) = &item.kind else {
+            panic!()
+        };
+        let d = open();
+        assert!(d.danger);
+        assert_eq!(d.selection, vec!["lb".to_string()]);
+        assert_eq!(
+            (d.build)(&vals(&[])).unwrap(),
+            OsAction::LoadBalancerFailover { id: "lb1".into() }
+        );
     }
 
     #[test]

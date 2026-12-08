@@ -238,6 +238,58 @@ pub fn load_balancer_detail(l: &Value, x: LbInputs) -> LoadBalancerDetail {
         members,
         monitors,
         l7policies,
+        stats: None,
+    }
+}
+
+/// The counters of `GET /lbaas/loadbalancers/{id}/stats`; a missing one reads as 0.
+pub fn lb_stats(v: &Value) -> LbStats {
+    let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
+    LbStats {
+        active_connections: n("active_connections"),
+        total_connections: n("total_connections"),
+        bytes_in: n("bytes_in"),
+        bytes_out: n("bytes_out"),
+        request_errors: n("request_errors"),
+    }
+}
+
+/// The tree of `GET /lbaas/loadbalancers/{id}/status` (`statuses`, which wraps the root in
+/// `loadbalancer`).
+pub fn lb_status_tree(v: &Value) -> LbStatusNode {
+    lb_status_node(unwrap(v, "loadbalancer"), LbNodeKind::LoadBalancer)
+}
+
+/// One node of [`lb_status_tree`] and those below it.
+fn lb_status_node(v: &Value, kind: LbNodeKind) -> LbStatusNode {
+    let name = match kind {
+        LbNodeKind::Member => s_ne(v, "name").or_else(|| {
+            let address = s_ne(v, "address")?;
+            Some(match i(v, "protocol_port") {
+                Some(port) => format!("{address}:{port}"),
+                None => address,
+            })
+        }),
+        _ => None,
+    };
+    let list = |k: &str, kind| arr(v, k).iter().map(move |c| lb_status_node(c, kind));
+    // A pool has one monitor, as an object; without one the key is missing or empty.
+    let monitor = v
+        .get("health_monitor")
+        .filter(|m| s(m, "id").is_some())
+        .map(|m| lb_status_node(m, LbNodeKind::HealthMonitor));
+    let children = list("listeners", LbNodeKind::Listener)
+        .chain(list("pools", LbNodeKind::Pool))
+        .chain(monitor)
+        .chain(list("members", LbNodeKind::Member))
+        .collect();
+    LbStatusNode {
+        kind,
+        id: s(v, "id").unwrap_or_default(),
+        name: name.unwrap_or_else(|| name_or_id(v)),
+        operating_status: s_ne(v, "operating_status"),
+        provisioning_status: s_ne(v, "provisioning_status"),
+        children,
     }
 }
 
@@ -296,6 +348,55 @@ mod tests {
     use super::super::fixtures::*;
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn stats_read_missing_counters_as_zero() {
+        let st = lb_stats(
+            &json!({"active_connections": 2, "total_connections": 40, "bytes_in": 1024,
+                                  "bytes_out": 5_000_000_000_u64}),
+        );
+        assert_eq!(
+            (st.active_connections, st.total_connections, st.bytes_in),
+            (2, 40, 1024)
+        );
+        assert_eq!((st.bytes_out, st.request_errors), (5_000_000_000, 0));
+    }
+
+    #[test]
+    fn the_status_tree_nests_pools_monitors_and_members() {
+        let t = lb_status_tree(&json!({"loadbalancer": {
+            "id": "lb1", "name": "web", "operating_status": "DEGRADED", "provisioning_status": "ACTIVE",
+            "listeners": [{"id": "l1", "name": "", "operating_status": "DEGRADED", "provisioning_status": "ACTIVE",
+                "pools": [{"id": "p1", "name": "pool", "operating_status": "DEGRADED", "provisioning_status": "ACTIVE",
+                    "health_monitor": {"id": "h1", "name": "ping", "type": "PING", "provisioning_status": "ACTIVE"},
+                    "members": [
+                        {"id": "m1", "name": "", "address": "10.0.0.5", "protocol_port": 80,
+                         "operating_status": "ERROR", "provisioning_status": "ACTIVE"},
+                        {"id": "m2", "name": "b", "address": "10.0.0.6", "protocol_port": 80}
+                    ]}]}]
+        }}));
+        assert_eq!((t.kind, t.name.as_str()), (LbNodeKind::LoadBalancer, "web"));
+        let listener = &t.children[0];
+        assert_eq!((listener.kind, listener.name.as_str()), (LbNodeKind::Listener, "l1"));
+        let pool = &listener.children[0];
+        let below: Vec<_> = pool.children.iter().map(|c| (c.kind, c.name.as_str())).collect();
+        assert_eq!(
+            below,
+            [
+                (LbNodeKind::HealthMonitor, "ping"),
+                (LbNodeKind::Member, "10.0.0.5:80"),
+                (LbNodeKind::Member, "b")
+            ]
+        );
+        assert_eq!(pool.children[0].operating_status, None);
+        assert_eq!(pool.children[1].operating_status.as_deref(), Some("ERROR"));
+        let bare = lb_status_tree(&json!({"loadbalancer": {"id": "lb2", "listeners": [
+            {"id": "l", "pools": [{"id": "p", "health_monitor": {}}]}]}}));
+        assert!(
+            bare.children[0].children[0].children.is_empty(),
+            "an empty health_monitor is no node"
+        );
+    }
 
     // --- Orchestration ---
 

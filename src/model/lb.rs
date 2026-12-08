@@ -808,6 +808,65 @@ pub struct LoadBalancerDetail {
     /// Of every listener, by listener then position.
     #[serde(default)]
     pub l7policies: Vec<LbL7Policy>,
+    /// `None` when the provider keeps no counters (see [`LoadBalancerRow::is_ovn`]) or the
+    /// request failed.
+    #[serde(default)]
+    pub stats: Option<LbStats>,
+}
+
+/// Octavia's counters for a load balancer (`GET …/stats`), summed over its listeners.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LbStats {
+    /// Connections open now.
+    pub active_connections: u64,
+    /// Connections handled so far.
+    pub total_connections: u64,
+    /// Bytes received.
+    pub bytes_in: u64,
+    /// Bytes sent.
+    pub bytes_out: u64,
+    /// Requests the load balancer could not fulfil.
+    pub request_errors: u64,
+}
+
+/// What a node of the status tree is.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum LbNodeKind {
+    /// The root.
+    LoadBalancer,
+    /// A listener of the load balancer.
+    Listener,
+    /// A pool a listener sends traffic to.
+    Pool,
+    /// A pool's member.
+    Member,
+    /// A pool's health monitor.
+    HealthMonitor,
+}
+
+/// A node of Octavia's status tree (`GET …/status`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LbStatusNode {
+    /// What it is.
+    pub kind: LbNodeKind,
+    /// Its Octavia ID.
+    pub id: String,
+    /// Never empty: an unnamed member is its `address:port`, anything else its ID.
+    pub name: String,
+    /// `None` when Octavia leaves it out.
+    pub operating_status: Option<String>,
+    /// `None` when Octavia leaves it out.
+    pub provisioning_status: Option<String>,
+    /// Listeners of the load balancer, pools of a listener, monitor and members of a pool.
+    pub children: Vec<LbStatusNode>,
+}
+
+impl LoadBalancerRow {
+    /// Served by the OVN provider, which has no amphorae: it keeps no traffic counters and
+    /// can't fail over.
+    pub fn is_ovn(&self) -> bool {
+        self.provider.as_deref() == Some("ovn")
+    }
 }
 
 /// Octavia's transitional states (`PENDING_CREATE`, `PENDING_UPDATE`,

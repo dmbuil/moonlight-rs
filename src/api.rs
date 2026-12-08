@@ -1077,6 +1077,16 @@ pub async fn get_load_balancer(id: String) -> Result<Timed<LoadBalancerDetail>, 
     .await
 }
 
+/// Load balancer detail › *Status Tree* (`load-balancer` plugin).
+#[server(input = GetUrl)]
+pub async fn get_load_balancer_status(id: String) -> Result<Timed<LbStatusNode>, AppError> {
+    plugin_enabled(Plugin::LoadBalancer)?;
+    scoped_id("get_load_balancer_status", id, |_, c, id| async move {
+        fetch::load_balancer_status(&c, &id).await
+    })
+    .await
+}
+
 /// Floating IP detail page, with port forwardings when the extension exists.
 #[server(input = GetUrl)]
 pub async fn get_floating_ip(id: String) -> Result<Timed<FloatingIpDetail>, AppError> {

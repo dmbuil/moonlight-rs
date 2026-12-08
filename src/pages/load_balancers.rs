@@ -16,7 +16,7 @@ use crate::components::dialog::{BulkButton, CreateButton, Dialog, RowActions, da
 use crate::components::ops;
 use crate::components::table::{DataTable, Select, col};
 use crate::components::widgets::{Copyable, Skeleton, dash, poll_while_busy, render, short_time};
-use crate::i18n::{K, Lang, use_i18n};
+use crate::i18n::{K, Lang, bytes, use_i18n};
 use crate::model::*;
 
 /// A count or limit Octavia may leave out, or `-`.
@@ -49,7 +49,7 @@ fn statuses(op: &str, prov: &str, l: Lang) -> AnyView {
 
 /// Project › Network › Load Balancers › one (`/project/load_balancers/:id`):
 /// octavia-dashboard's tabs (*Overview*, *Listeners*, *Pools*, *Members*, *Health Monitors*)
-/// and *L7 Policies*, polling while Octavia has the load balancer in `PENDING_*`.
+/// plus *L7 Policies* and *Status Tree*, polling while Octavia has the load balancer in `PENDING_*`.
 #[component]
 pub fn LoadBalancerDetailPage() -> impl IntoView {
     let i18n = use_i18n();
@@ -69,14 +69,15 @@ pub fn LoadBalancerDetailPage() -> impl IntoView {
                     <DetailHeader group=K::NetworkGroup panel=K::LoadBalancers href="/project/load_balancers"
                         name=d.with_value(|d| d.row.name.clone()) timing=(td.millis, td.calls) items=items/>
                     {move || polling.get().then(|| view! { <p class="updating">{i18n.t(K::Updating)}</p> })}
-                    <Tabs labels=vec![K::Overview, K::Listeners, K::Pools, K::Members, K::HealthMonitors, K::L7Policies] active=tab/>
+                    <Tabs labels=vec![K::Overview, K::Listeners, K::Pools, K::Members, K::HealthMonitors, K::L7Policies, K::StatusTree] active=tab/>
                     {move || match tab.get() {
                         0 => d.with_value(|d| overview(d.clone())).into_any(),
                         1 => d.with_value(|d| listeners(d.clone(), tab)).into_any(),
                         2 => d.with_value(|d| pools(d.clone(), tab)).into_any(),
                         3 => d.with_value(|d| members(d.clone())).into_any(),
                         4 => d.with_value(|d| monitors(d.clone())).into_any(),
-                        _ => d.with_value(|d| l7(d.clone(), tab)).into_any(),
+                        5 => d.with_value(|d| l7(d.clone(), tab)).into_any(),
+                        _ => view! { <StatusTree id=d.with_value(|d| d.row.id.clone())/> }.into_any(),
                     }}
                 }
             })}
@@ -85,7 +86,7 @@ pub fn LoadBalancerDetailPage() -> impl IntoView {
 }
 
 /// *Overview*: *Information* (statuses, provider, flavor, zone) and *VIP* (address,
-/// floating IP, port, network, subnet).
+/// floating IP, port, network, subnet), and *Statistics* when the provider keeps counters.
 fn overview(d: LoadBalancerDetail) -> impl IntoView {
     let i18n = use_i18n();
     let (op, prov) = (d.row.operating_status.clone(), d.row.provisioning_status.clone());
@@ -131,8 +132,62 @@ fn overview(d: LoadBalancerDetail) -> impl IntoView {
                 <Kv label=K::Network>{or_dash(network)}</Kv>
                 <Kv label=K::Subnet>{or_dash(subnet)}</Kv>
             </Card>
+            {d.stats.map(|s| view! {
+                <Card title=K::Statistics>
+                    <Kv label=K::ActiveConnections>{s.active_connections}</Kv>
+                    <Kv label=K::TotalConnections>{s.total_connections}</Kv>
+                    <Kv label=K::BytesIn>{bytes(s.bytes_in)}</Kv>
+                    <Kv label=K::BytesOut>{bytes(s.bytes_out)}</Kv>
+                    <Kv label=K::RequestErrors>{s.request_errors}</Kv>
+                </Card>
+            })}
         </div>
     }
+}
+
+/// *Status Tree*: Octavia's own view of the load balancer, its listeners, their pools and
+/// each pool's health monitor and members, to trace an unhealthy part. A pool that no listener
+/// uses is not in Octavia's tree.
+#[component]
+fn StatusTree(id: String) -> impl IntoView {
+    let data = Resource::new(
+        move || (id.clone(), data_version()),
+        |(id, _)| get_load_balancer_status(id),
+    );
+    view! {
+        <Transition fallback=|| view! { <Skeleton rows=4/> }>
+            {move || render(data.get(), |td| view! { <ul class="status-tree">{status_node(td.data)}</ul> })}
+        </Transition>
+    }
+}
+
+/// One node of [`StatusTree`] with those below it: kind, name and statuses.
+fn status_node(n: LbStatusNode) -> AnyView {
+    let i18n = use_i18n();
+    let kind = match n.kind {
+        LbNodeKind::LoadBalancer => K::LoadBalancer,
+        LbNodeKind::Listener => K::Listener,
+        LbNodeKind::Pool => K::Pool,
+        LbNodeKind::Member => K::LbMemberNode,
+        LbNodeKind::HealthMonitor => K::HealthMonitor,
+    };
+    let pill = move |label: K, status: Option<String>| {
+        status.map(|s| view! { <span title=move || i18n.t(label)>{move || status_pill(&s, i18n.lang())}</span> })
+    };
+    let children =
+        (!n.children.is_empty()).then(|| view! { <ul>{n.children.into_iter().map(status_node).collect_view()}</ul> });
+    view! {
+        <li>
+            <div class="status-node">
+                <span class="status-kind">{move || i18n.t(kind)}</span>
+                <span class="strong" title=n.id>{n.name}</span>
+                {pill(K::OperatingStatus, n.operating_status)}
+                {pill(K::ProvisioningStatus, n.provisioning_status)}
+            </div>
+            {children}
+        </li>
+    }
+    .into_any()
 }
 
 /// A tab's create button, for [`tab_actions`].

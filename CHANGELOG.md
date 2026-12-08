@@ -6,6 +6,15 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.25] - 2026-12-08
+
+### Added
+
+- Load balancers: traffic statistics on *Overview* and a *Status Tree* tab with the status of each
+  listener, pool, health monitor and member [155].
+- *Failover Load Balancer* for admins. Load balancers of the OVN provider get neither it nor the
+  statistics [155].
+
 ## [1.0.24] - 2026-12-08
 
 ### Added

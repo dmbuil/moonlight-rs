@@ -1753,7 +1753,24 @@ pub async fn load_balancer_detail(os: &AsyncOpenStack, project_id: &str, id: &st
         )
         .await
     };
-    let (members, fi, l7, hm) = tokio::join!(tasks.join_all(), fips, l7_tasks.join_all(), monitor_tasks.join_all());
+    // The OVN provider keeps no counters: don't ask, the card would only show zeros.
+    let ovn = l.get("provider").and_then(Value::as_str) == Some("ovn");
+    let stats = async {
+        if ovn {
+            return None;
+        }
+        get_one!(os, lb::loadbalancer::stats, id, id, "loadbalancer stats")
+            .await
+            .inspect_err(|e| tracing::warn!("load balancer stats: {e}"))
+            .ok()
+    };
+    let (members, fi, l7, hm, stats) = tokio::join!(
+        tasks.join_all(),
+        fips,
+        l7_tasks.join_all(),
+        monitor_tasks.join_all(),
+        stats
+    );
     let hm: Vec<Value> = hm.into_iter().flatten().collect();
     let (mut l7policies, mut l7rules) = (Vec::new(), Vec::new());
     for (policies, rules) in l7 {
@@ -1771,7 +1788,17 @@ pub async fn load_balancer_detail(os: &AsyncOpenStack, project_id: &str, id: &st
         l7policies: &l7policies,
         l7rules: &l7rules,
     };
-    Ok(timed(t, mapping::load_balancer_detail(&l, x)))
+    let mut d = mapping::load_balancer_detail(&l, x);
+    d.stats = stats.as_ref().map(mapping::lb_stats);
+    Ok(timed(t, d))
+}
+
+/// A load balancer's status tree, loaded when its tab is opened.
+pub async fn load_balancer_status(os: &AsyncOpenStack, id: &str) -> R<Timed<LbStatusNode>> {
+    use openstack_sdk::api::load_balancer::v2 as lb;
+    let t = Instant::now();
+    let v = get_one!(os, lb::loadbalancer::status, id, id, "loadbalancer status").await?;
+    Ok(timed(t, mapping::lb_status_tree(&v)))
 }
 
 /// Everything the *Network Topology* panel draws, in one round of parallel GETs.

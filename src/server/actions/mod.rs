@@ -1117,6 +1117,7 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
         L7RuleUpdate { policy_id, id, spec } => l7::l7_rule_update(x, policy_id, id, spec).await?,
         L7RuleDelete { policy_id, id } => l7::l7_rule_delete(x, policy_id, id).await?,
         LoadBalancerDelete { id, cascade } => octavia::load_balancer_delete(x, id, cascade).await?,
+        LoadBalancerFailover { id } => octavia::load_balancer_failover(x, id).await?,
         SecurityGroupCreate { name, description } => network::security_group_create(x, name, description).await?,
         SecurityGroupUpdate { id, name, description } => {
             network::security_group_update(x, id, name, description).await?
