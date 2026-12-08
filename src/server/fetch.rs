@@ -635,7 +635,26 @@ pub async fn server_groups(os: &AsyncOpenStack) -> R<Timed<Vec<ServerGroup>>> {
 pub async fn volumes(os: &AsyncOpenStack) -> R<Timed<Vec<Volume>>> {
     let t = Instant::now();
     let (vo, sv) = tokio::join!(volumes_raw(os), servers_brief(os));
-    Ok(timed(t, mapping::volumes(&vo?, &soft(sv))))
+    let mut rows = mapping::volumes(&vo?, &soft(sv));
+    pending_transfers(os, &mut rows).await;
+    Ok(timed(t, rows))
+}
+
+/// Finds the transfer of each `awaiting-transfer` volume, for *Cancel Transfer*. One GET, and
+/// only when there is such a volume. A failure is logged and leaves the item out of the menu.
+async fn pending_transfers(os: &AsyncOpenStack, volumes: &mut [Volume]) {
+    if !volumes.iter().any(Volume::awaiting_transfer) {
+        return;
+    }
+    use openstack_sdk::api::block_storage::v3::os_volume_transfer::list_detailed as m;
+    let list = async {
+        let ep = m::Request::builder().build().map_err(sfe("build transfers"))?;
+        let v: Vec<Value> = counted(ep.query_async(os))
+            .await
+            .map_err(sfe("GET os-volume-transfer/detail"))?;
+        R::Ok(v)
+    };
+    mapping::volume_transfers(volumes, &soft(list.await));
 }
 
 /// Volume snapshots, with their volumes' names.
@@ -2184,6 +2203,7 @@ pub async fn volume_detail(os: &AsyncOpenStack, id: &str) -> R<Timed<VolumeDetai
         Vec::new()
     });
     d.messages = mapping::volume_messages(&msgs, id);
+    pending_transfers(os, std::slice::from_mut(&mut d.volume)).await;
     Ok(timed(t, d))
 }
 
@@ -3484,10 +3504,12 @@ pub async fn volumes_page(
     let t = Instant::now();
     let RawPage { rows: vo, next, count } =
         page_raw(os, PagedList::Volumes, Some(project_id), q, page_size, volume_mv).await?;
+    let mut rows = mapping::volumes_page(&vo, &[]);
+    pending_transfers(os, &mut rows).await;
     Ok(timed(
         t,
         Page {
-            rows: mapping::volumes_page(&vo, &[]),
+            rows,
             next,
             count,
             paged: true,

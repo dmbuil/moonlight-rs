@@ -163,7 +163,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 148 | ✅ The other multi-step wizards (*Create Load Balancer*, *Create Network*…) laid out as *Launch Instance* | P3 | L | 147 |
 | 149 | ✅ Upgrade `openstack_sdk` from 0.22.8 to 0.24 | — | M | — |
 | 150 | ✅ Key Manager on the SDK's own module (`openstack-sdk-key-manager`), once upstream completes it | — | M | 149, 55, 58, 75 |
-| 151 | Volumes: list and cancel pending volume transfers (*Cancel Transfer*) | P2 | S | 22 |
+| 151 | ✅ Volumes: list and cancel pending volume transfers (*Cancel Transfer*) | — | S | 22 |
 | 152 | *Retrieve Password* on instances, decrypted in the browser with the key pair's private key | P3 | M | — |
 | 153 | Admin › Hypervisors › Compute Host: *Evacuate Host* and *Migrate Host* | P2 | M | 85, 87 |
 | 154 | Network detail for admins: free IPs per subnet, and the network's DHCP agents (add, remove) | P3 | S | 85 |
@@ -205,7 +205,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
-150**.
+150, 151**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -952,8 +952,8 @@ before they can be enabled.
 > attachment (already there). The volume detail page lists Cinder's user messages for the
 > volume (`GET /messages`, 3.3, filtered by `resource_uuid` in a pure mapper). A failure is
 > logged and leaves the list empty. *Launch as Instance* and snapshot rows came with item 21.
-> Still open: *Group* / *Group Snapshot* columns (need item 19), and listing or cancelling
-> pending transfers.
+> Still open: *Group* / *Group Snapshot* columns (need item 19). Cancelling pending transfers
+> came with item 151.
 
 **Goal.** Horizon's volume menu has 10 actions plus *Accept Transfer*; Moonlight has 5 (edit,
 extend, snapshot, attach, delete). The volume detail also has *Snapshots* and *Messages* tabs.
@@ -10170,7 +10170,19 @@ crate's `secret_store` module.
 **Open question.** What "completed" means: wait for a later release of the crate (check its
 changelog at each SDK upgrade), or adopt call by call as each one proves right.
 
-## 151. Volumes: list and cancel pending volume transfers
+## 151. ✅ Volumes: list and cancel pending volume transfers
+
+> ✅ **Done.** `Volume::transfer` holds the pending transfer's ID and name, filled by
+> `fetch::pending_transfers` (`GET os-volume-transfer/detail`, then
+> `mapping::volume_transfers`) in the volume list, its paged form and the detail page, only
+> when a volume there is `awaiting-transfer`; a failure is logged and leaves the menu item out.
+> New `OsAction::VolumeTransferCancel` (`DELETE /os-volume-transfer/{transfer_id}`) with a
+> destructive *Cancel Transfer* in `volume_items`; the detail page shows the transfer's name and
+> ID. Tests: the dry-run request, the mapper and the menu.
+>
+> Checked on ttcp-dev (writes on, project *pokemon*): a 1 GiB test volume offered, cancelled
+> (*available* again) and deleted. The list took 3 calls with the transfer pending, 2 without.
+> Project dashboard only: Admin › Volumes has no *Cancel Transfer*.
 
 **Goal.** A volume offered to another project stays `awaiting-transfer` until it is accepted.
 Moonlight can create and accept a transfer (item 22) but not withdraw one, so a wrong or

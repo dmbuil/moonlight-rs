@@ -270,6 +270,23 @@ pub fn volume_items(lang: Lang, v: &Volume) -> Vec<MenuItem> {
             .intro(t(lang, K::CreateTransferIntro))
         }));
     }
+    if let Some(tf) = v.transfer.clone().filter(|_| v.awaiting_transfer()) {
+        let n = v.name.clone();
+        items.push(MenuItem::danger(tr(K::CancelTransfer), move || {
+            let mut d = Dialog::confirm(
+                lang,
+                t(lang, K::CancelTransfer),
+                n.clone(),
+                OsAction::VolumeTransferCancel {
+                    transfer_id: tf.id.clone(),
+                },
+            );
+            // No data is lost: say what happens to the volume. The checkbox already says that the
+            // withdrawn transfer can't be brought back.
+            d.intro = vec![t(lang, K::YouSelected).into(), t(lang, K::CancelTransferIntro).into()];
+            d
+        }));
+    }
     if v.attachments.is_empty() {
         let i = v.id.clone();
         items.push(MenuItem::dialog(tr(K::AttachVolume), move || {
@@ -993,6 +1010,27 @@ mod tests {
         let in_use = labels("in-use");
         assert!(in_use.contains(&"Upload to Image".to_string()) && !in_use.contains(&"Create Transfer".to_string()));
         assert!(!labels("error").contains(&"Change Volume Type".to_string()));
+        // *Cancel Transfer* needs the transfer found, and sends its ID, not the volume's.
+        assert!(!labels("awaiting-transfer").contains(&"Cancel Transfer".to_string()));
+        let mut offered = volume("awaiting-transfer");
+        offered.transfer = Some(Ref {
+            id: "t1".into(),
+            name: "to ops".into(),
+        });
+        let items = volume_items(Lang::EnUs, &offered);
+        let item = items.iter().find(|m| m.label == "Cancel Transfer").unwrap();
+        let crate::components::dialog::ItemKind::Dialog(open) = &item.kind else {
+            panic!()
+        };
+        let d = open();
+        assert!(d.danger);
+        assert_eq!(d.selection, vec!["data".to_string()]);
+        assert_eq!(
+            (d.build)(&vals(&[])).unwrap(),
+            OsAction::VolumeTransferCancel {
+                transfer_id: "t1".into()
+            }
+        );
         let items = volume_items(Lang::EnUs, &volume("available"));
         let crate::components::dialog::ItemKind::Dialog(open) =
             &items.iter().find(|m| m.label == "Change Volume Type").unwrap().kind
@@ -1100,6 +1138,7 @@ mod tests {
             bootable: false,
             encrypted: false,
             metadata: vec![],
+            transfer: None,
         };
         let items = volume_items(Lang::EnUs, &v);
         let crate::components::dialog::ItemKind::Dialog(open) = &items[1].kind else {

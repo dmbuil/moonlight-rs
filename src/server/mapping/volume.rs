@@ -35,6 +35,7 @@ pub fn volumes_page(raw: &[Value], servers: &[Value]) -> Vec<Volume> {
                 .collect(),
             availability_zone: s_ne(v, "availability_zone"),
             bootable: b(v, "bootable"),
+            transfer: None,
             encrypted: b(v, "encrypted"),
             metadata: kv_pairs(v.get("metadata")),
         })
@@ -297,6 +298,21 @@ pub fn volume_messages(msgs: &[Value], volume_id: &str) -> Vec<VolumeMessage> {
     out
 }
 
+/// Gives each `awaiting-transfer` volume its transfer from `os-volume-transfer/detail`.
+pub fn volume_transfers(volumes: &mut [Volume], transfers: &[Value]) {
+    for v in volumes.iter_mut().filter(|v| v.awaiting_transfer()) {
+        v.transfer = transfers
+            .iter()
+            .find(|t| s(t, "volume_id").as_deref() == Some(v.id.as_str()))
+            .and_then(|t| {
+                Some(Ref {
+                    id: s_ne(t, "id")?,
+                    name: name_or_id(t),
+                })
+            });
+    }
+}
+
 /// The volume detail page, with attached servers' names and its snapshots.
 pub fn volume_detail(v: &Value, servers: &[Value], snaps: &[Value]) -> VolumeDetail {
     let volume = volumes(std::slice::from_ref(v), servers).remove(0);
@@ -485,6 +501,32 @@ mod tests {
     use super::super::fixtures::*;
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn transfers_go_to_the_volumes_awaiting_them() {
+        let mut v = volumes(
+            &[
+                json!({"id": "v1", "name": "a", "status": "awaiting-transfer"}),
+                json!({"id": "v2", "name": "b", "status": "awaiting-transfer"}),
+                json!({"id": "v3", "name": "c", "status": "available"}),
+                json!({"id": "v4", "name": "d", "status": "awaiting-transfer"}),
+            ],
+            &[],
+        );
+        volume_transfers(
+            &mut v,
+            &[
+                json!({"id": "t1", "volume_id": "v1", "name": "to ops"}),
+                json!({"id": "t2", "volume_id": "v2", "name": null}),
+                json!({"id": "t3", "volume_id": "v3"}),
+            ],
+        );
+        let got: Vec<_> = v
+            .iter()
+            .map(|v| v.transfer.as_ref().map(|t| (t.id.as_str(), t.name.as_str())))
+            .collect();
+        assert_eq!(got, vec![Some(("t1", "to ops")), Some(("t2", "t2")), None, None]);
+    }
 
     #[test]
     fn volumes_resolve_server_names_and_string_booleans() {

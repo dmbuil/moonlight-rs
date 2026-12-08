@@ -733,6 +733,10 @@ pub fn VolumeDetailPage() -> impl IntoView {
                             <Kv label=K::Status>{move || moving_status(&status, i18n.lang(), volume_busy(&status))} {move || polling.get().then(|| view! { <span class="updating">{i18n.t(K::Updating)}</span> })}</Kv>
                             <Kv label=K::AvailabilityZone>{dash(v.availability_zone.clone())}</Kv>
                             <Kv label=K::Created>{short_time(&d.created)}</Kv>
+                            {v.transfer.clone().map(|tf| view! {
+                                <Kv label=K::TransferName>{tf.name}</Kv>
+                                <Kv label=K::TransferId><Copyable value=tf.id mono=true/></Kv>
+                            })}
                         </Card>
                         <Card title=K::Specs>
                             <Kv label=K::Size>{format!("{} GiB", v.size_gb)}</Kv>
