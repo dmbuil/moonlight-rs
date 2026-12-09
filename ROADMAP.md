@@ -167,7 +167,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 152 | *Retrieve Password* on instances, decrypted in the browser with the key pair's private key | P3 | M | — |
 | 153 | Admin › Hypervisors › Compute Host: *Evacuate Host* and *Migrate Host* | P2 | M | 85, 87 |
 | 154 | Network detail for admins: free IPs per subnet, and the network's DHCP agents (add, remove) | P3 | S | 85 |
-| 155 | Load balancers: statistics, status tree and *Failover* | P3 | M | 54 |
+| 155 | ✅ Load balancers: statistics, status tree and *Failover* | — | M | 54 |
 | 156 | Admin rescue for stuck resources: *Reset State* and *Force Delete* | P2 | M | 85, 89 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
@@ -205,7 +205,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
-150, 151**.
+150, 151, 155**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10250,7 +10250,24 @@ and hidden when the cloud has no DHCP agent (OVN). Add and remove through
 `network::v2::agent::dhcp_network::{create, delete}` as two `OsAction`s with dry-run tests.
 ttcp-dev is OVN, so the agent part can't be checked with data there.
 
-## 155. Load balancers: statistics, status tree and *Failover*
+## 155. ✅ Load balancers: statistics, status tree and *Failover*
+
+> ✅ **Done.** *Overview* has a *Statistics* card (`LoadBalancerDetail::stats`, `GET …/stats`,
+> refreshed with the page; a failure is logged and leaves the card out). A *Status Tree* tab
+> (`get_load_balancer_status`, `mapping::lb_status_tree`) loads `GET …/status` when opened.
+> *Failover* (`OsAction::LoadBalancerFailover`, `PUT …/failover`) is in the row and header
+> menus for admins, not while `PENDING_*`; it is `admin_only`, so the server checks the role
+> too. For `provider = ovn` there is no card (nor its request) and no *Failover*. Tests: the
+> dry-run request, both mappers and the menu.
+>
+> Checked on ttcp-dev with a temporary amphora load balancer in *pokemon*, deleted afterwards:
+> the tree matched a member in error, the counters read 0 (no traffic was sent), and *Failover*
+> showed only when scoped to *admin2*, not in *pokemon* (no `admin` role there). Spanish, dark,
+> and the tree at 390px. The detail page took 13 calls in *pokemon*.
+>
+> Not verified: *Failover* was not submitted, and no OVN load balancer was tried (*Create Load
+> Balancer* has no provider field), so hiding the card and *Failover* there rests on the OVN
+> provider having no amphorae. The tree is Octavia's: a pool no listener uses is not in it.
 
 **Goal.** See whether a load balancer is carrying traffic and which part of it is unhealthy, and
 let an admin rebuild a broken one. Horizon's panel has none of these three as such; the

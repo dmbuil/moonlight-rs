@@ -485,6 +485,11 @@ details.raw-schema summary { cursor: pointer; color: var(--accent); margin-botto
 .kv { display: grid; grid-template-columns: minmax(120px, 38%) 1fr; gap: 6px 14px; margin: 0; font-size: 13.5px; }
 .kv dt { color: var(--ink-2); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
+/* Load balancer › Status Tree: indented lists with a guide line per level. */
+.status-tree, .status-tree ul { list-style: none; margin: 0; padding: 0; font-size: 13.5px; }
+.status-tree ul { margin-left: 8px; padding-left: 16px; border-left: 1px solid var(--line); }
+.status-node { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 5px 0; overflow-wrap: anywhere; }
+.status-kind { color: var(--ink-2); min-width: 7em; }
 /* Key Manager › secret › Payload */
 .payload { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; font-size: 13.5px; }
 .payload p { margin: 0; }

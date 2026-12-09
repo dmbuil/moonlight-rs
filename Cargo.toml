@@ -1,6 +1,6 @@
 [package]
 name = "moonlight"
-version = "1.0.24"
+version = "1.0.26"
 edition = "2024"
 description = "Moonlight: a fast, read-only OpenStack dashboard (Horizon replacement PoC) in Rust + Leptos"
 license = "Apache-2.0"

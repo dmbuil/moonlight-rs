@@ -1384,6 +1384,16 @@ translations! {
     MemberSource => "Address", "Dirección";
     ExternalAddress => "External address", "Dirección externa";
     MonitorHelp => "How the pool checks that each member is healthy.", "Cómo comprueba el pool que cada miembro está sano.";
+    FailoverLoadBalancer => "Failover Load Balancer", "Conmutar balanceador de carga";
+    FailoverIntro => "Octavia replaces the amphorae that serve it. Traffic and open connections can be interrupted.", "Octavia sustituye las amphorae que le dan servicio. El tráfico y las conexiones abiertas pueden interrumpirse.";
+    Statistics => "Statistics", "Estadísticas";
+    ActiveConnections => "Active Connections", "Conexiones activas";
+    TotalConnections => "Total Connections", "Conexiones totales";
+    BytesIn => "Bytes In", "Bytes de entrada";
+    BytesOut => "Bytes Out", "Bytes de salida";
+    RequestErrors => "Request Errors", "Peticiones con error";
+    StatusTree => "Status Tree", "Árbol de estado";
+    LbMemberNode => "Member", "Miembro";
     LbCascade => "Its listeners, pools, members and health monitors are deleted with it.", "Sus listeners, pools, miembros y monitores de estado se eliminan con él.";
     OperatingStatus => "Operating Status", "Estado operativo";
     ProvisioningStatus => "Provisioning Status", "Estado de aprovisionamiento";

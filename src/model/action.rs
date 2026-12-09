@@ -678,6 +678,8 @@ pub enum OsAction {
     /// `cascade` also deletes listeners, pools, members and monitors (Octavia
     /// refuses to delete a load balancer that still has them otherwise).
     LoadBalancerDelete { id: String, cascade: bool },
+    /// *Failover* (admins): `PUT /lbaas/loadbalancers/{id}/failover` replaces its amphorae.
+    LoadBalancerFailover { id: String },
     /// Boxed: by far the largest action.
     LoadBalancerCreate(Box<LbCreateSpec>),
     /// *Edit Load Balancer*: `PUT /v2/lbaas/loadbalancers/{id}` with name, description and admin
@@ -1203,6 +1205,7 @@ impl OsAction {
             }
             OsAction::ListenerUpdate { tls: Some(_), .. } => vec![Plugin::LoadBalancer, Plugin::KeyManager],
             OsAction::LoadBalancerDelete { .. }
+            | OsAction::LoadBalancerFailover { .. }
             | OsAction::LoadBalancerCreate(_)
             | OsAction::LoadBalancerUpdate { .. }
             | OsAction::ListenerCreate { .. }
@@ -1370,7 +1373,9 @@ impl OsAction {
             | OsAction::MetadefNamespaceImport { .. }
             | OsAction::MetadefNamespaceUpdate { .. }
             | OsAction::MetadefNamespaceDelete { .. }
-            | OsAction::MetadefNamespaceSetTypes { .. } => true,
+            | OsAction::MetadefNamespaceSetTypes { .. }
+            // Octavia's default policy keeps failover to admins.
+            | OsAction::LoadBalancerFailover { .. } => true,
             OsAction::Batch(items) => items.iter().any(|(_, a)| a.admin_only()),
             _ => false,
         }

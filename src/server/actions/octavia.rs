@@ -651,6 +651,13 @@ pub(super) async fn load_balancer_delete(x: &mut Exec<'_>, id: &str, cascade: &b
     Ok(())
 }
 
+/// `OsAction::LoadBalancerFailover`: `PUT /v2/lbaas/loadbalancers/{id}/failover`, no body.
+pub(super) async fn load_balancer_failover(x: &mut Exec<'_>, id: &str) -> R<()> {
+    use openstack_sdk::api::load_balancer::v2::loadbalancer::failover as m;
+    x.send(m::Request::builder().id(id).build().map_err(build_err)?).await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::testing::*;
@@ -1338,5 +1345,17 @@ mod tests {
         })
         .await;
         assert_eq!(r[0].path, "/lbaas/loadbalancers/lb1");
+    }
+
+    #[tokio::test]
+    async fn load_balancer_failover_is_a_bodyless_put() {
+        let r = dry(OsAction::LoadBalancerFailover { id: id("lb1") }).await;
+        assert_eq!(
+            (r[0].method.as_str(), r[0].path.as_str()),
+            ("PUT", "/lbaas/loadbalancers/lb1/failover")
+        );
+        assert_eq!(r[0].service, "load-balancer");
+        assert!(r[0].body.is_none());
+        assert!(OsAction::LoadBalancerFailover { id: id("lb1") }.admin_only());
     }
 }
