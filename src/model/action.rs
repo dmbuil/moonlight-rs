@@ -204,6 +204,9 @@ pub enum OsAction {
     /// `auth_key` is typed by the user; `Debug` would show it, so only `kind()`
     /// may be logged (as for every action).
     VolumeTransferAccept { transfer_id: String, auth_key: String },
+    /// *Cancel Transfer*: `DELETE /os-volume-transfer/{transfer_id}`; the volume stays in the
+    /// project, `available` again.
+    VolumeTransferCancel { transfer_id: String },
     /// *Create Snapshot* of a volume: `POST /snapshots`; `force` snapshots an attached (`in-use`)
     /// volume.
     VolumeSnapshotCreate {

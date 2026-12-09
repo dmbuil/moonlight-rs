@@ -6,6 +6,13 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.24] - 2026-12-08
+
+### Added
+
+- *Cancel Transfer* on a volume still awaiting its transfer: the offer is withdrawn and the volume
+  is *available* again. The volume page shows the pending transfer's name and ID [151].
+
 ## [1.0.23] - 2026-12-08
 
 ### Changed

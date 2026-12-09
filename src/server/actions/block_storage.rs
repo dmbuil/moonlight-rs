@@ -248,6 +248,19 @@ pub(super) async fn volume_transfer_accept(x: &mut Exec<'_>, transfer_id: &str, 
     Ok(())
 }
 
+/// `VolumeTransferCancel`: `DELETE /os-volume-transfer/{transfer_id}`, which withdraws the offer.
+pub(super) async fn volume_transfer_cancel(x: &mut Exec<'_>, transfer_id: &str) -> R<()> {
+    use openstack_sdk::api::block_storage::v3::os_volume_transfer::delete as m;
+    x.send(
+        m::Request::builder()
+            .id(non_empty(transfer_id, "transfer ID")?)
+            .build()
+            .map_err(build_err)?,
+    )
+    .await?;
+    Ok(())
+}
+
 /// `VolumeSnapshotCreate`: `POST /snapshots`; `force` snapshots an attached (`in-use`) volume.
 pub(super) async fn volume_snapshot_create(
     x: &mut Exec<'_>,
@@ -926,6 +939,12 @@ mod tests {
             ("POST", "/os-volume-transfer/t/accept")
         );
         assert_eq!(body(&r[0]), json!({"accept": {"auth_key": "k3y"}}));
+        let r = dry(OsAction::VolumeTransferCancel { transfer_id: id("t") }).await;
+        assert_eq!(
+            (r[0].method.as_str(), r[0].path.as_str()),
+            ("DELETE", "/os-volume-transfer/t")
+        );
+        assert!(dry_err(OsAction::VolumeTransferCancel { transfer_id: id("") }).await);
         assert!(
             dry_err(OsAction::VolumeTransferAccept {
                 transfer_id: id("t"),

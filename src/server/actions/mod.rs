@@ -637,6 +637,7 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
             visibility,
         } => block_storage::volume_upload_image(x, id, image_name, disk_format, force, visibility).await?,
         VolumeTransferCreate { volume_id, name } => block_storage::volume_transfer_create(x, volume_id, name).await?,
+        VolumeTransferCancel { transfer_id } => block_storage::volume_transfer_cancel(x, transfer_id).await?,
         VolumeTransferAccept { transfer_id, auth_key } => {
             block_storage::volume_transfer_accept(x, transfer_id, auth_key).await?
         }

@@ -66,5 +66,6 @@ pub(super) fn volume(status: &str) -> Volume {
         bootable: false,
         encrypted: false,
         metadata: vec![],
+        transfer: None,
     }
 }

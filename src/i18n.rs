@@ -138,6 +138,7 @@ translations! {
     AddRuleIntro => "A rule allows traffic in one direction, for a protocol and ports, from (or to) a remote CIDR or the instances of a remote group. Traffic no rule allows is dropped.", "Una regla permite tráfico en un sentido, para un protocolo y unos puertos, desde (o hacia) un CIDR remoto o las instancias de un grupo remoto. El tráfico que ninguna regla permite se descarta.";
     RetypeIntro => "Changes the volume's type after its creation. When the new type lives on another back end, the volume has to be migrated.", "Cambia el tipo del volumen tras su creación. Si el tipo nuevo está en otro back end, hay que migrar el volumen.";
     CreateTransferIntro => "Ownership of a volume can move to another project: the transfer gives you an ID and a key, and the receiving project accepts it with both.", "La propiedad de un volumen puede pasar a otro proyecto: la transferencia le da un ID y una clave, y el proyecto receptor la acepta con ambos.";
+    CancelTransferIntro => "The volume stays in this project and becomes available again. The transfer ID and key stop working.", "El volumen se queda en este proyecto y vuelve a estar disponible. El ID y la clave de la transferencia dejan de funcionar.";
     AcceptTransferIntro => "Take ownership of a volume another project transfers to this one, with the transfer ID and the authorization key that project got.", "Tome la propiedad de un volumen que otro proyecto transfiere a este, con el ID de la transferencia y la clave de autorización que obtuvo ese proyecto.";
     BackupIntro => "Backups are kept by the cloud's backup service (object storage, Ceph, NFS…), apart from the volume: restore one even after the volume is deleted.", "Las copias de seguridad las guarda el servicio de copias de la nube (almacenamiento de objetos, Ceph, NFS…), aparte del volumen: puede restaurarlas aunque se haya eliminado el volumen.";
     RestoreBackupIntro => "Restore the backup to an existing volume, overwriting it, or to a new one.", "Restaure la copia en un volumen existente, que se sobrescribe, o en uno nuevo.";
@@ -1657,6 +1658,7 @@ translations! {
     UploadToImage => "Upload to Image", "Subir a imagen";
     ForceUpload => "Force (the volume is attached)", "Forzar (el volumen está adjunto)";
     CreateTransfer => "Create Transfer", "Crear transferencia";
+    CancelTransfer => "Cancel Transfer", "Cancelar transferencia";
     TransferName => "Transfer Name", "Nombre de la transferencia";
     TransferHelp => "The receiving project needs the transfer ID and the authorization key you get next.", "El proyecto receptor necesita el ID de la transferencia y la clave de autorización que obtendrá.";
     AcceptTransfer => "Accept Transfer", "Aceptar transferencia";

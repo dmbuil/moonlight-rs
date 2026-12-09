@@ -26,6 +26,17 @@ pub struct Volume {
     /// Cinder volume metadata.
     #[serde(default)]
     pub metadata: Vec<(String, String)>,
+    /// The offer to another project while the volume is `awaiting-transfer`: the transfer's ID
+    /// and name (the ID again when unnamed). `None` otherwise, or when transfers can't be listed.
+    #[serde(default)]
+    pub transfer: Option<Ref>,
+}
+
+impl Volume {
+    /// Offered to another project and not accepted yet.
+    pub fn awaiting_transfer(&self) -> bool {
+        self.status.eq_ignore_ascii_case("awaiting-transfer")
+    }
 }
 
 /// A row of the Volume Snapshots list (Cinder v3).
