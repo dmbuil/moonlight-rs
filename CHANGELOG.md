@@ -6,6 +6,12 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.26] - 2026-12-09
+
+### Changed
+
+- `serde`, `serde_core` and `serde_derive` 1.0.230: 1.0.229 was yanked from crates.io.
+
 ## [1.0.25] - 2026-12-08
 
 ### Added
