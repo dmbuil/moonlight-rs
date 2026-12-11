@@ -168,10 +168,11 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 153 | Admin › Hypervisors › Compute Host: *Evacuate Host* and *Migrate Host* | P2 | M | 85, 87 |
 | 154 | Network detail for admins: free IPs per subnet, and the network's DHCP agents (add, remove) | P3 | S | 85 |
 | 155 | ✅ Load balancers: statistics, status tree and *Failover* | — | M | 54 |
-| 156 | Admin rescue for stuck resources: *Reset State* and *Force Delete* | P2 | M | 85, 89 |
+| 156 | ✅ Admin rescue for stuck resources: *Reset State* and *Force Delete* | — | M | 85, 89 |
 | 157 | ✅ Alarm detail: a refresh button on the *History* tab | — | XS | 79 |
 | 158 | ✅ Alarms: recreate on edit, for Aodh without the fix for bug #2173654 | — | S | 79 |
 | 159 | ✅ Prometheus alarms: a *Query wizard* beside the raw PromQL editor ([#42]) | — | M | 79 |
+| 160 | *Add Interface* to a router by an existing port, as a second option beside the subnet | P3 | S | 138 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -209,7 +210,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
-150, 151, 155, 79, 158, 159, 157**.
+150, 151, 155, 79, 158, 159, 157, 156**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10348,6 +10349,28 @@ what fails for that provider.
 
 ## 156. Admin rescue for stuck resources
 
+> ✅ **Done (2026-12-11).** Four `admin_only` actions, each with a dry-run test of the exact
+> request: `ServerResetState { id, state }` → `POST servers/{id}/action`
+> `{"os-resetState": {"state": …}}`, refused unless `active` or `error`
+> (`model::SERVER_RESET_STATES`); `ServerForceDelete { id }` → `{"forceDelete": null}` (both
+> raw through `nova_action`, `server/actions/admin.rs`); `VolumeForceDelete` and
+> `SnapshotForceDelete` → `{"os-force_delete": {}}` (SDK `os_force_delete`,
+> `server/actions/admin_volume.rs`). Menus: Admin › Instances ends with *Reset State* (a dialog
+> with the state chips, the current one left out, and a yellow warning that only Nova's record
+> changes; not `danger`, as another reset undoes it), offered even while a task runs but not on
+> `DELETED` rows, and *Force Delete Instance* only on `SOFT_DELETED` ones (Nova refuses it for
+> the rest: for a stuck instance the rescue is *Reset State*, then a plain delete). Admin ›
+> Volumes and Snapshots end with *Force Delete Volume* / *Force Delete Volume Snapshot*
+> (`admin_storage::force_delete_item`: confirm, red, warning that the back end may keep the
+> data). Tests: the menus and the actions the dialogs build (`ops/admin_compute.rs`,
+> `ops/admin_storage.rs`); both clippy runs clean, `cargo nextest run --features ssr` 745/745.
+> Checked in the browser on ttcp-dev (admin2, dry-run, nothing submitted): *Reset State* on
+> `keckleon`, *Force Delete Volume* on an attached volume, *Force Delete Volume Snapshot*.
+> **Not checked:** *Force Delete Instance* in the browser (no soft-deleted instance), the
+> Spanish texts in the browser, any real send. **Open:** Cinder may refuse `os-force_delete`
+> on a volume that is still attached; if so, hide it for `in-use` volumes or say so in the
+> warning.
+
 **Goal.** Let an admin unstick instances, volumes and snapshots left in `error` or in a
 transient state, without the CLI. Moonlight already has *Update Status* (reset status) for
 volumes and snapshots; it lacks the instance equivalent and force delete.
@@ -10551,6 +10574,62 @@ What the user sees, on the `prometheus` type only:
   in ttcp-dev's Prometheus (check before fixing the table; RHOSO may prefix differently).
 - Whether to offer per-flavor normalisation (CPU % of all the instance's vCPUs, which needs the
   flavor's `vcpus`) or keep "% of one vCPU" as the tooltip says today.
+
+## 160. *Add Interface* to a router by an existing port
+
+**Goal.** Connect a router to a network through a port that already exists (one made with
+*Create Port*, with a chosen IP, MAC or name), as `openstack router add port` does. Today
+*Add Interface* takes a subnet (and, since item 138, an optional IP), and Neutron creates the
+port. Horizon's *Add Interface* has no port option (subnet and *IP Address* only), so this goes
+beyond parity. The dialog gets a first field *Connect by* with two radio chips, *Subnet*
+(today's fields, unchanged) and *Existing port*: a searchable list of the project's free ports,
+one radio per row (Name, Network, IP Address, Admin State, Status), rows Neutron would refuse
+greyed with the reason, and an empty state pointing to *Network › Ports* when there are none.
+
+Mockup approved by the user (2026-12-11), with one change made in it: the *Subnet* selector is
+the app's combo with its search box (`.searchable()`), filtering by network, CIDR, name or ID
+part. Made-up data: `new-branding/mockup/router-interface.html`
+(git-ignored; `git add -f`). To view it, copy it to `target/site/mockup/` and open
+`http://localhost:3000/mockup/router-interface.html`; the buttons at the top right switch light
+and dark and an empty port list.
+
+**Implementation.**
+
+- Same pattern as the instance's *Attach Interface* (`attach_interface_dialog`,
+  `src/components/ops/instances.rs:683`): a `by` field (`subnet` / `port`, shown as radio chips
+  per AGENTS.md *Lay out a multi-step wizard*), `.when("by", …)` on the subnet, IP and port
+  fields, and `.searchable()` on the `subnet` select (as approved; a project with many
+  subnets otherwise gets a box only from `select::SEARCH_FROM` options). In
+  `add_interface_dialog` (`src/components/ops/routers.rs:38`), opened from the router
+  menu (`router_items`) and the router detail's *Interfaces* tab (`src/pages/details.rs:603`).
+- The port list: `Field::select("port", …)` with `Look::List` over a new
+  `Source::Of(ChoiceSet::RouterPorts, router_id)`, or `ChoiceSet::FreePorts` as it is
+  (`fetch.rs:4628`, `mapping::free_port_choices`: no `device_id`, no `device_owner`; cells Name,
+  IP, Admin State, Status, columns in `components/pick.rs:79`). A router-specific set would add
+  the network name and know the router's interfaces (ports with `device_id` = the router), to
+  grey out a port without fixed IPs and a second IPv4 port on a network the router is already
+  on, the two refusals Neutron gives (`add_router_interface` by port).
+- Action: a new `OsAction::RouterAddPort { id, port_id }` (`src/model/action.rs`, next to
+  `RouterAddInterface`, rather than making its `subnet_id` optional and breaking older JSON),
+  `PUT /v2.0/routers/{id}/add_router_interface` with `port_id`, the SDK's
+  `router::add_router_interface` builder as in `router_add_interface`
+  (`src/server/actions/router.rs:133`, which already sends `port_id` after creating its port:
+  factor that `PUT` out). Wire it in `server/actions/mod.rs` (dispatch, description, gating
+  as `RouterAddInterface`), the CLI equivalent in `model/cli.rs`
+  (`openstack router add port <router> <port>`), and `in_use` for its 409.
+- Tests: the dry-run JSON of `RouterAddPort`, the dialog building either action from `by`,
+  `free_port_choices` (or the new mapping) with the greyed rows, the CLI line. i18n for
+  *Connect by*, *Existing port*, the help lines, the (i) and the empty state, both languages.
+- Browser: the dev server with `moonlight.conf`, dry-run, the dialog opened from the menu and
+  the *Interfaces* tab, not submitted; 375 px and dark theme.
+
+**Open questions.**
+
+- Grey out the ports Neutron would refuse (needs the router-specific set) or just leave them
+  out; the mockup greys them, so the user sees why a port they made is not offered.
+- Admins: only the project's ports, as `FreePorts`, or every project's under *Admin › Routers*.
+- Whether *Network › Ports* should get the reverse action (*Attach to router* from a port's
+  menu); not in this item.
 
 ## Also pending (from the PoC)
 

@@ -562,6 +562,12 @@ pub enum OsAction {
         host: Option<String>,
         block_migration: Option<bool>,
     },
+    /// *Reset State*: `os-resetState` to one of [`SERVER_RESET_STATES`]; changes only Nova's
+    /// record (and clears the task state), not the hypervisor.
+    ServerResetState { id: String, state: String },
+    /// *Force Delete Instance*: `forceDelete`, for an instance already soft-deleted
+    /// (`SOFT_DELETED`, with `reclaim_instance_interval` set); Nova refuses it otherwise.
+    ServerForceDelete { id: String },
     // Admin › Volume; every one `admin_only`.
     /// *Update Volume Status*: `os-reset_status` with `status` only (Cinder's
     /// record, not the back end), one of [`VOLUME_STATUSES`].
@@ -580,6 +586,11 @@ pub enum OsAction {
     VolumeUnmanage { id: String },
     /// *Update Status* of a snapshot: `os-reset_status`, one of [`SNAPSHOT_STATUSES`].
     SnapshotResetStatus { id: String, status: String },
+    /// *Force Delete Volume*: `os-force_delete`, whatever the status; the back end may keep
+    /// the volume if its driver fails.
+    VolumeForceDelete { id: String },
+    /// *Force Delete Volume Snapshot*: `os-force_delete`, whatever the status.
+    SnapshotForceDelete { id: String },
     /// *Create Volume Type*: `POST /types` (raw: the SDK's `type::create` posts
     /// to `types/{id}/action`).
     VolumeTypeCreate {
@@ -1368,7 +1379,11 @@ impl OsAction {
             | OsAction::ComputeServiceSet { .. }
             | OsAction::ServerMigrate { .. }
             | OsAction::ServerLiveMigrate { .. }
+            | OsAction::ServerResetState { .. }
+            | OsAction::ServerForceDelete { .. }
             | OsAction::VolumeResetStatus { .. }
+            | OsAction::VolumeForceDelete { .. }
+            | OsAction::SnapshotForceDelete { .. }
             | OsAction::VolumeMigrate { .. }
             | OsAction::VolumeManage(_)
             | OsAction::VolumeUnmanage { .. }

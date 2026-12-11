@@ -456,6 +456,60 @@ fn live_migrate_item(lang: Lang, id: &str, name: &str, from: &str) -> MenuItem {
     })
 }
 
+/// Admin › Instances' *Reset State*: `active` or `error`, the current one left out, with a warning
+/// that only Nova's record changes. Offered even while a task runs: a stuck task is what it
+/// clears.
+fn reset_state_item(lang: Lang, inst: &Instance) -> MenuItem {
+    let choices: Vec<(String, String)> = SERVER_RESET_STATES
+        .iter()
+        .filter(|s| !s.eq_ignore_ascii_case(&inst.status))
+        .map(|s| (s.to_string(), crate::i18n::resource_status(lang, s)))
+        .collect();
+    let (i, n) = (inst.id.clone(), inst.name.clone());
+    MenuItem::dialog(t(lang, K::ResetInstanceState), move || {
+        let i = i.clone();
+        let mut d = Dialog::form(
+            t(lang, K::ResetInstanceState),
+            t(lang, K::ResetInstanceState),
+            vec![
+                Field::select("state", t(lang, K::Status), Source::Static(choices.clone()))
+                    .value(choices.first().map(|c| c.0.clone()).unwrap_or_default())
+                    .required()
+                    .look(Look::Radios(crate::components::controls::RadioStyle::Chips))
+                    .help(t(lang, K::ResetInstanceStateHelp)),
+            ],
+            move |v| {
+                Ok(OsAction::ServerResetState {
+                    id: i.clone(),
+                    state: req(v, "state", K::Status, lang)?,
+                })
+            },
+        );
+        d.intro = vec![t(lang, K::YouSelected).into()];
+        d.selection = vec![n.clone()];
+        // Not `danger`: another reset undoes it, so no "cannot be undone" box; the warning says
+        // what it does and doesn't touch.
+        d.warning = Some(t(lang, K::ResetInstanceStateWarning).into());
+        d
+    })
+}
+
+/// Admin › Instances' *Force Delete Instance*, for a soft-deleted one only (Nova refuses the
+/// rest): it skips the reclaim wait.
+fn force_delete_instance_item(lang: Lang, inst: &Instance) -> MenuItem {
+    let (i, n) = (inst.id.clone(), inst.name.clone());
+    MenuItem::danger(t(lang, K::ForceDeleteInstance), move || {
+        let mut d = Dialog::confirm(
+            lang,
+            t(lang, K::ForceDeleteInstance),
+            n.clone(),
+            OsAction::ServerForceDelete { id: i.clone() },
+        );
+        d.warning = Some(t(lang, K::ForceDeleteInstanceWarning).into());
+        d
+    })
+}
+
 /// Admin › Instances' row menu, Horizon's admin table: Project's actions that
 /// don't pick from the session project's resources (no interfaces, volumes,
 /// floating IPs, security groups, rescue, resize or rebuild), plus *Migrate*
@@ -502,6 +556,13 @@ pub fn admin_instance_items(lang: Lang, inst: &Instance, host: Option<&str>) -> 
             migrate.push(live_migrate_item(lang, &inst.id, &inst.name, host.unwrap_or_default()));
         }
         items.splice(at..at, migrate);
+    }
+    // The rescue items, last: Moonlight's own (Horizon has neither). A deleted row has no menu.
+    if inst.status != "DELETED" {
+        items.push(reset_state_item(lang, inst));
+    }
+    if inst.status == "SOFT_DELETED" {
+        items.push(force_delete_instance_item(lang, inst));
     }
     items
 }
@@ -707,6 +768,40 @@ mod tests {
             off.iter().any(|l| l == "Migrate Instance") && !off.iter().any(|l| l == "Live Migrate Instance"),
             "cold only when stopped"
         );
+    }
+
+    #[test]
+    fn reset_state_always_and_force_delete_when_soft_deleted() {
+        let l = Lang::EnUs;
+        let error = instance("ERROR", false);
+        let items = admin_instance_items(l, &error, None);
+        assert_eq!(items.last().map(|i| i.label.as_str()), Some("Reset State"));
+        assert!(!items.iter().any(|i| i.label == "Force Delete Instance"));
+        let d = dialog_of(&items, "Reset State");
+        assert!(!d.danger && d.warning.is_some(), "reversible: a warning, no undo box");
+        let Kind::Select(Source::Static(choices)) = &d.fields[0].kind else {
+            panic!("states")
+        };
+        assert_eq!(choices.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["active"], "not the current one");
+        assert_eq!(d.fields[0].default, "active");
+        assert!(matches!(
+            (d.build)(&vals(&[("state", "active")])).unwrap(),
+            OsAction::ServerResetState { ref id, ref state } if id == &error.id && state == "active"
+        ));
+        let mut busy = instance("ACTIVE", false);
+        busy.task_state = Some("deleting".into());
+        assert!(
+            admin_instance_items(l, &busy, None).iter().any(|i| i.label == "Reset State"),
+            "a stuck task is what it clears"
+        );
+        let soft = instance("SOFT_DELETED", false);
+        let items = admin_instance_items(l, &soft, None);
+        let d = dialog_of(&items, "Force Delete Instance");
+        assert!(d.danger && d.warning.is_some());
+        assert!(matches!(
+            (d.build)(&vals(&[])).unwrap(),
+            OsAction::ServerForceDelete { ref id } if id == &soft.id
+        ));
     }
 
     #[test]

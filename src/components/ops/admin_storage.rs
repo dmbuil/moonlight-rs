@@ -35,6 +35,17 @@ fn reset_status_item(
     })
 }
 
+/// Admin › Volumes' and Snapshots' *Force Delete*, last in the menu: deletes whatever the status,
+/// with a warning that the back end may keep the data.
+fn force_delete_item(lang: Lang, title: K, name: &str, action: OsAction) -> MenuItem {
+    let n = name.to_string();
+    MenuItem::danger(t(lang, title), move || {
+        let mut d = Dialog::confirm(lang, t(lang, title), n.clone(), action.clone());
+        d.warning = Some(t(lang, K::ForceDeleteStorageWarning).into());
+        d
+    })
+}
+
 /// Admin › Volumes' row menu, Horizon's admin table: *Update Volume Status*,
 /// *Migrate Volume* (from `host`, its current pool), *Update Metadata*, then
 /// *Unmanage Volume* and *Delete Volume*, both destructive.
@@ -105,6 +116,12 @@ pub fn admin_volume_items(lang: Lang, v: &Volume, host: Option<&str>) -> Vec<Men
             OsAction::VolumeDelete { id: i.clone() },
         )
     }));
+    items.push(force_delete_item(
+        lang,
+        K::ForceDeleteVolume,
+        &v.name,
+        OsAction::VolumeForceDelete { id: v.id.clone() },
+    ));
     items
 }
 
@@ -139,6 +156,12 @@ pub fn admin_snapshot_items(lang: Lang, s: &Snapshot) -> Vec<MenuItem> {
             OsAction::SnapshotDelete { id: i.clone() },
         )
     }));
+    items.push(force_delete_item(
+        lang,
+        K::ForceDeleteSnapshot,
+        &s.name,
+        OsAction::SnapshotForceDelete { id: s.id.clone() },
+    ));
     items
 }
 
@@ -666,13 +689,20 @@ mod tests {
                 "Migrate Volume",
                 "Update Metadata",
                 "Unmanage Volume",
-                "Delete Volume"
+                "Delete Volume",
+                "Force Delete Volume"
             ]
         );
         assert!(
-            items[3].danger && items[4].danger,
-            "unmanage and delete are destructive"
+            items[3].danger && items[4].danger && items[5].danger,
+            "unmanage and both deletes are destructive"
         );
+        let force = dialog_of(&items, "Force Delete Volume");
+        assert!(force.danger && force.warning.is_some(), "warns about the back end");
+        assert!(matches!(
+            (force.build)(&vals(&[])).unwrap(),
+            OsAction::VolumeForceDelete { ref id } if id == &v.id
+        ));
         let crate::components::dialog::ItemKind::Dialog(open) = &items[0].kind else {
             panic!()
         };
@@ -727,7 +757,20 @@ mod tests {
             .into_iter()
             .map(|i| i.label)
             .collect();
-        assert_eq!(labels, ["Update Status", "Update Metadata", "Delete Volume Snapshot"]);
+        assert_eq!(
+            labels,
+            [
+                "Update Status",
+                "Update Metadata",
+                "Delete Volume Snapshot",
+                "Force Delete Volume Snapshot"
+            ]
+        );
+        let items = admin_snapshot_items(Lang::EnUs, &snap);
+        assert!(matches!(
+            (dialog_of(&items, "Force Delete Volume Snapshot").build)(&vals(&[])).unwrap(),
+            OsAction::SnapshotForceDelete { ref id } if id == &snap.id
+        ));
     }
 
     #[test]

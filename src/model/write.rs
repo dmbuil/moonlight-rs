@@ -298,6 +298,9 @@ pub const CONTROL_LOCATIONS: &[&str] = &["front-end", "back-end"];
 /// Horizon's *Update Status* choices for a volume snapshot.
 pub const SNAPSHOT_STATUSES: &[&str] = &["available", "creating", "deleting", "error", "error_deleting"];
 
+/// The states Nova's `os-resetState` accepts for an instance.
+pub const SERVER_RESET_STATES: &[&str] = &["active", "error"];
+
 /// Admin › Volumes' *Manage Volume*, Horizon's form: a volume
 /// that exists on a back end but not in Cinder, found by name or ID there.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
