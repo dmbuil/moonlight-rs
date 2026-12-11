@@ -127,7 +127,11 @@ mod tests {
         assert_eq!(r.next(Some("new")), "/project/alarms/new");
         assert_eq!(r.next(None), "/project/alarms", "no ID came back: the list");
         let deleted = Removal::of(&OsAction::AlarmDelete { id: "old".into() }).unwrap();
-        assert_eq!(deleted.next(Some("new")), "/project/alarms", "a delete replaces nothing");
+        assert_eq!(
+            deleted.next(Some("new")),
+            "/project/alarms",
+            "a delete replaces nothing"
+        );
     }
 
     #[test]

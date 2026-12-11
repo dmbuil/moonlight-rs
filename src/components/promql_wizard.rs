@@ -46,7 +46,12 @@ pub fn meaning(lang: Lang, w: &PromWizard, name: impl Fn(&str) -> String) -> Str
         parts.push(t(lang, combine_key(w.combine)).to_lowercase());
     }
     if w.metric.counter() {
-        parts.push(format!("{} {} {}", t(lang, K::QwRateOver), w.window_min, t(lang, K::Minutes)));
+        parts.push(format!(
+            "{} {} {}",
+            t(lang, K::QwRateOver),
+            w.window_min,
+            t(lang, K::Minutes)
+        ));
     }
     parts.join(" · ")
 }
@@ -150,7 +155,10 @@ pub fn PromqlWizard(
     };
     let name_of = move |idv: &str| {
         servers
-            .with_untracked(|l| l.as_ref().and_then(|l| l.iter().find(|c| c.value == idv).map(|c| c.label.clone())))
+            .with_untracked(|l| {
+                l.as_ref()
+                    .and_then(|l| l.iter().find(|c| c.value == idv).map(|c| c.label.clone()))
+            })
             .unwrap_or_else(|| idv.to_string())
     };
     let toggle = move |idv: String, on: bool| {

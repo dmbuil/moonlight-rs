@@ -518,7 +518,8 @@ pub(super) async fn server_reset_state(x: &mut Exec<'_>, id: &str, state: &str) 
     if !crate::model::SERVER_RESET_STATES.contains(&state) {
         return Err(AppError::invalid(format!("unknown state {state}")));
     }
-    x.send(nova_action(id, json!({"os-resetState": {"state": state}}), None)?).await?;
+    x.send(nova_action(id, json!({"os-resetState": {"state": state}}), None)?)
+        .await?;
     Ok(())
 }
 
@@ -1024,7 +1025,10 @@ mod tests {
         let r = dry(OsAction::ServerForceDelete { id: id("s1") }).await;
         assert_eq!(
             (calls(&r), body(&r[0])),
-            (vec![(id("POST"), id("/servers/s1/action"))], json!({"forceDelete": null}))
+            (
+                vec![(id("POST"), id("/servers/s1/action"))],
+                json!({"forceDelete": null})
+            )
         );
         let r = dry(OsAction::ServerMigrate {
             id: id("s1"),

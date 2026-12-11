@@ -186,7 +186,11 @@ impl PromWizard {
         }
         let mut combine = None;
         for c in PromCombine::ALL {
-            if let Some(inner) = s.strip_prefix(c.op()).and_then(|r| r.strip_prefix('(')).and_then(|r| r.strip_suffix(')')) {
+            if let Some(inner) = s
+                .strip_prefix(c.op())
+                .and_then(|r| r.strip_prefix('('))
+                .and_then(|r| r.strip_suffix(')'))
+            {
                 combine = Some(c);
                 s = inner;
                 break;

@@ -773,12 +773,18 @@ mod tests {
         let r = dry(OsAction::VolumeForceDelete { id: id("v1") }).await;
         assert_eq!(
             (calls(&r), body(&r[0])),
-            (vec![(id("POST"), id("/volumes/v1/action"))], json!({"os-force_delete": {}}))
+            (
+                vec![(id("POST"), id("/volumes/v1/action"))],
+                json!({"os-force_delete": {}})
+            )
         );
         let r = dry(OsAction::SnapshotForceDelete { id: id("s1") }).await;
         assert_eq!(
             (calls(&r), body(&r[0])),
-            (vec![(id("POST"), id("/snapshots/s1/action"))], json!({"os-force_delete": {}}))
+            (
+                vec![(id("POST"), id("/snapshots/s1/action"))],
+                json!({"os-force_delete": {}})
+            )
         );
     }
 
