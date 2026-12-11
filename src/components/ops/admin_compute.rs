@@ -782,7 +782,11 @@ mod tests {
         let Kind::Select(Source::Static(choices)) = &d.fields[0].kind else {
             panic!("states")
         };
-        assert_eq!(choices.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["active"], "not the current one");
+        assert_eq!(
+            choices.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(),
+            ["active"],
+            "not the current one"
+        );
         assert_eq!(d.fields[0].default, "active");
         assert!(matches!(
             (d.build)(&vals(&[("state", "active")])).unwrap(),
@@ -791,7 +795,9 @@ mod tests {
         let mut busy = instance("ACTIVE", false);
         busy.task_state = Some("deleting".into());
         assert!(
-            admin_instance_items(l, &busy, None).iter().any(|i| i.label == "Reset State"),
+            admin_instance_items(l, &busy, None)
+                .iter()
+                .any(|i| i.label == "Reset State"),
             "a stuck task is what it clears"
         );
         let soft = instance("SOFT_DELETED", false);

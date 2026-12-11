@@ -487,8 +487,13 @@ pub fn alarm_items(lang: Lang, a: &AlarmRow, recreate: bool) -> Vec<MenuItem> {
                     enabled: true,
                     ..spec.clone()
                 };
-                Dialog::simple(lang, label, name.clone(), OsAction::AlarmRecreate { id: id.clone(), spec })
-                    .warning(alarm_recreate_warning(lang, &id))
+                Dialog::simple(
+                    lang,
+                    label,
+                    name.clone(),
+                    OsAction::AlarmRecreate { id: id.clone(), spec },
+                )
+                .warning(alarm_recreate_warning(lang, &id))
             } else {
                 Dialog::simple(
                     lang,
@@ -770,7 +775,10 @@ mod tests {
         );
         // The threshold's unit follows the wizard's metric, and only for prometheus.
         assert_eq!(threshold_unit(&values.0), Some("%"));
-        assert_eq!(threshold_unit(&vals(&[("type", "prometheus"), ("promql", "up")]).0), None);
+        assert_eq!(
+            threshold_unit(&vals(&[("type", "prometheus"), ("promql", "up")]).0),
+            None
+        );
         assert_eq!(
             threshold_unit(&vals(&[("type", "gnocchi_resources_threshold"), ("promql", &query)]).0),
             None
@@ -782,7 +790,12 @@ mod tests {
     #[test]
     fn alarm_menu_follows_the_type_and_the_state() {
         let l = Lang::EnUs;
-        let labels = |a: &AlarmRow| alarm_items(l, a, false).into_iter().map(|i| i.label).collect::<Vec<_>>();
+        let labels = |a: &AlarmRow| {
+            alarm_items(l, a, false)
+                .into_iter()
+                .map(|i| i.label)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(
             labels(&row("prometheus", "ok", true)),
             ["Edit Alarm", "Disable Alarm", "Set Alarm State", "Delete Alarm"]
@@ -805,7 +818,12 @@ mod tests {
         let state = dialog_of(&alarm_items(l, &a, false), "Set Alarm State");
         assert_eq!(state.fields[0].default, "alarm", "starts on another state");
         assert_eq!(
-            dialog_of(&alarm_items(l, &row("prometheus", "alarm", true), false), "Set Alarm State").fields[0].default,
+            dialog_of(
+                &alarm_items(l, &row("prometheus", "alarm", true), false),
+                "Set Alarm State"
+            )
+            .fields[0]
+                .default,
             "ok"
         );
         assert_eq!(

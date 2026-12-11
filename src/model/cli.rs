@@ -2304,7 +2304,10 @@ mod tests {
         });
         assert_eq!(recreate.len(), 2);
         assert_eq!(recreate[0], cli_equivalent(&OsAction::AlarmCreate(spec.clone()))[0]);
-        assert_eq!(recreate[1..], cli_equivalent(&OsAction::AlarmDelete { id: "a1".into() }));
+        assert_eq!(
+            recreate[1..],
+            cli_equivalent(&OsAction::AlarmDelete { id: "a1".into() })
+        );
         assert_eq!(
             cli_equivalent(&OsAction::AlarmCreate(spec.clone())),
             [
