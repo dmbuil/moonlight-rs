@@ -1,6 +1,7 @@
 //! Monitoring › Alarms (Aodh): the project's alarms and an alarm's
 //! page with its rule, actions and history. *Create Alarm* and *Edit Alarm*
-//! ([`ops::alarm_dialog`]); delete, enable/disable and set state are the item's next slice.
+//! ([`ops::alarm_dialog`]), *Enable*/*Disable*, *Set Alarm State* and *Delete Alarm*
+//! ([`ops::alarm_items`]), and the list's bulk *Delete Alarms*.
 //! Upstream Horizon has no maintained Alarming panel, so the layout follows
 //! Moonlight's other plugin panels (Stacks).
 
@@ -11,9 +12,9 @@ use leptos::prelude::*;
 use super::details::{Card, DetailHeader, Kv, Tabs, lines, mono, param, yes_no};
 use super::lists::link;
 use crate::api::*;
-use crate::components::dialog::{CreateButton, RowActions, data_version};
+use crate::components::dialog::{BulkButton, CreateButton, RowActions, data_version};
 use crate::components::ops;
-use crate::components::table::{Col, DataTable, col};
+use crate::components::table::{Col, DataTable, Select, col};
 use crate::components::widgets::{Copyable, PageHeader, Pill, Skeleton, Tone, dash, render, short_time};
 use crate::i18n::{K, Lang, t, use_i18n};
 use crate::model::*;
@@ -75,7 +76,7 @@ fn alarm_columns() -> Vec<Col<AlarmRow>> {
         .class("nowrap"),
         col(
             K::Actions,
-            |x: &AlarmRow, l| view! { <RowActions items=ops::alarm_items(l, x)/> },
+            |x: &AlarmRow, l| view! { <RowActions items=ops::alarm_items(l, x, crate::components::dialog::caps().alarm_recreate_on_edit)/> },
         )
         .class("actions"),
     ]
@@ -91,16 +92,22 @@ fn severity_rank(s: Option<&str>) -> i64 {
     }
 }
 
-/// Monitoring › Alarms (`alarming` plugin).
+/// Monitoring › Alarms (`alarming` plugin), with the bulk *Delete Alarms*.
 #[component]
 pub fn AlarmsPage() -> impl IntoView {
     let i18n = use_i18n();
     let data = Resource::new(data_version, |_| list_alarms());
     let columns = StoredValue::new(alarm_columns());
+    let select = Select {
+        key: |x: &AlarmRow| Some((x.id.clone(), x.name.clone())),
+        picked: RwSignal::new(Vec::new()),
+    };
     view! {
         <PageHeader>
+            <BulkButton label=K::DeleteAlarms picked=select.picked
+                open=Arc::new(|l, items| ops::bulk_delete(l, K::DeleteAlarms, items, |id| OsAction::AlarmDelete { id }))/>
             <CreateButton label=Signal::derive(move || i18n.t(K::CreateAlarm).to_string())
-                open=Arc::new(move || ops::alarm_dialog(i18n.lang(), None))/>
+                open=Arc::new(move || ops::alarm_dialog(i18n.lang(), None, &crate::components::dialog::caps().alarm_types(), false))/>
         </PageHeader>
         <Transition fallback=|| view! { <Skeleton/> }>
             {move || render(data.get(), move |td| view! {
@@ -110,6 +117,7 @@ pub fn AlarmsPage() -> impl IntoView {
                     search=|x: &AlarmRow| format!("{} {} {} {} {} {}", x.name, x.id, x.alarm_type, x.state, x.severity.as_deref().unwrap_or(""), x.condition)
                     timing=(td.millis, td.calls)
                     on_refresh=move |_| data.refetch()
+                    select=select
                 />
             })}
         </Transition>
@@ -130,7 +138,9 @@ pub fn AlarmDetailPage() -> impl IntoView {
                 let name = td.data.alarm.name.clone();
                 let row = td.data.alarm.clone();
                 let d = StoredValue::new(td.data);
-                let items = Signal::derive(move || ops::alarm_items(i18n.lang(), &row));
+                let items = Signal::derive(move || {
+                    ops::alarm_items(i18n.lang(), &row, crate::components::dialog::caps().alarm_recreate_on_edit)
+                });
                 view! {
                     <DetailHeader group=K::Monitoring panel=K::Alarms href="/project/alarms"
                         name=name timing=(td.millis, td.calls) items=items/>

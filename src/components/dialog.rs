@@ -21,7 +21,7 @@ use crate::components::widgets::{Copyable, InfoTip, data_url};
 use crate::i18n::{K, Lang, bytes, step_of_total, t, use_i18n, with_count};
 use crate::model::{
     ActionOutcome, AssignmentRow, Capabilities, Choice, ChoiceSet, ErrorKind, LbMember, MemberRow, MetadataKind,
-    OsAction, SecretKind, WriteMode,
+    OsAction, SecretKind, WindowRow, WriteMode,
 };
 
 // ---------------------------------------------------------------------------
@@ -97,6 +97,9 @@ pub enum Kind {
         port_from: Option<&'static str>,
         existing: Vec<LbMember>,
     },
+    /// An alarm's time windows (`time_windows::TimeWindows`); the value is a JSON list of
+    /// `model::WindowRow`.
+    TimeWindows,
     /// `YYYY-MM-DD` with a calendar (`datetime::DatePicker`); past days
     /// disabled when `future_only`.
     Date {
@@ -364,6 +367,10 @@ impl Field {
     pub fn tip(mut self, text: impl Into<String>) -> Self {
         self.tip = Some(text.into());
         self
+    }
+    /// The time windows editor (`time_windows::TimeWindows`), starting with `rows`.
+    pub fn time_windows(name: &'static str, label: impl Into<String>, rows: &[WindowRow]) -> Self {
+        Self::new(name, label, Kind::TimeWindows).value(serde_json::to_string(rows).unwrap_or_default())
     }
     /// The members editor (`member_rows::MemberRows`), starting with `rows`.
     pub fn member_rows(
@@ -685,6 +692,9 @@ pub struct Dialog {
     /// Paragraphs above the fields: the confirmation text of destructive
     /// actions, or read-only context (Admin *Edit Network*'s provider attributes).
     pub intro: Vec<String>,
+    /// A warning shown above everything else, in a yellow alert: on the first step of a wizard
+    /// only, so it is read before anything is changed.
+    pub warning: Option<String>,
     /// The resources the action applies to, listed as bullets after the
     /// first intro line ("You have selected:").
     pub selection: Vec<String>,
@@ -728,6 +738,7 @@ impl Dialog {
         Dialog {
             title: title.into(),
             intro: vec![],
+            warning: None,
             selection: vec![],
             fields,
             submit: submit.into(),
@@ -755,6 +766,7 @@ impl Dialog {
                     | Kind::Pick { .. }
                     | Kind::KeyValue
                     | Kind::MemberRows { .. }
+                    | Kind::TimeWindows
                     | Kind::Assignments { .. }
             )
         };
@@ -774,6 +786,12 @@ impl Dialog {
 
     /// Adds a paragraph above the fields: what the dialog does, for one-step forms (always
     /// shown, so one or two short sentences).
+    /// Shows `text` as a warning before anything else (see `warning`).
+    pub fn warning(mut self, text: impl Into<String>) -> Self {
+        self.warning = Some(text.into());
+        self
+    }
+
     pub fn intro(mut self, text: impl Into<String>) -> Self {
         self.intro.push(text.into());
         self
@@ -1234,7 +1252,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                                 match (gone, &then_go) {
                                     // `replace`: *Back* must not return to the page that is gone.
                                     (Some(r), href) => navigate(
-                                        href.as_deref().unwrap_or(r.list),
+                                        &href.clone().unwrap_or_else(|| r.next(out.created.as_deref())),
                                         NavigateOptions {
                                             replace: true,
                                             ..Default::default()
@@ -1272,6 +1290,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
     let danger = dialog.danger;
     let submit_label = dialog.submit.clone();
     let intro = dialog.intro.clone();
+    let warning = dialog.warning.clone();
     let selection = dialog.selection.clone();
     // Destructive dialogs submit only once "Yes, I understand" is ticked.
     let ack = RwSignal::new(!danger);
@@ -1330,6 +1349,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                     _ => {
                         let fields = fields.clone();
                         let intro = intro.clone();
+                        let warning = warning.clone();
                         let selection = selection.clone();
                         let submit = submit.clone();
                         let submit_label = submit_label.clone();
@@ -1407,6 +1427,9 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                                     </nav>
                                 })}
                                 <div class="wizard-pane" node_ref=pane_ref>
+                                    {move || warning.clone().filter(|_| !wizard || step.get() == 0).map(|w| view! {
+                                        <div class="alert alert-warn dialog-warning" role="note">{w}</div>
+                                    })}
                                     {intro.into_iter().enumerate().map(|(i, p)| view! {
                                         <p class=if danger { "intro danger" } else { "intro" }>{p}</p>
                                         {(i == 0 && !selection.is_empty()).then(|| view! {
@@ -1647,6 +1670,7 @@ fn FieldView(
             | Kind::Multi(_)
             | Kind::KeyValue
             | Kind::MemberRows { .. }
+            | Kind::TimeWindows
             | Kind::Assignments { .. }
             | Kind::Info(_)
     ) || matches!(field.look, Some(Look::Radios(_)));
@@ -1825,6 +1849,10 @@ fn FieldView(
                     default_port=default_port existing=existing.clone() on_change=Callback::new(move |v: String| put(v))/>
             }.into_any()
         }
+        Kind::TimeWindows => view! {
+            <crate::components::time_windows::TimeWindows id=id.clone() labelled_by=label_id.clone()
+                initial=get_untracked_value(values, name) on_change=Callback::new(move |v: String| put(v))/>
+        }.into_any(),
         Kind::Multi(src) => {
             let src2 = src.clone();
             // Values ticked when the dialog opened but missing from the set (a

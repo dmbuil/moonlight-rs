@@ -137,6 +137,8 @@ pub async fn get_session_info() -> Result<SessionInfo, AppError> {
         capabilities.roles = os::token_roles(c);
     }
     capabilities.multidomain = cfg().multidomain;
+    capabilities.alarm_types = cfg().alarm_types.clone();
+    capabilities.alarm_recreate_on_edit = cfg().alarm_recreate_on_edit;
     Ok(SessionInfo {
         user: s.user.clone(),
         domain: s.domain.clone(),
@@ -564,6 +566,16 @@ pub async fn run_action(action: OsAction) -> Result<ActionOutcome, AppError> {
         .identity_safety(&s.user_id, &s.project_id)
         .map_err(AppError::invalid)?;
     action.plugins().into_iter().try_for_each(plugin_enabled)?;
+    // A new alarm of a type the cloud doesn't run would never be evaluated.
+    if let OsAction::AlarmCreate(spec) = &action {
+        let types = &cfg().alarm_types;
+        if !types.is_empty() && !types.contains(&spec.alarm_type) {
+            return Err(AppError::invalid(format!(
+                "alarm type {} is not offered ([alarming] types in moonlight.conf)",
+                spec.alarm_type
+            )));
+        }
+    }
     // Writes on an `admin_managed` plugin's resources: the token's role, as below.
     for p in action.managed_plugins() {
         if cfg().admin_managed.contains(&p) {

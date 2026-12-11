@@ -24,6 +24,7 @@ pub mod resize;
 pub mod select;
 pub mod stack_graph;
 pub mod table;
+pub mod time_windows;
 pub mod topo_canvas;
 pub mod topo_layout;
 pub mod upload;

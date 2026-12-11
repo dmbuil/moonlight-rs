@@ -36,6 +36,10 @@ pub struct Config {
     pub multidomain: bool,
     /// `[key_manager] allow_payload`: *Show Payload* on secrets.
     pub key_manager_payload: bool,
+    /// `[alarming] types`: the alarm types *Create Alarm* offers; empty = all.
+    pub alarm_types: Vec<String>,
+    /// `[alarming] recreate_on_edit`: edits recreate the alarm (Aodh bug #2173654).
+    pub alarm_recreate_on_edit: bool,
     /// `[cache] lookup_seconds`: lifetime of `AppState::lookups`; zero = no cache.
     pub lookup_ttl: Duration,
     /// `[session] public_url` as an origin (`https://host[:port]`), for the

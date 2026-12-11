@@ -45,6 +45,10 @@ pub async fn security_headers(mut r: axum::response::Response) -> axum::response
 ///   `Cache-Control: no-cache`: the browser revalidates (a 304 when unchanged) instead of
 ///   reusing a copy by heuristic. Without it a router in front adds `private` and, after a
 ///   deploy, a browser keeps the old CSS next to the new markup: an unstyled page.
+/// * CSS and JS sent without a charset get `charset=utf-8`. leptos_axum serves them as bare
+///   `text/css`, and the stylesheet has no `@charset` (the bundler drops it and turns `\2713`
+///   escapes back into UTF-8), so Brave decoded it as Windows-1252 and the `✓` beside a
+///   select's picked option showed as `âœ“`.
 pub fn add_security_headers(h: &mut http::HeaderMap, https: bool) {
     use http::header::{
         CONTENT_SECURITY_POLICY, HeaderValue, REFERRER_POLICY, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
@@ -62,10 +66,22 @@ pub fn add_security_headers(h: &mut http::HeaderMap, https: bool) {
         h.entry(STRICT_TRANSPORT_SECURITY)
             .or_insert(HeaderValue::from_static("max-age=31536000"));
     }
+    if let Some(utf8) = with_utf8_charset(h) {
+        h.insert(http::header::CONTENT_TYPE, utf8);
+    }
     if compressible(h) {
         h.entry(http::header::CACHE_CONTROL)
             .or_insert(HeaderValue::from_static("no-cache"));
     }
+}
+
+/// `text/css` or a JavaScript type with `; charset=utf-8` added, when it has no charset.
+fn with_utf8_charset(h: &http::HeaderMap) -> Option<http::HeaderValue> {
+    let ty = h.get(http::header::CONTENT_TYPE)?.to_str().ok()?;
+    let lower = ty.to_ascii_lowercase();
+    let base = lower.split(';').next().unwrap_or("").trim();
+    let text = matches!(base, "text/css" | "text/javascript" | "application/javascript");
+    (text && !lower.contains("charset")).then(|| http::HeaderValue::from_str(&format!("{ty}; charset=utf-8")).ok())?
 }
 
 /// Gzip for the static bundles, on the fly; only [`compressible`] responses.
@@ -295,9 +311,24 @@ mod tests {
         css.insert("content-type", http::HeaderValue::from_static("text/css"));
         super::add_security_headers(&mut css, false);
         assert_eq!(css["cache-control"], "no-cache");
+        assert_eq!(
+            css["content-type"], "text/css; charset=utf-8",
+            "without a charset the browser decoded the CSS as Windows-1252: ✓ became âœ“"
+        );
+        let mut js = http::HeaderMap::new();
+        js.insert(
+            "content-type",
+            http::HeaderValue::from_static("text/javascript; charset=UTF-8"),
+        );
+        super::add_security_headers(&mut js, false);
+        assert_eq!(
+            js["content-type"], "text/javascript; charset=UTF-8",
+            "a charset already set stays"
+        );
         let mut html = http::HeaderMap::new();
         html.insert("content-type", http::HeaderValue::from_static("text/html"));
         super::add_security_headers(&mut html, false);
         assert!(!html.contains_key("cache-control"));
+        assert_eq!(html["content-type"], "text/html");
     }
 }

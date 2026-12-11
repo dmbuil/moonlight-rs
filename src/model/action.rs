@@ -1056,6 +1056,20 @@ pub enum OsAction {
     AlarmCreate(AlarmSpec),
     /// `PUT v2/alarms/{id}`: Aodh replaces the alarm, so `spec` is all of it.
     AlarmUpdate { id: String, spec: AlarmSpec },
+    /// *Enable/Disable Alarm*: the same `PUT v2/alarms/{id}` as [`OsAction::AlarmUpdate`] with
+    /// `enabled` set (Aodh has no PATCH), so `spec` carries the rest of the alarm.
+    AlarmSetEnabled { id: String, enabled: bool, spec: AlarmSpec },
+    /// *Edit Alarm* and *Enable Alarm* with `[alarming] recreate_on_edit`: `POST v2/alarms` with
+    /// `spec`, then `DELETE v2/alarms/{id}` of the old one. Aodh releases without the fix for
+    /// bug #2173654 stop evaluating an alarm once it is changed with a PUT (it stores
+    /// `evaluate_timestamp` as NULL), and Aodh always picks the new alarm's ID, so it gets a new
+    /// one. The create runs first: if it fails, the old alarm is left as it was.
+    AlarmRecreate { id: String, spec: AlarmSpec },
+    /// *Set Alarm State*: `PUT v2/alarms/{id}/state` with the state as a bare JSON
+    /// string, one of [`ALARM_STATES`]. Aodh re-evaluates the alarm at its next run.
+    AlarmSetState { id: String, state: String },
+    /// `DELETE v2/alarms/{id}`.
+    AlarmDelete { id: String },
     // Bulk
     /// Runs every action in order, continuing after a failure (Horizon's bulk
     /// *Delete …*). Each item carries its display name for the results list.
@@ -1268,7 +1282,12 @@ impl OsAction {
             | OsAction::StackDelete { .. }
             | OsAction::StackCreate(_)
             | OsAction::StackUpdate { .. } => vec![Plugin::Orchestration],
-            OsAction::AlarmCreate(_) | OsAction::AlarmUpdate { .. } => vec![Plugin::Alarming],
+            OsAction::AlarmCreate(_)
+            | OsAction::AlarmUpdate { .. }
+            | OsAction::AlarmSetEnabled { .. }
+            | OsAction::AlarmRecreate { .. }
+            | OsAction::AlarmSetState { .. }
+            | OsAction::AlarmDelete { .. } => vec![Plugin::Alarming],
             OsAction::BackupCreate { .. }
             | OsAction::BackupUpdate { .. }
             | OsAction::BackupRestore { .. }

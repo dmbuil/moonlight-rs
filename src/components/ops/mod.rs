@@ -385,6 +385,8 @@ mod tests {
         ("stacks.rs", include_str!("stacks.rs")),
         ("trunks.rs", include_str!("trunks.rs")),
         ("volumes.rs", include_str!("volumes.rs")),
+        // The alarm wizard's time windows editor draws its own (i).
+        ("../time_windows.rs", include_str!("../time_windows.rs")),
     ];
 
     /// The footnote keys written in the fields' `.help(tr(K::…))` / `.help(t(lang, K::…))` calls

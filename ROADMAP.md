@@ -91,7 +91,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 76  | ✅ Expired session: server function calls get their error, dialogs say so                         | —        | XS   | —                           |
 | 77  | ✖ Keep the session alive while the user is active (`[session] idle_minutes`)                     | —        | M    | 49, 76                      |
 | 78  | ✅ Result dialog: requests without numbers, and `[ui] show_requests`                              | —        | S    | —                           |
-| 79  | ⏸ Alarming (Aodh): alarms list, detail, history, create/edit/delete ([#9])                              | P3       | L    | 62                          |
+| 79  | ✅ Alarming (Aodh): alarms list, detail, history, create/edit/delete ([#9])                              | —        | L    | 62                          |
 | 80  | ✅ 🔒 WebSSO sign-in (OIDC/SAML via Keystone)                                                      | —        | L    | 48, 49, 57                  |
 | 81  | ✅ Write the server log to a file (`[log] file`, rotation)                                        | —        | S    | —                           |
 | 82  | ✅ Project › Quotas: every quota of the project, with usage, editable with permission             | —        | M    | 57                          |
@@ -169,6 +169,9 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 154 | Network detail for admins: free IPs per subnet, and the network's DHCP agents (add, remove) | P3 | S | 85 |
 | 155 | ✅ Load balancers: statistics, status tree and *Failover* | — | M | 54 |
 | 156 | Admin rescue for stuck resources: *Reset State* and *Force Delete* | P2 | M | 85, 89 |
+| 157 | Alarm detail: a refresh button on the *History* tab | P3 | XS | 79 |
+| 158 | ✅ Alarms: recreate on edit, for Aodh without the fix for bug #2173654 | — | S | 79 |
+| 159 | Prometheus alarms: a *Query wizard* beside the raw PromQL editor ([#42]) | P3 | M | 79 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -198,6 +201,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 [#26]: https://github.com/dmbuil/moonlight-rs/issues/26
 [#27]: https://github.com/dmbuil/moonlight-rs/issues/27
 [#28]: https://github.com/dmbuil/moonlight-rs/issues/28
+[#42]: https://github.com/dmbuil/moonlight-rs/issues/42
 
 Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
 26, 27, 28, 29, 30, 31, 32, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52,
@@ -205,7 +209,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
-150, 151, 155**.
+150, 151, 155, 79, 158**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -4077,11 +4081,72 @@ development cloud, where the requests are what is being checked).
 
 > 🔗 **Issue:** [#9]
 >
-> ⏸ **Postponed (2026-11-03).** The user said the rest of this cannot be implemented for now; no
-> reason was recorded. Built: slices 1 (read-only) and 3 (create/edit), described below. Left:
-> slice 2 (delete, enable/disable, set state) and 4 (Heat `OS::Aodh::*` links), plus the checks
-> the notes below list as not verified in the browser. It stays out of `Next:` until the user
-> reopens it.
+> ✅ **Done (2026-12-10).** Reopened by the user after the 2026-11-03 postponement; slices 2
+> and 4 finished it. **Slice 2:** `OsAction::AlarmSetEnabled { id, enabled, spec }` → `PUT
+> v2/alarms/{id}` with the whole alarm and `enabled` set (Aodh has no PATCH; `alarm_update`
+> builds it), `AlarmSetState { id, state }` → `PUT v2/alarms/{id}/state` with the bare JSON
+> string, checked against `model::ALARM_STATES`, and `AlarmDelete { id }` → `DELETE
+> v2/alarms/{id}` (`server/actions/alarm.rs`, all in `OsAction::plugins` as `Alarming`).
+> `ops::alarm_items` (row menu and detail header): *Edit Alarm*, *Enable*/*Disable Alarm*
+> (`Dialog::simple`), *Set Alarm State* (a select that starts on another state than the
+> current one, an intro saying Aodh calls the new state's actions and re-evaluates) and
+> *Delete Alarm* (`Dialog::confirm`, last, red). Edit and Enable/Disable are offered only for
+> `ALARM_TYPES`: `AlarmSpec::body` can't rebuild a `composite` or other alarm for the PUT. The
+> list has row selection and the bulk *Delete Alarms* (`ops::bulk_delete`); deleting from the
+> alarm's page goes back to the list (`leave::Removal`). **Slice 4:**
+> `mapping::heat::resource_href` links every `OS::Aodh::*` resource of a stack to
+> `/project/alarms/{physical_id}`. Tests: dry-run bodies of the three actions and the refused
+> state and empty ID (`actions/alarm.rs`), the menu per type, enabled flag and state
+> (`ops/alarms.rs`), the Heat link (`mapping/heat.rs`). Both clippy runs and both `cargo doc`
+> runs clean, `cargo nextest run --features ssr` 722/722 passed. Checked in the browser on
+> ttcp-dev (Spanish), nothing submitted: the menus of both alarms (*Habilitar alarma* on the
+> disabled one), the *Set State* and *Delete* dialogs, and the bulk delete of two alarms with
+> its "I understand" box. **Not checked:** the detail page's menu (same `alarm_items`), the
+> Heat link (no stack with an Aodh resource), and a real send of the three writes. Still open
+> from the notes below: the transient "Service not available" after a create and the generic
+> error text of a refused write.
+>
+> **Time constraints and the wizard (2026-12-10, the user's follow-up).** Layout approved by the
+> user on a clickable Mística mockup, `new-branding/mockup/alarm-wizard.html` (git-ignored; copy
+> it to `target/site/mockup/` to view it on the dev server). *Create/Edit Alarm* is now a
+> four-step wizard (`ops::alarm_dialog`): *Alarm* (*Enabled* switch, name and description at one
+> width, severity as chips coloured like the list's pills: `RadioStyle::Tones`), *Condition*
+> (the type as selectable cards with a line each, only on create; then its fields: long text
+> with its title and (i) above the box, short fields as floating boxes with the (i) beside
+> them; aggregation, comparison, threshold and granularity each have one, comparison's is the
+> new `K::TipComparison`; evaluation periods is a counter), *Actions* and *Schedule*. The
+> schedule edits Aodh's `time_constraints` (`Kind::TimeWindows`, `components/time_windows.rs`):
+> one card per window with name, time zone (suggestions, UTC when empty), day chips with
+> *Every day / Weekdays / Weekend*, *From* and *Until* time pickers (an end before the start
+> runs past midnight), or with *Custom cron* a raw start and a duration in minutes; a summary
+> line and the exact start and seconds sent. Pure logic in `model/alarm_schedule.rs`:
+> `WindowRow` (`from_constraint` opens `M H * * <days>` windows of up to a day as chips, the
+> rest as custom cron, unchanged; `constraint` builds Aodh's form), `cron_days` (Monday-first
+> chips to Sunday-first cron ranges), `check_time_constraints` (names present and unique, five
+> or six cron fields, duration above 0, a zone-like name), also run by `AlarmSpec::body` on the
+> server. Tests: the cron mapping both ways, opening and checking rows, the summaries, the
+> wizard's steps and the windows reaching `AlarmCreate`. `TimePicker` gained `now = false`.
+> Both clippy runs clean, 730/730 tests passed. Checked in the browser (dialogs opened, never
+> submitted): all four steps on create, *Edit Alarm* on an event alarm (type fixed, only its
+> fields), two windows (chips and custom cron), English dark and Spanish light. Fixes from that
+> pass: shorter type card names (*Gnocchi: one resource / metrics / resources*), the five type
+> cards three across, and *Granularity* without "(s)" since the box has an `s` suffix.
+> **Offered types (same day, the user's follow-up: the test cloud runs only Prometheus and event
+> alarms).** `[alarming] types` in `moonlight.conf` (env `MOONLIGHT_ALARM_TYPES`; all when unset,
+> unknown names stop start-up) reaches the client as `Capabilities::alarm_types`;
+> `Capabilities::alarm_types()` also drops the Gnocchi types unless the catalog has `metric`
+> (fail open when detection failed), so they appear by themselves once Gnocchi is deployed and
+> listed. *Create Alarm* shows only those cards and starts on the first; `api::apply` refuses an
+> `AlarmCreate` of an unlisted type. Edit, state and delete are unaffected. Tests: the capability
+> rule, the settings parsing and the dialog's cards.
+> **CLI equivalent (same day, the user's follow-up).** `model/cli.rs` now gives
+> `python-aodhclient` commands: `openstack alarm create` with each type's own options (event
+> filters as `field<op>value;…`, time windows as `--time-constraint 'name=…;start=…;duration=…'`,
+> no comparison or threshold for an event alarm), `alarm update --enabled`, `alarm state set` and
+> `alarm delete` (one per alarm: the client takes a single ID). Edit has none: aodhclient's update
+> merges, so the full replacement doesn't map to one command. Unit-tested (create for
+> Prometheus, event and Gnocchi, plus the three small ones); shown only in the result dialog
+> after a write, so not seen in the browser (nothing was submitted).
 >
 > 🚧 **In progress (2026-10-30): slice 1 (read-only) built.** The user chose a new *Monitoring*
 > group: Project › Monitoring › Alarms (`/project/alarms`, `/project/alarms/:id`). Gating:
@@ -10299,6 +10364,149 @@ destructive dialog that says what is skipped:
 
 The dialogs must warn that these change the database record and can leave the real resource
 behind on the hypervisor or storage backend. Backups have the same pair in item 90.
+
+## 157. Alarm detail: a refresh button on the *History* tab
+
+**Goal.** On an alarm's page (`/project/alarms/{id}`), the *History* tab gets the same refresh
+button the list views have (the icon button `DataTable` draws next to its filter), so watching
+an alarm change state, while testing a threshold with load on an instance, needs no page
+reload. The refresh re-reads the alarm too, so *Overview* (state, reason, *State since*) stays
+in step, and the *History* tab stays selected afterwards. Asked by the user on 2026-12-11 while
+troubleshooting an alarm that stopped evaluating.
+
+**Implementation.** `pages/alarms.rs`: `AlarmDetailPage` already holds `data` (the
+`get_alarm` resource) and the `tab` signal outside the `Transition`, so the selected tab
+survives a refetch. Pass a callback into `history_tab` and give its `DataTable`
+`on_refresh=move |_| data.refetch()` (the pattern of `pages/stacks.rs` and
+`pages/identity.rs`; the button and its `K::Refresh` label are in `components/table.rs`). When
+the history is empty, the tab shows `K::NoAlarmHistory` with no table: add a plain
+`btn btn-icon` refresh button beside that note, or always render the `DataTable` with an empty
+state, so the button is there either way. No new endpoint or `OsAction`: it re-runs
+`GET v2/alarms/{id}` and `GET v2/alarms/{id}/history` (`server/fetch.rs`). Test in the browser
+on the test cloud: the button refetches (the timing in the header changes) and the tab stays on
+*History*.
+
+## 158. Alarms: recreate on edit, for Aodh without the fix for bug #2173654
+
+> ✅ **Done (2026-12-11).** The user chose to recreate instead of only warning. Setting
+> `[alarming] recreate_on_edit` (env `MOONLIGHT_ALARM_RECREATE_ON_EDIT`, off by default, on in the
+> local ttcp-dev `moonlight.conf`; to be turned off once Aodh has the fix) reaches the UI as
+> `Capabilities::alarm_recreate_on_edit`. With it, *Edit Alarm* and *Enable Alarm* build
+> `OsAction::AlarmRecreate { id, spec }`. That is `POST v2/alarms` with the form's spec (the
+> old config plus the changes), then `DELETE v2/alarms/{id}`, in that order, so a refused create
+> keeps the old alarm (`server/actions/alarm.rs`, `alarm_recreate`). *Disable Alarm* stays a PUT,
+> since a disabled alarm isn't evaluated anyway. `Dialog::warning` (new, `components/dialog.rs`)
+> shows a yellow alert on a wizard's first step only, with the one sentence the user kept
+> (`i18n::alarm_recreate_warning`, both languages). `Removal` (`components/leave.rs`) sends
+> the dialog to the new alarm's page when it ran from the old one's. CLI equivalent:
+> `openstack alarm create …` then `openstack alarm delete <id>`. Tests: the dry-run request
+> order and bodies, nothing sent for a blank ID or invalid spec, the warning and actions with
+> the setting on and off, the redirect target, and settings parsing. Clippy passes on both
+> builds, and nextest runs 736 of 736. Checked in the browser on ttcp-dev: the warning shows on
+> step 1 of *Edit Alarm* with the alarm's ID and is gone on step 2. Nothing was saved, so the
+> recreate itself has not run on the cloud yet. Mockup:
+> <https://claude.ai/artifact/B1CFqZf4sAKeLNXqDs25Qo>. The original plan follows.
+
+**Goal.** On Aodh releases without the fix for Launchpad bug #2173654, `PUT v2/alarms/{id}`
+stores the alarm with `evaluate_timestamp` = NULL. The evaluator selects alarms with
+`evaluate_timestamp < now - evaluation_interval/2`, which NULL never matches, so **an alarm
+that is edited, enabled or disabled is never evaluated again**: no errors, no history, it
+just drops out of the cycle. Found on ttcp-dev on 2026-12-11. `whismur-cpu-high` (`c49714af…`)
+and `f83ceb2c…` froze at their first edit (disable, then adding a schedule); the never-edited
+`whismur-cpu-high-2` (`dbdcc3ca…`) kept firing. The evaluator log showed the cycle's alarm
+count drop from 3 to 2 at the edit. Moonlight's request is correct: the column is internal and
+not in the API, so no body can set it. Upstream fixed both sides. In the API's `put`, it is
+`data.evaluate_timestamp = alarm_in.evaluate_timestamp or now`. In the evaluator,
+`_assigned_alarms` also selects NULL ones and fills them in. `PUT …/state` writes back the row
+it read, so it does not cause the bug.
+
+Recreating the alarm under the same ID is **not possible**: `AlarmsController.post` always
+sets `data.alarm_id = uuidutils.generate_uuid()`, `put` takes the ID from the URL, and there is
+no undelete. (A deleted alarm's history rows stay and `…/history` still serves them, but under
+the old ID.) So Moonlight warns the user instead. The operator fix is upgrading or
+backporting, or, to unstick alarms now,
+`UPDATE alarm SET evaluate_timestamp = UTC_TIMESTAMP() WHERE evaluate_timestamp IS NULL;` in
+the Aodh database. That holds until the next edit.
+
+**Implementation.**
+
+- Config: `[alarming] edit_stops_evaluation = false` (env `MOONLIGHT_ALARM_EDIT_STOPS_EVALUATION`)
+  in `server/config.rs` beside `types`, documented in `moonlight.conf.example` and
+  `CONFIGURATION.md`. A flag, because the Aodh release cannot be read from the API (the
+  version document gives only `v2`). Off by default; set it on ttcp-dev's config.
+- Carry it to the UI through `Capabilities`, like `alarm_types`.
+- When on, *Edit Alarm* and *Enable*/*Disable Alarm* (`components/ops/alarms.rs`,
+  `alarm_items`) show a warning in the dialog: this cloud's Aodh stops evaluating an alarm
+  once it is changed. To change one and keep it working, delete it and create it again; it
+  gets a new ID and its history stays under the old one. i18n in both languages.
+- Optional, to decide with the user: a *Recreate with changes* path in *Edit Alarm* when the
+  flag is on. It would run `AlarmCreate` with the edited spec, then `AlarmDelete` of the old
+  alarm, as two `OsAction`s, create first so a failure loses nothing, and land on the new
+  alarm's page. Open question: whether the old alarm should be kept disabled instead of
+  deleted, so its history stays reachable from the list.
+- Tests: config parsing; that the warning shows only with the flag; and, if the recreate path is
+  built, a dry-run test with the exact POST and DELETE requests and their order.
+
+## 159. Prometheus alarms: a *Query wizard* beside the raw PromQL editor
+
+> 🔗 **Issue:** [#42]
+
+**Goal.** Today the *Condition* step of *Create Alarm* / *Edit Alarm* gives `prometheus` alarms
+one raw PromQL box (`promql`), with the metric names, units and examples only in its (i)
+tooltip (`TipPromql`). Writing `rate(ceilometer_cpu{resource="<ID>"}[5m]) / 10000000` by hand
+means knowing PromQL, Ceilometer's metric names, which ones are counters and their units.
+Add a *Query wizard* next to the raw editor: the user picks what to watch, and the wizard
+writes the query. Horizon has no alarm panel, so there is nothing to copy.
+
+What the user sees, on the `prometheus` type only:
+
+- A two-way switch above the box: *Wizard* | *Raw query*. A new alarm opens on *Wizard*; an
+  edited alarm opens on *Raw query* unless its query parses back into the wizard (below).
+- The wizard's fields: **What** (a metric from a known list, by meaning: *CPU usage (%)*,
+  *Memory used (MB)*, *Disk read / write (bytes/s)*, *Network in / out (bytes/s)*);
+  **Which instances** (one or several of the project's instances, picked by name, or *all
+  instances of the project*); **Combine** (when more than one: average, maximum, minimum,
+  sum); **Over** (the rate window for counters: 1, 5, 10, 15 minutes). The threshold's unit
+  follows the metric (a suffix on the *Threshold* box: `%`, `MB`, `B/s`).
+- A read-only preview of the generated PromQL, always visible, with an *Edit as raw query*
+  link that copies it into the raw box and switches to it. Switching back from a hand-edited
+  query that the wizard cannot read warns that the wizard will replace it.
+
+**Implementation.**
+
+- Pure logic in a new `model/promql.rs`: a `PromWizard { metric, resources: Vec<String>,
+  all_project: bool, combine, window_min }` with `to_query()` and `parse(&str) ->
+  Option<PromWizard>` (only the shapes `to_query` writes; anything else stays raw). A static
+  table of Ceilometer metrics: Prometheus name, counter or gauge, unit, the scale that turns it
+  into the shown unit (CPU: `rate(ceilometer_cpu…[w]) / 10000000` gives % of one vCPU), label
+  for both languages. Labels as in `TipPromql`: `resource` (ID) and `project`; several IDs as
+  `resource=~"id1|id2"`, the whole project as `project="<project ID>"`. IDs are UUIDs, but
+  escape regex and quote characters anyway. Tests: each metric × one / several / project,
+  the round trip `parse(to_query(w)) == w`, and that hand-written queries return `None`.
+- Dialog: a new `Kind::PromqlWizard` in `components/dialog.rs`, rendered by a component in a
+  new `components/promql_wizard.rs` (like `Kind::TimeWindows` / `time_windows::TimeWindows`),
+  whose value is the final PromQL string, so `alarm_dialog`'s submit
+  (`components/ops/alarms.rs`, `"prometheus" => v.get("promql")`) and `AlarmSpec::body` stay
+  as they are. It replaces the `Field::area("promql", …)` there and contains the raw textarea
+  as its second mode, keeping `PromqlHelp` and `TipPromql`. Instances from
+  `ChoiceSet::Servers` (name, ID); the project ID from the session.
+- Threshold suffix: the threshold field reads the wizard's metric (a `when`-style dependency or
+  a suffix computed from the `promql` value); for raw queries no suffix.
+- No new request and no `OsAction`: the alarm is still sent by `AlarmCreate` / `AlarmUpdate` /
+  `AlarmRecreate`; extend their dialog tests with a wizard-built query.
+- i18n for every label, metric name and unit, both languages. Check in the browser on
+  ttcp-dev (dry-run, dialog opened, never submitted), English and Spanish, light and dark.
+
+**Open questions.**
+
+- Whether the metric list should come from the cloud's Prometheus
+  (`GET /api/v1/label/__name__/values`) instead of a static table. Prometheus is usually not in
+  the Keystone catalog and Aodh does not proxy it, so it would need a new setting
+  (`[alarming] prometheus_url`, with its own auth); the static table is the first step.
+- Whether the item 79 note's doubt still holds: that `ceilometer_cpu` and friends are the names
+  in ttcp-dev's Prometheus (check before fixing the table; RHOSO may prefix differently).
+- Whether to offer per-flavor normalisation (CPU % of all the instance's vCPUs, which needs the
+  flavor's `vcpus`) or keep "% of one vCPU" as the tooltip says today.
 
 ## Also pending (from the PoC)
 

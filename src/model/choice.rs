@@ -282,6 +282,8 @@ mod launch_rules_tests {
                 roles: vec!["member".into()],
                 multidomain: false,
                 image_import: None,
+                alarm_types: vec![],
+                alarm_recreate_on_edit: false,
             }
         }
 

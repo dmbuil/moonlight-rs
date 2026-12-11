@@ -10,6 +10,9 @@ pub struct Removal {
     page: String,
     /// The list that page belongs to (`app.rs` routes).
     pub list: &'static str,
+    /// The detail route without its ID, when the action creates the resource's replacement
+    /// ([`OsAction::AlarmRecreate`]): the dialog then goes to the new one's page.
+    replaced_at: Option<&'static str>,
 }
 
 impl Removal {
@@ -43,6 +46,7 @@ impl Removal {
             A::ContainerDelete { id } => ("/project/key_manager/containers", id),
             A::OrderDelete { id } => ("/project/key_manager/orders", id),
             A::StackDelete { id, .. } => ("/project/stacks", id),
+            A::AlarmDelete { id } | A::AlarmRecreate { id, .. } => ("/project/alarms", id),
             A::MetadefNamespaceDelete { id } => ("/admin/metadata_defs", id),
             A::ProjectDelete { id } => ("/identity/projects", id),
             A::UserDelete { id } => ("/identity/users", id),
@@ -57,10 +61,21 @@ impl Removal {
             "/project/firewall/groups" => "/project/firewall",
             other => other,
         };
+        let replaced_at = matches!(action, A::AlarmRecreate { .. }).then_some(route);
         Some(Removal {
             page: format!("{route}/{id}"),
             list,
+            replaced_at,
         })
+    }
+
+    /// Where to go once the resource is gone: its replacement's page when the action
+    /// created one (`created`, its ID), else the list.
+    pub fn next(&self, created: Option<&str>) -> String {
+        match (self.replaced_at, created) {
+            (Some(route), Some(id)) => format!("{route}/{id}"),
+            _ => self.list.to_string(),
+        }
     }
 
     /// Whether `path` (the current URL, percent-decoded) is the removed
@@ -99,6 +114,20 @@ mod tests {
         .unwrap();
         assert!(!r.leaves("/project/key_pairs"));
         assert!(r.leaves("/project/key_pairs/key_pairs"));
+    }
+
+    #[test]
+    fn a_recreated_alarm_leads_to_its_replacement() {
+        let r = Removal::of(&OsAction::AlarmRecreate {
+            id: "old".into(),
+            spec: Default::default(),
+        })
+        .unwrap();
+        assert!(r.leaves("/project/alarms/old"));
+        assert_eq!(r.next(Some("new")), "/project/alarms/new");
+        assert_eq!(r.next(None), "/project/alarms", "no ID came back: the list");
+        let deleted = Removal::of(&OsAction::AlarmDelete { id: "old".into() }).unwrap();
+        assert_eq!(deleted.next(Some("new")), "/project/alarms", "a delete replaces nothing");
     }
 
     #[test]
@@ -153,6 +182,7 @@ mod tests {
             OsAction::ContainerDelete { id: id() },
             OsAction::OrderDelete { id: id() },
             OsAction::StackDelete { name: id(), id: id() },
+            OsAction::AlarmDelete { id: id() },
             OsAction::MetadefNamespaceDelete { id: id() },
             OsAction::ProjectDelete { id: id() },
             OsAction::UserDelete { id: id() },

@@ -139,6 +139,9 @@ pub enum RadioStyle {
     Zones,
     /// Selectable cards, with a line of explanation per value.
     Cards(Vec<(String, String)>),
+    /// Chips with a dot, each in the colour of a `widgets::Tone` class (`ok`, `off`, `warn`,
+    /// `err`), as the value's pill shows elsewhere (an alarm's severity).
+    Tones(Vec<(String, &'static str)>),
 }
 
 /// The option a radio group's key moves to: arrows wrap around, *Home* and *End* jump.
@@ -227,10 +230,19 @@ pub fn Radios(
                     RadioStyle::Cards(notes) => notes.iter().find(|(v, _)| *v == c.value).map(|(_, n)| n.clone()),
                     _ => None,
                 };
+                let tone = match &style {
+                    RadioStyle::Tones(tones) => tones.iter().find(|(v, _)| *v == c.value).map(|(_, t)| *t),
+                    _ => None,
+                };
+                let class = match (cards, tone) {
+                    (true, _) => "radio-card".to_string(),
+                    (false, Some(t)) => format!("radio-chip tone {t}"),
+                    (false, None) => "radio-chip".to_string(),
+                };
                 let v = c.value.clone();
                 let tinted = zone.is_some();
                 view! {
-                    <button type="button" role="radio" class=if cards { "radio-card" } else { "radio-chip" }
+                    <button type="button" role="radio" class=class
                         class:zone=tinted style=zone aria-checked=move || on().to_string() tabindex=tab
                         data-value=c.value.clone() on:click=move |_| on_change.run(v.clone())>
                         {if cards {

@@ -784,7 +784,34 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .radio-chip[aria-checked=true] { border-color: var(--accent); background: var(--selected-bg); color: var(--accent-hover); font-weight: 600; box-shadow: 0 0 0 1px var(--accent); }
 .radio-chip.zone { --c: light-dark(var(--az), var(--az-dark)); border-color: var(--c); color: var(--c); font-weight: 600; }
 .radio-chip.zone[aria-checked=true] { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+.radio-chip.tone { --c: var(--off); --cb: var(--off-bg); display: inline-flex; align-items: center; gap: 8px; border-color: var(--c); color: var(--c); font-weight: 500; }
+.radio-chip.tone::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.radio-chip.tone.ok { --c: var(--ok); --cb: var(--ok-bg); } .radio-chip.tone.warn { --c: var(--warn); --cb: var(--warn-bg); } .radio-chip.tone.err { --c: var(--err); --cb: var(--err-bg); }
+.radio-chip.tone[aria-checked=true] { border-color: var(--c); background: var(--cb); color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+.radio-chip[aria-pressed=true] { border-color: var(--accent); background: var(--selected-bg); color: var(--accent-hover); font-weight: 600; }
+/* An alarm's time windows (the Schedule step). */
+.time-windows { display: flex; flex-direction: column; gap: 16px; }
+.window-card { display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--line-2); border-radius: 16px; }
+.window-top, .window-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.window-line { align-items: flex-end; }
+.window-top .grow { flex: 1; }
+.window-card .btn-link { border-color: transparent; background: none; padding: 0 8px; }
+.window-card .btn-link.danger { color: var(--danger-ink); }
+.window-card .field { margin: 0; }
+.window-card .field.w-xs { width: 168px; } .window-card .field.w-m { width: min(320px, 100%); }
+.window-days { display: flex; flex-direction: column; gap: 8px; }
+.day-chip { min-width: 52px; justify-content: center; }
+.window-quick { display: flex; gap: 4px; }
+.window-hint { padding-bottom: 14px; }
+.window-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.window-pill { padding: 4px 12px; border-radius: var(--r-pill); background: var(--selected-bg); color: var(--accent-hover); font-size: 14px; font-weight: 500; }
+.window-summary code { font-size: 12px; }
+.empty-note { margin: 0; padding: 24px; border: 1px dashed var(--line-2); border-radius: 16px; text-align: center; color: var(--ink-2); }
+@media (max-width: 760px) { .window-card .field.w-xs, .window-card .field.w-m { width: 100%; } }
 .radio-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+/* The five alarm types: three across, so their names and notes don't wrap to three lines. */
+.radio-cards:has(> [data-value="gnocchi_resources_threshold"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .radio-cards:has(> [data-value="gnocchi_resources_threshold"]) { grid-template-columns: 1fr; } }
 .radio-card { display: flex; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .radio-card:hover { background: var(--hover); }
 .radio-card[aria-checked=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -896,6 +923,7 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .pick-warn { color: var(--warn-ink); margin-right: 6px; cursor: help; }
 
 .alert-warn { background: var(--alert-warn-bg); border: 1px solid var(--alert-warn-line); color: var(--alert-warn-ink); flex-direction: column; }
+.dialog-warning { margin-top: 0; }
 .alert-ok { background: var(--alert-ok-bg); border: 1px solid var(--alert-ok-line); color: var(--alert-ok-ink); }
 .requests { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
 .req-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
