@@ -617,15 +617,7 @@ where
                 />
             </label>
             })}
-            {on_refresh.map(|cb| view! {
-                <button class="btn btn-icon" type="button" title=move || i18n.t(K::Refresh)
-                    aria-label=move || i18n.t(K::Refresh) on:click=move |_| cb.run(())>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
-                        <path d="M21 3v6h-6"></path>
-                    </svg>
-                </button>
-            })}
+            {on_refresh.map(|cb| view! { <RefreshButton on_click=cb/> })}
         </div>
         <div class="table-wrap">
             <table class="table">
@@ -655,6 +647,22 @@ pub fn TimingChip(millis: u64, calls: u32) -> impl IntoView {
                 format!("{calls} API · {s}")
             }}
         </span>
+    }
+}
+
+/// The icon button that re-reads a view's data: beside a table's filter, or beside a note that
+/// stands in for an empty table (an alarm's *History*).
+#[component]
+pub fn RefreshButton(on_click: Callback<()>) -> impl IntoView {
+    let i18n = use_i18n();
+    view! {
+        <button class="btn btn-icon" type="button" title=move || i18n.t(K::Refresh)
+            aria-label=move || i18n.t(K::Refresh) on:click=move |_| on_click.run(())>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+                <path d="M21 3v6h-6"></path>
+            </svg>
+        </button>
     }
 }
 

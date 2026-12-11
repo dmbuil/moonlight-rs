@@ -5,6 +5,14 @@ use crate::components::controls::RadioStyle;
 use crate::components::dialog::{FieldWidth, Look};
 use crate::i18n::alarm_recreate_warning;
 
+/// The unit of a `prometheus` alarm's threshold, when the *Query wizard* can read its query.
+fn threshold_unit(v: &Vals) -> Option<&'static str> {
+    let prometheus = v.get("type").is_none_or(|t| t == "prometheus");
+    prometheus
+        .then(|| v.get("promql").and_then(|q| PromWizard::unit_of(q)))
+        .flatten()
+}
+
 /// The selected alarm type, while creating.
 fn alarm_type(v: &Vals) -> &str {
     v.get("type").map(String::as_str).unwrap_or("")
@@ -184,7 +192,7 @@ pub fn alarm_dialog(lang: Lang, edit: Option<(&str, &AlarmSpec)>, types: &[&str]
         [
             only(
                 "prometheus",
-                Field::area("promql", tr(K::Query))
+                Field::promql("promql", tr(K::Query))
                     .value(base.query.clone())
                     .required()
                     .help(tr(K::PromqlHelp))
@@ -280,6 +288,7 @@ pub fn alarm_dialog(lang: Lang, edit: Option<(&str, &AlarmSpec)>, types: &[&str]
                     .required()
                     .floating()
                     .short()
+                    .unit_from(threshold_unit)
                     .help(tr(K::ThresholdHelp))
                     .tip(tr(K::TipThreshold)),
             ),
@@ -725,6 +734,49 @@ mod tests {
             (disable.build)(&vals(&[])).unwrap(),
             OsAction::AlarmSetEnabled { enabled: false, .. }
         ));
+    }
+
+    #[test]
+    fn a_wizard_built_query_is_what_aodh_gets() {
+        let create = alarm_dialog(Lang::EnUs, None, &ALARM_TYPES, false);
+        let promql = create.fields.iter().find(|f| f.name == "promql").unwrap();
+        assert!(matches!(promql.kind, crate::components::dialog::Kind::PromqlWizard));
+        let wizard = PromWizard {
+            metric: PromMetric::Cpu,
+            scope: PromScope::Instances(vec!["srv1".into(), "srv2".into()]),
+            combine: PromCombine::Max,
+            window_min: 10,
+        };
+        let query = wizard.to_query().unwrap();
+        let values = vals(&[
+            ("name", "cpu"),
+            ("type", "prometheus"),
+            ("promql", &query),
+            ("comparison", "gt"),
+            ("threshold", "80"),
+            ("severity", "low"),
+            ("enabled", "true"),
+        ]);
+        let OsAction::AlarmCreate(spec) = (create.build)(&values).unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            spec.body().unwrap()["prometheus_rule"],
+            serde_json::json!({
+                "query": "max(rate(ceilometer_cpu{resource=~\"srv1|srv2\"}[10m])) / 10000000",
+                "comparison_operator": "gt",
+                "threshold": 80.0,
+            })
+        );
+        // The threshold's unit follows the wizard's metric, and only for prometheus.
+        assert_eq!(threshold_unit(&values.0), Some("%"));
+        assert_eq!(threshold_unit(&vals(&[("type", "prometheus"), ("promql", "up")]).0), None);
+        assert_eq!(
+            threshold_unit(&vals(&[("type", "gnocchi_resources_threshold"), ("promql", &query)]).0),
+            None
+        );
+        // On edit there is no type field: the alarm's query decides.
+        assert_eq!(threshold_unit(&vals(&[("promql", &query)]).0), Some("%"));
     }
 
     #[test]

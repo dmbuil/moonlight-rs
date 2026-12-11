@@ -169,9 +169,9 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 154 | Network detail for admins: free IPs per subnet, and the network's DHCP agents (add, remove) | P3 | S | 85 |
 | 155 | ✅ Load balancers: statistics, status tree and *Failover* | — | M | 54 |
 | 156 | Admin rescue for stuck resources: *Reset State* and *Force Delete* | P2 | M | 85, 89 |
-| 157 | Alarm detail: a refresh button on the *History* tab | P3 | XS | 79 |
+| 157 | ✅ Alarm detail: a refresh button on the *History* tab | — | XS | 79 |
 | 158 | ✅ Alarms: recreate on edit, for Aodh without the fix for bug #2173654 | — | S | 79 |
-| 159 | Prometheus alarms: a *Query wizard* beside the raw PromQL editor ([#42]) | P3 | M | 79 |
+| 159 | ✅ Prometheus alarms: a *Query wizard* beside the raw PromQL editor ([#42]) | — | M | 79 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -209,7 +209,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
-150, 151, 155, 79, 158**.
+150, 151, 155, 79, 158, 159, 157**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10367,6 +10367,16 @@ behind on the hypervisor or storage backend. Backups have the same pair in item 
 
 ## 157. Alarm detail: a refresh button on the *History* tab
 
+> ✅ **Done (2026-12-11).** `pages/alarms.rs`: `history_tab(rows, refresh)` gives its
+> `DataTable` `on_refresh`, a callback running `data.refetch()` (alarm and history, so
+> *Overview* keeps up); `tab` lives outside the `Transition`, so *History* stays selected. With
+> no history the note `K::NoAlarmHistory` gets the same button beside it (`.empty-refresh`). The
+> button is now `components::table::RefreshButton`, which `DataTable` uses too. No new request.
+> Both clippy runs clean, `cargo nextest run --features ssr` 743/743. Checked in the browser on
+> ttcp-dev: on `whismur-cpu-high-3`'s *History* the button refetched (header timing 0.25 s →
+> 0.11 s, 2 API calls) and the tab stayed on *History*. **Not checked:** the empty-history note
+> with its button (every alarm there has at least its *Created* entry).
+
 **Goal.** On an alarm's page (`/project/alarms/{id}`), the *History* tab gets the same refresh
 button the list views have (the icon button `DataTable` draws next to its filter), so watching
 an alarm change state, while testing a threshold with load on an instance, needs no page
@@ -10450,6 +10460,40 @@ the Aodh database. That holds until the next edit.
 ## 159. Prometheus alarms: a *Query wizard* beside the raw PromQL editor
 
 > 🔗 **Issue:** [#42]
+>
+> ✅ **Done (2026-12-11).** Layout approved by the user on a clickable mockup first (kept outside
+> the repo; the only change asked was the Spanish *Consulta* in place of *Consulta en bruto*).
+> **Model:** `model/promql.rs`: `PromWizard { metric, scope, combine, window_min }` with
+> `PromMetric` (the six Ceilometer metrics: name, counter or gauge, scale, unit), `PromScope`
+> (`Instances(ids)` → `resource="…"` or `resource=~"a|b"`; `Project(id)` → `project="…"`),
+> `PromCombine` (avg, max, min, sum, only with more than one value) and `PROM_WINDOWS` (1, 5, 10,
+> 15 min, only for counters). `to_query` quotes label values and escapes regex characters;
+> `parse` reads back only what `to_query` writes (plain IDs, listed windows, the right scale,
+> an aggregation exactly when there are several values), anything else stays raw; `unit_of`
+> gives the threshold's unit. **Dialog:** `Kind::PromqlWizard` (`Field::promql`), rendered by
+> `components/promql_wizard.rs`; its value is the query, so `alarm_dialog`'s submit, `AlarmSpec`
+> and the requests are unchanged. A *Wizard* | *Raw query* switch on the label's row
+> (`.promql-field`); a new alarm opens on the wizard, an edited one on the wizard when `parse`
+> reads its query, otherwise on the raw box with a notice. *Edit as raw query* copies the query
+> across; going back from a query the wizard can't read asks *Replace it* / *Keep the raw query*.
+> Metric chips with their unit; *Chosen instances* (a filtered checklist of `ChoiceSet::Servers`,
+> loaded through `all_sets`; IDs the alarm had that are gone stay as rows labelled by ID) or
+> *All instances of the project* (the session's project ID, new `Dialogs::project` /
+> `dialog::project_id()`); *Combine* greyed with one instance, *Over* greyed for memory; a
+> preview of the query and a line saying what it measures (`promql_wizard::meaning`). The
+> *Threshold* box shows the metric's unit (`Field::unit_from`, `ops::alarms::threshold_unit`),
+> none for a query the wizard can't read. CPU stays "% of one vCPU" (per-flavor normalisation
+> not done). Tests: the model (every metric × scope × combine × window round-trips, hand-written
+> queries return `None`, escaping, units), the meaning line in both languages, and a
+> wizard-built query reaching `AlarmCreate`'s `prometheus_rule` with the threshold unit
+> (`ops/alarms.rs`). Both clippy runs clean, `cargo nextest run --features ssr` 743/743. Checked
+> in the browser on ttcp-dev, dry-run, nothing submitted: create (two instances, memory →
+> `avg(…resource=~…)` and `MB`; the whole project; back to the chosen ones; *Edit as raw
+> query*; a hand-written query → the warning and no unit), *Edit Alarm* of `whismur-cpu-high-3`
+> (opens on the wizard with its instance ticked and `%`), Spanish and light, English and dark.
+> **Not checked:** that the disk and network metric names exist in ttcp-dev's Prometheus (the
+> CPU one does: its alarms reach *Alarm*). Still open: a metric list read from Prometheus
+> (needs a `prometheus_url` setting) and CPU % of all the instance's vCPUs.
 
 **Goal.** Today the *Condition* step of *Create Alarm* / *Edit Alarm* gives `prometheus` alarms
 one raw PromQL box (`promql`), with the metric names, units and examples only in its (i)

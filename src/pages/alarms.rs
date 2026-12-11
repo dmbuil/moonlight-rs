@@ -14,7 +14,7 @@ use super::lists::link;
 use crate::api::*;
 use crate::components::dialog::{BulkButton, CreateButton, RowActions, data_version};
 use crate::components::ops;
-use crate::components::table::{Col, DataTable, Select, col};
+use crate::components::table::{Col, DataTable, RefreshButton, Select, col};
 use crate::components::widgets::{Copyable, PageHeader, Pill, Skeleton, Tone, dash, render, short_time};
 use crate::i18n::{K, Lang, t, use_i18n};
 use crate::model::*;
@@ -146,7 +146,9 @@ pub fn AlarmDetailPage() -> impl IntoView {
                         name=name timing=(td.millis, td.calls) items=items/>
                     <Tabs labels=vec![K::Overview, K::AlarmHistory] active=tab/>
                     {move || match tab.get() {
-                        1 => history_tab(&d.read_value().history),
+                        // Re-reads the alarm too, so *Overview* keeps up; `tab` lives outside the
+                        // `Transition`, so *History* stays selected.
+                        1 => history_tab(&d.read_value().history, Callback::new(move |_| data.refetch())),
                         _ => overview_tab(d.get_value()),
                     }}
                 }
@@ -289,15 +291,21 @@ fn history_columns() -> Vec<Col<AlarmChange>> {
 }
 
 /// *History* tab: the alarm's changes, newest first (sorted by the mapper), or a note when it
-/// has none.
-fn history_tab(rows: &[AlarmChange]) -> AnyView {
+/// has none; either way with a button that re-reads the alarm (`refresh`).
+fn history_tab(rows: &[AlarmChange], refresh: Callback<()>) -> AnyView {
     let i18n = use_i18n();
     if rows.is_empty() {
-        return view! { <p class="muted">{move || i18n.t(K::NoAlarmHistory)}</p> }.into_any();
+        return view! {
+            <div class="empty-refresh">
+                <p class="muted">{move || i18n.t(K::NoAlarmHistory)}</p>
+                <RefreshButton on_click=refresh/>
+            </div>
+        }
+        .into_any();
     }
     let (rows, cols) = (rows.to_vec(), history_columns());
     view! {
-        <DataTable rows=rows columns=cols
+        <DataTable rows=rows columns=cols on_refresh=refresh
             search=|h: &AlarmChange| format!("{} {} {}", h.kind, h.state.as_deref().unwrap_or(""), h.detail.as_deref().unwrap_or(""))/>
     }
     .into_any()

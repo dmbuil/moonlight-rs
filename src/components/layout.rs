@@ -77,6 +77,7 @@ pub fn Layout() -> impl IntoView {
             dialogs.mode.set(s.write_mode);
             dialogs.caps.set(s.capabilities.clone());
             dialogs.prefs.set(s.prefs.clone());
+            dialogs.project.set(s.project.id.clone());
             other_regions.set(s.regions.iter().filter(|r| **r != s.region).cloned().collect());
         }
     });
