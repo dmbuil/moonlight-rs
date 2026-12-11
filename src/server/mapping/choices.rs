@@ -60,6 +60,7 @@ pub fn image_choices(raw: &[Value], snapshots: bool, pills: &[String]) -> Vec<Ch
                         let v = im.get(k).filter(|_| !is_image_core_key(k))?;
                         Some(v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()))
                     }),
+                    refs: Vec::new(),
                 })
             })
             .collect(),
@@ -97,6 +98,7 @@ pub fn flavor_choices(raw: &[Value], sort: crate::prefs::FlavorSort, reverse: bo
                 },
                 hint: None,
                 tags: Vec::new(),
+                refs: Vec::new(),
             })
         })
         .collect();
@@ -140,6 +142,7 @@ pub fn volume_choices(raw: &[Value]) -> Vec<Choice> {
                     },
                     hint: None,
                     tags: Vec::new(),
+                    refs: Vec::new(),
                 })
             })
             .collect(),
@@ -167,6 +170,7 @@ pub fn snapshot_choices(raw: &[Value]) -> Vec<Choice> {
                     },
                     hint: None,
                     tags: Vec::new(),
+                    refs: Vec::new(),
                 })
             })
             .collect(),
@@ -572,6 +576,63 @@ pub fn free_port_choices(ports: &[Value]) -> Vec<Choice> {
     )
 }
 
+/// The subnets of a port's fixed IPs.
+fn port_subnets(p: &Value) -> Vec<String> {
+    arr(p, "fixed_ips").iter().filter_map(|f| s(f, "subnet_id")).collect()
+}
+
+/// *Add Interface* by port: the free ports (as [`free_port_choices`]) with cells Name, Network
+/// (its name from `net_names`, else its ID), IP Address (empty when it has none: Neutron then
+/// refuses it), Admin State, Status; `refs` are its subnets.
+pub fn router_port_choices(ports: &[Value], net_names: &HashMap<String, String>) -> Vec<Choice> {
+    sorted(
+        ports
+            .iter()
+            .filter(|p| s_ne(p, "device_id").is_none() && s_ne(p, "device_owner").is_none())
+            .filter_map(|p| {
+                let ips: Vec<String> = arr(p, "fixed_ips").iter().filter_map(|f| s(f, "ip_address")).collect();
+                let net = s(p, "network_id").unwrap_or_default();
+                Some(Choice {
+                    value: s(p, "id")?,
+                    label: name_or_id(p),
+                    cells: vec![
+                        name_or_id(p),
+                        net_names.get(&net).cloned().unwrap_or(net),
+                        ips.join(", "),
+                        yes(p.get("admin_state_up").and_then(Value::as_bool).unwrap_or(true)),
+                        s(p, "status").unwrap_or_default(),
+                    ],
+                    refs: port_subnets(p),
+                    ..Default::default()
+                })
+            })
+            .collect(),
+    )
+}
+
+/// The routers' interface ports (`device_owner` `network:router_interface*` or
+/// `network:ha_router_replicated_interface`): value the port ID, first cell the router ID,
+/// `refs` its subnets.
+pub fn router_interface_choices(ports: &[Value]) -> Vec<Choice> {
+    ports
+        .iter()
+        .filter(|p| {
+            s(p, "device_owner").is_some_and(|o| {
+                o.starts_with("network:router_interface") || o == "network:ha_router_replicated_interface"
+            })
+        })
+        .filter_map(|p| {
+            Some(Choice {
+                value: s(p, "id")?,
+                label: name_or_id(p),
+                cells: vec![s_ne(p, "device_id")?],
+                refs: port_subnets(p),
+                ..Default::default()
+            })
+        })
+        .collect()
+}
+
 /// Security groups (Name, Description); `value_key` is `name` for Nova launch.
 pub fn security_group_choices(raw: &[Value], value_key: &str) -> Vec<Choice> {
     sorted(
@@ -843,6 +904,42 @@ mod tests {
         let free = free_port_choices(&ports);
         assert_eq!(free.len(), 1);
         assert_eq!(free[0].cells, vec!["p1", "10.0.0.7", "true", "DOWN"]);
+    }
+
+    #[test]
+    fn router_ports_show_their_network_and_interfaces_their_router() {
+        let ports = vec![
+            json!({"id": "p1", "name": "vip", "network_id": "n1", "device_id": "", "device_owner": "",
+                "admin_state_up": false, "status": "DOWN",
+                "fixed_ips": [{"subnet_id": "sn1", "ip_address": "10.0.0.7"},
+                              {"subnet_id": "sn6", "ip_address": "fd00::7"}]}),
+            // No fixed IP, a network without a known name.
+            json!({"id": "p2", "network_id": "n9", "device_id": "", "device_owner": "", "fixed_ips": []}),
+            json!({"id": "p3", "device_id": "srv", "device_owner": "compute:nova"}),
+            json!({"id": "i1", "device_id": "r1", "device_owner": "network:router_interface",
+                "fixed_ips": [{"subnet_id": "sn1", "ip_address": "10.0.0.1"}]}),
+            json!({"id": "i2", "device_id": "r2", "device_owner": "network:router_interface_distributed"}),
+            json!({"id": "i3", "device_id": "r3", "device_owner": "network:ha_router_replicated_interface"}),
+            json!({"id": "g1", "device_id": "r1", "device_owner": "network:router_gateway"}),
+        ];
+        let names = HashMap::from([("n1".to_string(), "app-net".to_string())]);
+        let free = router_port_choices(&ports, &names);
+        assert_eq!(free.len(), 2, "only ports attached to nothing");
+        assert_eq!(free[0].cells, vec!["p2", "n9", "", "true", ""]);
+        assert!(free[0].refs.is_empty());
+        assert_eq!(
+            free[1].cells,
+            vec!["vip", "app-net", "10.0.0.7, fd00::7", "false", "DOWN"]
+        );
+        assert_eq!(free[1].refs, vec!["sn1", "sn6"]);
+        let ifaces = router_interface_choices(&ports);
+        let got: Vec<(&str, &str)> = ifaces.iter().map(|c| (c.value.as_str(), c.cells[0].as_str())).collect();
+        assert_eq!(
+            got,
+            vec![("i1", "r1"), ("i2", "r2"), ("i3", "r3")],
+            "no gateway, no instance port"
+        );
+        assert_eq!(ifaces[0].refs, vec!["sn1"]);
     }
 
     #[test]

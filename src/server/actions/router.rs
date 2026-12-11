@@ -180,20 +180,35 @@ pub(super) async fn router_add_interface(
         x.create(p::Request::builder().port(body).build().map_err(build_err)?, "port")
             .await?
     };
-    let added = x
-        .send(
-            m::Request::builder()
-                .id(id)
-                .port_id(port.as_str())
-                .build()
-                .map_err(build_err)?,
-        )
-        .await;
+    let added = add_port(x, id, &port).await;
     if added.is_err() {
         // The port would stay behind, holding the address; its own failure adds nothing to report.
         let _ = super::network::port_delete(x, &port).await;
     }
     added.map_err(|e| in_use(e, "the IP address is already in use in this subnet"))
+}
+
+/// `OsAction::RouterAddPort`: `PUT /v2.0/routers/{id}/add_router_interface` with an existing
+/// free port, which the router takes with its fixed IPs.
+pub(super) async fn router_add_port(x: &mut Exec<'_>, id: &str, port_id: &str) -> R<()> {
+    add_port(x, id, port_id)
+        .await
+        .map_err(|e| in_use(e, "the port is already in use by another device"))
+}
+
+/// The `PUT …/add_router_interface` by `port_id` that [`router_add_interface`] (with a new port)
+/// and [`router_add_port`] (with an existing one) send.
+async fn add_port(x: &mut Exec<'_>, id: &str, port_id: &str) -> R<()> {
+    use openstack_sdk::api::network::v2::router::add_router_interface as m;
+    x.send(
+        m::Request::builder()
+            .id(id)
+            .port_id(port_id)
+            .build()
+            .map_err(build_err)?,
+    )
+    .await?;
+    Ok(())
 }
 
 /// Neutron answers 409 (`IpAddressInUse`) when the address an interface needs is taken; the
@@ -439,6 +454,18 @@ mod tests {
         );
         assert_eq!(r[1].path, "/routers/r/add_router_interface");
         assert_eq!(body(&r[1]), json!({"port_id": "<new port id>"}));
+        // By an existing port: one `PUT` with its ID, nothing created.
+        let r = dry(OsAction::RouterAddPort {
+            id: id("r"),
+            port_id: id("p"),
+        })
+        .await;
+        assert_eq!(r.len(), 1, "the port exists: nothing to create");
+        assert_eq!(
+            (r[0].method.as_str(), r[0].path.as_str()),
+            ("PUT", "/routers/r/add_router_interface")
+        );
+        assert_eq!(body(&r[0]), json!({"port_id": "p"}));
         assert!(
             dry_err(with_ip("not-an-ip", Some("n"))).await,
             "an address that is not one"

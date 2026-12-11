@@ -1,6 +1,8 @@
 //! Routers, their interfaces and static routes.
 
 use super::*;
+use crate::components::controls::RadioStyle;
+use crate::components::dialog::Look;
 
 /// Optional *QoS Policy* select (the project's and shared policies).
 pub(super) fn qos_field(lang: Lang) -> Field {
@@ -34,21 +36,54 @@ pub fn create_router_dialog(lang: Lang) -> Dialog {
     })
 }
 
-/// *Add Interface* to a router: a subnet, with an optional IP address.
+/// *Add Interface* to a router: a subnet, with an optional IP address, or an existing free port
+/// of the project (`by`). Ports Neutron would refuse (no fixed IP, or on a subnet the router is
+/// already on, from the hidden `ifaces` field's [`ChoiceSet::RouterInterfaces`]) stay greyed
+/// with the reason.
 pub fn add_interface_dialog(lang: Lang, router_id: &str) -> Dialog {
     let r = router_id.to_string();
+    let rb = r.clone();
+    let by_subnet = |f: Field| f.when("by", "subnet");
     Dialog::form(
         t(lang, K::AddInterface),
         t(lang, K::AddInterface),
         vec![
-            Field::select("subnet", t(lang, K::Subnet), Source::Set(ChoiceSet::Subnets)).required(),
-            Field::text("ip", t(lang, K::IpAddress))
-                .help(t(lang, K::InterfaceIpHelp))
-                .tip(t(lang, K::TipInterfaceIp)),
+            Field::select(
+                "by",
+                t(lang, K::ConnectBy),
+                options(&[("subnet", K::Subnet), ("port", K::ExistingPort)], lang),
+            )
+            .value("subnet")
+            .required()
+            .help(t(lang, K::ConnectByHelp))
+            .look(Look::Radios(RadioStyle::Chips)),
+            by_subnet(
+                Field::select("subnet", t(lang, K::Subnet), Source::Set(ChoiceSet::Subnets))
+                    .required()
+                    .searchable(),
+            ),
+            by_subnet(
+                Field::text("ip", t(lang, K::IpAddress))
+                    .help(t(lang, K::InterfaceIpHelp))
+                    .tip(t(lang, K::TipInterfaceIp)),
+            ),
             // Not shown, but submitted: filled in `on_change` from the picked subnet.
             Field::text("network", "").fixed(),
+            Field::pick("port", t(lang, K::Port), Source::Set(ChoiceSet::RouterPorts))
+                .required()
+                .when("by", "port")
+                .tip(t(lang, K::TipRouterPort))
+                .look(Look::List { families: None }),
+            // Not shown: loads this router's interfaces, which `block` checks the ports against.
+            Field::select("ifaces", "", Source::Of(ChoiceSet::RouterInterfaces, r.clone())).fixed(),
         ],
         move |v| {
+            if v.get("by") == "port" {
+                return Ok(OsAction::RouterAddPort {
+                    id: r.clone(),
+                    port_id: req(v, "port", K::Port, lang)?,
+                });
+            }
             Ok(OsAction::RouterAddInterface {
                 id: r.clone(),
                 subnet_id: req(v, "subnet", K::Subnet, lang)?,
@@ -69,6 +104,25 @@ pub fn add_interface_dialog(lang: Lang, router_id: &str) -> Dialog {
             vals.insert("network".into(), network);
         }
     })
+    .block(move |name, c, _, sets| {
+        (name == "port")
+            .then(|| router_port_issue(c, &rb, sets.get(&ChoiceSet::RouterInterfaces).map(Vec::as_slice)))
+            .flatten()
+            .map(|k| t(lang, k).to_string())
+    })
+}
+
+/// Why Neutron would refuse `port` (a [`ChoiceSet::RouterPorts`] choice) as an interface of
+/// `router`: no fixed IP (empty IP cell), or a subnet one of the router's `interfaces` is on.
+fn router_port_issue(port: &Choice, router: &str, interfaces: Option<&[Choice]>) -> Option<K> {
+    if port.cells.get(2).is_none_or(|ips| ips.trim().is_empty()) {
+        return Some(K::PortNoFixedIp);
+    }
+    let on_subnet = interfaces
+        .unwrap_or_default()
+        .iter()
+        .any(|i| i.cells.first().map(String::as_str) == Some(router) && i.refs.iter().any(|sn| port.refs.contains(sn)));
+    on_subnet.then_some(K::RouterOnSubnet)
 }
 
 /// A router's menu: set or clear the gateway, edit, add interface, delete.
@@ -422,6 +476,69 @@ mod tests {
         assert!(
             (d.build)(&vals(&[("name", "edge")])).is_err(),
             "the project is required"
+        );
+    }
+
+    #[test]
+    fn add_interface_by_subnet_or_by_an_existing_port() {
+        let d = add_interface_dialog(Lang::EnUs, "r1");
+        let names: Vec<&str> = d.fields.iter().map(|f| f.name).collect();
+        assert_eq!(names, ["by", "subnet", "ip", "network", "port", "ifaces"]);
+        assert!(d.fields[1].searchable, "the subnet select filters");
+        // By subnet (the default): as before item 160.
+        assert_eq!(
+            (d.build)(&vals(&[
+                ("by", "subnet"),
+                ("subnet", "sn1"),
+                ("ip", "10.0.0.9"),
+                ("network", "n1")
+            ]))
+            .unwrap(),
+            OsAction::RouterAddInterface {
+                id: "r1".into(),
+                subnet_id: "sn1".into(),
+                ip_address: Some("10.0.0.9".into()),
+                network_id: Some("n1".into()),
+            }
+        );
+        assert_eq!(
+            (d.build)(&vals(&[("by", "port"), ("port", "p1"), ("subnet", "sn1")])).unwrap(),
+            OsAction::RouterAddPort {
+                id: "r1".into(),
+                port_id: "p1".into()
+            },
+            "by port only the port is sent"
+        );
+        assert!((d.build)(&vals(&[("by", "port")])).is_err(), "the port is required");
+    }
+
+    #[test]
+    fn ports_neutron_would_refuse_are_greyed_with_the_reason() {
+        let port = |ips: &str, subnets: &[&str]| Choice {
+            value: "p".into(),
+            cells: vec!["p".into(), "net".into(), ips.into(), "true".into(), "DOWN".into()],
+            refs: subnets.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
+        let iface = |router: &str, subnet: &str| Choice {
+            value: "i".into(),
+            cells: vec![router.into()],
+            refs: vec![subnet.into()],
+            ..Default::default()
+        };
+        let ifaces = [iface("r1", "sn1"), iface("r2", "sn2")];
+        let issue = |p: &Choice| router_port_issue(p, "r1", Some(&ifaces));
+        assert_eq!(issue(&port("", &[])), Some(K::PortNoFixedIp));
+        assert_eq!(issue(&port("10.0.0.7", &["sn1"])), Some(K::RouterOnSubnet));
+        assert_eq!(
+            issue(&port("10.0.0.7", &["sn2"])),
+            None,
+            "another router's subnet is fine"
+        );
+        assert_eq!(
+            router_port_issue(&port("10.0.0.7", &["sn1"]), "r1", None),
+            None,
+            "not loaded yet"
         );
     }
 

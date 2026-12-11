@@ -4629,6 +4629,20 @@ pub async fn choices(os: &AsyncOpenStack, project_id: &str, set: ChoiceSet) -> R
             use openstack_sdk::api::network::v2::port::list as ports;
             mapping::free_port_choices(&list_where!(os, ports, "ports?tenant_id", |b| b.tenant_id(project_id)).await?)
         }
+        ChoiceSet::RouterPorts => {
+            use openstack_sdk::api::network::v2::port::list as ports;
+            let (p, ne) = tokio::join!(
+                list_where!(os, ports, "ports?tenant_id", |b| b.tenant_id(project_id)),
+                visible_networks(os, project_id)
+            );
+            mapping::router_port_choices(&p?, &mapping::network_names(&soft(ne)))
+        }
+        ChoiceSet::RouterInterfaces => {
+            use openstack_sdk::api::network::v2::port::list as ports;
+            mapping::router_interface_choices(
+                &list_where!(os, ports, "ports?tenant_id", |b| b.tenant_id(project_id)).await?,
+            )
+        }
         ChoiceSet::Images => {
             let im = images_raw(os).await?;
             let active: Vec<Value> = im

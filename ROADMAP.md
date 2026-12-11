@@ -172,7 +172,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 157 | ✅ Alarm detail: a refresh button on the *History* tab | — | XS | 79 |
 | 158 | ✅ Alarms: recreate on edit, for Aodh without the fix for bug #2173654 | — | S | 79 |
 | 159 | ✅ Prometheus alarms: a *Query wizard* beside the raw PromQL editor ([#42]) | — | M | 79 |
-| 160 | *Add Interface* to a router by an existing port, as a second option beside the subnet | P3 | S | 138 |
+| 160 | ✅ *Add Interface* to a router by an existing port, as a second option beside the subnet | — | S | 138 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -210,7 +210,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
-150, 151, 155, 79, 158, 159, 157, 156**.
+150, 151, 155, 79, 158, 159, 157, 156, 160**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10576,6 +10576,38 @@ What the user sees, on the `prometheus` type only:
   flavor's `vcpus`) or keep "% of one vCPU" as the tooltip says today.
 
 ## 160. *Add Interface* to a router by an existing port
+
+> ✅ **Done** (2026-12-11). `add_interface_dialog`
+> (`src/components/ops/routers.rs`) starts with *Connect by* (`by`, radio chips *Subnet* /
+> *Existing port*, footnote `K::ConnectByHelp`). *Subnet*: the fields of item 138, the select
+> now `.searchable()`. *Existing port*: `Field::pick("port", …)` with `Look::List` over the new
+> `ChoiceSet::RouterPorts` (`mapping::router_port_choices`: free ports, cells Name, Network,
+> IP Address, Admin State, Status, columns in `pick::columns`), (i) `K::TipRouterPort`. Greyed
+> with the reason by `Dialog::block` → `router_port_issue`: no fixed IP (`K::PortNoFixedIp`), or
+> a subnet the router already has an interface on (`K::RouterOnSubnet`). The router's interfaces
+> come from a hidden fixed field `ifaces` over `Source::Of(ChoiceSet::RouterInterfaces, router)`
+> (`mapping::router_interface_choices`: `network:router_interface*` and
+> `ha_router_replicated_interface` ports, first cell the router). Subnets travel in the new
+> `Choice::refs` (`#[serde(default)]`, never shown). Action `OsAction::RouterAddPort { id,
+> port_id }` → `router::router_add_port`, one `PUT …/add_router_interface` with `port_id` (the
+> `PUT` is now `add_port`, shared with `router_add_interface`), 409 reworded by `in_use`; CLI
+> `openstack router add port <router> <port>`. Settled: greyed rather than hidden (the approved
+> mockup); the project's ports only (Admin › Routers has no *Add Interface*); no reverse action
+> from *Network › Ports*. Not checked by the UI: overlapping CIDRs and two IPv6 ports on one
+> network (Neutron's 400 says why). Tests: the dry-run body, the CLI line, both mappings, the
+> dialog's two actions and `router_port_issue`; 748 of 748 pass, both clippy runs clean.
+> Browser (test cloud, project *pokemon*, dark theme; dialogs opened, never submitted):
+> from the router list menu and from the detail's *Interfaces* tab the dialog shows *Connect by*
+> with *Subnet* (the select preselects the first subnet, as before) and *Existing port*. The
+> port list showed the project's one free port (`transit-port-1`, network `route-1`,
+> `192.168.1.227`): on `poke-gw-1`, which has an interface on that subnet (seen in its
+> *Interfaces* tab), the row is greyed with "The router already has an interface on this port's
+> subnet."; on `poke-gw-4` (no interface) it has no reason and picking it enables *Add
+> Interface*. Spanish and the light theme were checked by the user (2026-12-11), who
+> accepted the counter ("1 available" also counts greyed rows, from the shared `PickList`).
+> **Not checked:** 375 px (the shared browser window cannot be resized); a port without a fixed
+> IP (none on the test cloud: that greyed row is only unit-tested); a real send (writes are on
+> in `moonlight.conf`, so none was made).
 
 **Goal.** Connect a router to a network through a port that already exists (one made with
 *Create Port*, with a chosen IP, MAC or name), as `openstack router add port` does. Today
