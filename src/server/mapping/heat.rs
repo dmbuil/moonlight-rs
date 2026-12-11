@@ -112,7 +112,9 @@ pub fn stack_resources(raw: &[Value]) -> Vec<StackResource> {
 }
 
 /// Moonlight's page for a Heat resource, by its type. Nested stacks
-/// (`OS::Heat::Stack`, groups, provider templates) link to their stack page.
+/// (`OS::Heat::Stack`, groups, provider templates) link to their stack page; every
+/// `OS::Aodh::*` alarm (`PrometheusAlarm`, `GnocchiResourcesAlarm`, `EventAlarm`…) to its
+/// alarm, whose ID is the physical ID.
 pub fn resource_href(resource_type: &str, physical_id: &str) -> Option<String> {
     let path = match resource_type {
         "OS::Nova::Server" => "instances",
@@ -135,6 +137,7 @@ pub fn resource_href(resource_type: &str, physical_id: &str) -> Option<String> {
             return Some(format!("/project/key_manager/containers/{}", ref_id(physical_id)));
         }
         "OS::Heat::Stack" | "OS::Heat::ResourceGroup" | "OS::Heat::AutoScalingGroup" => "stacks",
+        t if t.starts_with("OS::Aodh::") => "alarms",
         t if t.ends_with(".yaml") || t.ends_with(".template") || t.starts_with("file://") || t.starts_with("http") => {
             "stacks"
         }
@@ -376,6 +379,15 @@ mod tests {
             resource_href("templates/web.yaml", "n2").as_deref(),
             Some("/project/stacks/n2"),
             "provider template"
+        );
+        assert_eq!(
+            resource_href("OS::Aodh::PrometheusAlarm", "a1").as_deref(),
+            Some("/project/alarms/a1"),
+            "Aodh alarms"
+        );
+        assert_eq!(
+            resource_href("OS::Aodh::CompositeAlarm", "a2").as_deref(),
+            Some("/project/alarms/a2")
         );
     }
 

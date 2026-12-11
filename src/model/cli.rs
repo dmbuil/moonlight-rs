@@ -1,7 +1,8 @@
 //! The `openstack` CLI commands that do what an action does: the *CLI equivalent* of a result
 //! dialog (`[ui] show_cli`). Covers the project's compute, network, volume, image and security
 //! actions (creations, the instance lifecycle, attachments, floating IPs, deletions alone or as a
-//! batch); the Admin, Octavia, Heat and other actions yield nothing. Secrets never appear: the admin password is a placeholder and the
+//! batch), Octavia and Aodh alarms (`python-aodhclient`); the Admin, Heat and other actions yield
+//! nothing. Secrets never appear: the admin password is a placeholder and the
 //! customization script a file name.
 
 use super::*;
@@ -220,6 +221,11 @@ pub fn cli_equivalent(action: &OsAction) -> Vec<String> {
             }
             actions.iter().flat_map(cli_equivalent).collect()
         }
+        OsAction::AlarmCreate(spec) => vec![alarm_create(spec).render(None)],
+        // Create first, as Moonlight does: the old alarm goes only once the new one exists.
+        OsAction::AlarmRecreate { id, spec } => std::iter::once(alarm_create(spec).render(None))
+            .chain(cli_equivalent(&OsAction::AlarmDelete { id: id.clone() }))
+            .collect(),
         _ => match octavia_commands(action) {
             Some(cmds) => cmds,
             None => simple_command(action).into_iter().map(|c| c.render(None)).collect(),
@@ -264,6 +270,116 @@ fn delete_command(actions: &[OsAction]) -> Option<String> {
     Some(c.render(None))
 }
 
+/// `openstack alarm create` (`python-aodhclient`; the `prometheus` type needs a recent one). Each
+/// type gets the options it uses; booleans are `True`/`False` words, as the client wants them.
+fn alarm_create(s: &AlarmSpec) -> Cmd {
+    let mut c = Cmd::new("openstack alarm create");
+    c.opt("--name", s.name.trim()).opt("--type", &s.alarm_type);
+    if !s.description.trim().is_empty() {
+        c.opt("--description", s.description.trim());
+    }
+    if !s.severity.is_empty() {
+        c.opt("--severity", &s.severity);
+    }
+    if !s.enabled {
+        c.opt("--enabled", "False");
+    }
+    let gnocchi = s.alarm_type.starts_with("gnocchi");
+    match s.alarm_type.as_str() {
+        "prometheus" => {
+            c.opt("--query", s.query.trim());
+        }
+        "event" => {
+            if !s.event_type.trim().is_empty() {
+                c.opt("--event-type", s.event_type.trim());
+            }
+            // aodhclient's `field<op>value;…`.
+            let filters: Vec<String> = s
+                .event_query
+                .iter()
+                .filter_map(|l| super::alarm::event_filter(l).ok())
+                .map(|f| {
+                    let op = match f["op"].as_str().unwrap_or("eq") {
+                        "ne" => "!=",
+                        "lt" => "<",
+                        "le" => "<=",
+                        "gt" => ">",
+                        "ge" => ">=",
+                        _ => "=",
+                    };
+                    format!(
+                        "{}{op}{}",
+                        f["field"].as_str().unwrap_or(""),
+                        f["value"].as_str().unwrap_or("")
+                    )
+                })
+                .collect();
+            if !filters.is_empty() {
+                c.opt("--query", &filters.join(";"));
+            }
+        }
+        "gnocchi_resources_threshold" => {
+            c.opt("--metric", s.metric.trim())
+                .opt("--resource-type", s.resource_type.trim())
+                .opt("--resource-id", s.resource_id.trim());
+        }
+        "gnocchi_aggregation_by_metrics_threshold" => {
+            for m in s.metrics.iter().map(|m| m.trim()).filter(|m| !m.is_empty()) {
+                c.opt("--metrics", m);
+            }
+        }
+        "gnocchi_aggregation_by_resources_threshold" => {
+            c.opt("--metric", s.metric.trim())
+                .opt("--resource-type", s.resource_type.trim())
+                .opt("--query", s.query.trim());
+        }
+        _ => {}
+    }
+    if gnocchi {
+        if !s.aggregation.is_empty() {
+            c.opt("--aggregation-method", &s.aggregation);
+        }
+        if let Some(g) = s.granularity {
+            c.opt("--granularity", &g.to_string());
+        }
+        if let Some(n) = s.evaluation_periods {
+            c.opt("--evaluation-periods", &n.to_string());
+        }
+    }
+    if s.alarm_type != "event" {
+        c.opt("--comparison-operator", &s.comparison);
+        if let Some(t) = s.threshold {
+            c.opt("--threshold", &t.to_string());
+        }
+    }
+    for (flag, urls) in [
+        ("--alarm-action", &s.alarm_actions),
+        ("--ok-action", &s.ok_actions),
+        ("--insufficient-data-action", &s.insufficient_data_actions),
+    ] {
+        for u in urls.iter().map(|u| u.trim()).filter(|u| !u.is_empty()) {
+            c.opt(flag, u);
+        }
+    }
+    if s.repeat_actions {
+        c.opt("--repeat-actions", "True");
+    }
+    // `name=…;start=…;duration=…[;timezone=…][;description=…]`.
+    for t in &s.time_constraints {
+        let mut parts = vec![format!("name={}", t.name), format!("start={}", t.start)];
+        if let Some(d) = t.duration {
+            parts.push(format!("duration={d}"));
+        }
+        for (k, v) in [("timezone", &t.timezone), ("description", &t.description)] {
+            if let Some(v) = v.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+                parts.push(format!("{k}={v}"));
+            }
+        }
+        c.opt("--time-constraint", &parts.join(";"));
+    }
+    c
+}
+
 /// `openstack server <verb> <id>`: the lifecycle actions that take no options.
 fn server_verb(verb: &str, id: &str) -> Cmd {
     let mut c = Cmd::new(&format!("openstack server {verb}"));
@@ -287,6 +403,21 @@ fn simple_command(action: &OsAction) -> Option<Cmd> {
             c
         }
         OsAction::ServerStart { id } => server_verb("start", id),
+        OsAction::AlarmSetEnabled { id, enabled, .. } => {
+            let mut c = Cmd::new("openstack alarm update");
+            c.opt("--enabled", if *enabled { "True" } else { "False" }).arg(id);
+            c
+        }
+        OsAction::AlarmSetState { id, state } => {
+            let mut c = Cmd::new("openstack alarm state set");
+            c.opt("--state", state).arg(id);
+            c
+        }
+        OsAction::AlarmDelete { id } => {
+            let mut c = Cmd::new("openstack alarm delete");
+            c.arg(id);
+            c
+        }
         OsAction::ServerStop { id } => server_verb("stop", id),
         OsAction::ServerReboot { id, kind } => {
             let mut c = Cmd::new("openstack server reboot");
@@ -2145,5 +2276,103 @@ mod tests {
     fn other_actions_have_no_equivalent() {
         assert!(cli_equivalent(&OsAction::UserDelete { id: "u".into() }).is_empty());
         assert!(cli_equivalent(&OsAction::RoleCreate { name: "r".into() }).is_empty());
+    }
+
+    #[test]
+    fn alarms_have_their_aodhclient_commands() {
+        let spec = AlarmSpec {
+            name: "cpu high".into(),
+            alarm_type: "prometheus".into(),
+            severity: "critical".into(),
+            enabled: true,
+            query: "rate(cpu[5m]) > 1".into(),
+            comparison: "gt".into(),
+            threshold: Some(80.0),
+            alarm_actions: vec!["https://hook/a".into()],
+            time_constraints: vec![AlarmTimeConstraint {
+                name: "office".into(),
+                start: "0 9 * * 1-5".into(),
+                duration: Some(32_400),
+                timezone: Some("Europe/Madrid".into()),
+                description: None,
+            }],
+            ..Default::default()
+        };
+        let recreate = cli_equivalent(&OsAction::AlarmRecreate {
+            id: "a1".into(),
+            spec: spec.clone(),
+        });
+        assert_eq!(recreate.len(), 2);
+        assert_eq!(recreate[0], cli_equivalent(&OsAction::AlarmCreate(spec.clone()))[0]);
+        assert_eq!(recreate[1..], cli_equivalent(&OsAction::AlarmDelete { id: "a1".into() }));
+        assert_eq!(
+            cli_equivalent(&OsAction::AlarmCreate(spec.clone())),
+            [
+                "openstack alarm create \\\n  --name 'cpu high' \\\n  --type prometheus \\\n  --severity critical \\\n  \
+              --query 'rate(cpu[5m]) > 1' \\\n  --comparison-operator gt \\\n  --threshold 80 \\\n  \
+              --alarm-action https://hook/a \\\n  \
+              --time-constraint 'name=office;start=0 9 * * 1-5;duration=32400;timezone=Europe/Madrid'"
+            ]
+        );
+        let event = AlarmSpec {
+            name: "gone".into(),
+            alarm_type: "event".into(),
+            enabled: false,
+            event_type: "compute.instance.delete.end".into(),
+            event_query: vec!["traits.instance_id = srv1".into(), "traits.state != error".into()],
+            repeat_actions: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            cli_equivalent(&OsAction::AlarmCreate(event)),
+            [
+                "openstack alarm create \\\n  --name gone \\\n  --type event \\\n  --enabled False \\\n  \
+              --event-type compute.instance.delete.end \\\n  \
+              --query 'traits.instance_id=srv1;traits.state!=error' \\\n  --repeat-actions True"
+            ],
+            "no comparison or threshold for an event alarm"
+        );
+        let gnocchi = AlarmSpec {
+            name: "g".into(),
+            alarm_type: "gnocchi_resources_threshold".into(),
+            metric: "cpu".into(),
+            resource_type: "instance".into(),
+            resource_id: "srv1".into(),
+            aggregation: "mean".into(),
+            granularity: Some(300),
+            evaluation_periods: Some(2),
+            comparison: "ge".into(),
+            threshold: Some(0.5),
+            ..Default::default()
+        };
+        assert_eq!(
+            cli_equivalent(&OsAction::AlarmCreate(gnocchi)),
+            [
+                "openstack alarm create \\\n  --name g \\\n  --type gnocchi_resources_threshold \\\n  --enabled False \\\n  \
+              --metric cpu \\\n  --resource-type instance \\\n  --resource-id srv1 \\\n  \
+              --aggregation-method mean \\\n  --granularity 300 \\\n  --evaluation-periods 2 \\\n  \
+              --comparison-operator ge \\\n  --threshold 0.5"
+            ]
+        );
+        let id = "a1".to_string();
+        assert_eq!(
+            cli_equivalent(&OsAction::AlarmSetEnabled {
+                id: id.clone(),
+                enabled: false,
+                spec
+            }),
+            ["openstack alarm update \\\n  --enabled False \\\n  a1"]
+        );
+        assert_eq!(
+            cli_equivalent(&OsAction::AlarmSetState {
+                id: id.clone(),
+                state: "insufficient data".into()
+            }),
+            ["openstack alarm state set \\\n  --state 'insufficient data' \\\n  a1"]
+        );
+        assert_eq!(
+            cli_equivalent(&OsAction::AlarmDelete { id }),
+            ["openstack alarm delete \\\n  a1"]
+        );
     }
 }

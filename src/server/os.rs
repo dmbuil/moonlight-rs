@@ -460,6 +460,8 @@ pub async fn capabilities(session: &Session, os: &AsyncOpenStack) -> Capabilitie
         roles: token_roles(os),
         multidomain: false,
         image_import,
+        alarm_types: vec![],
+        alarm_recreate_on_edit: false,
     };
     st.capabilities.insert(key, caps.clone()).await;
     caps

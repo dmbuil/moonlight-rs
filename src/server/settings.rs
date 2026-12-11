@@ -11,7 +11,7 @@ use serde::Deserialize;
 use toml::Table;
 
 use crate::i18n::Lang;
-use crate::model::{Plugin, WriteMode};
+use crate::model::{ALARM_TYPES, Plugin, WriteMode};
 use crate::prefs::{
     AdminPrefs, ConsolePrefs, ImagePrefs, LaunchPrefs, LoginPrefs, NetworkPrefs, PagedLists, Prefs, QuotaEdit,
     SsoChoice, VISIBILITIES,
@@ -51,6 +51,7 @@ pub struct Settings {
     pub api_access: ApiAccess,
     pub plugins: Plugins,
     pub key_manager: KeyManager,
+    pub alarming: Alarming,
     pub cache: CacheSettings,
     pub log: Log,
     pub websso: WebSso,
@@ -361,6 +362,33 @@ pub struct KeyManager {
     pub allow_payload: bool,
 }
 
+/// `[alarming]`: the Alarms panel (`alarming` plugin).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Alarming {
+    /// The alarm types *Create Alarm* offers (Aodh's names: `prometheus`, `event`,
+    /// `gnocchi_resources_threshold`…); every type when empty. The Gnocchi ones also need
+    /// Gnocchi in the catalog.
+    pub types: Vec<String>,
+    /// *Edit Alarm* and *Enable Alarm* create a new alarm and delete the old one instead of
+    /// changing it with a PUT: Aodh without the fix for bug #2173654 never evaluates an alarm
+    /// again once it is changed. Turn it off once the cloud's Aodh has the fix. Off by default.
+    pub recreate_on_edit: bool,
+}
+
+/// `[alarming] types`, checked against [`ALARM_TYPES`]: a misspelt type would silently hide.
+fn alarm_types(names: &[String]) -> Result<Vec<String>, String> {
+    for n in names {
+        if !ALARM_TYPES.contains(&n.as_str()) {
+            return Err(format!(
+                "[alarming] types: unknown alarm type {n:?} (known: {})",
+                ALARM_TYPES.join(", ")
+            ));
+        }
+    }
+    Ok(names.to_vec())
+}
+
 /// `[cache]`: in-process caches.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -568,6 +596,8 @@ const ENV: &[(&str, &str, &str)] = &[
     ("MOONLIGHT_CHANGE_PASSWORD_URL", "ui", "change_password_url"),
     ("MOONLIGHT_PLUGINS", "plugins", "enabled"),
     ("MOONLIGHT_PLUGINS_ADMIN_MANAGED", "plugins", "admin_managed"),
+    ("MOONLIGHT_ALARM_TYPES", "alarming", "types"),
+    ("MOONLIGHT_ALARM_RECREATE_ON_EDIT", "alarming", "recreate_on_edit"),
     ("MOONLIGHT_TRUSTED_PROXIES", "log", "trusted_proxies"),
     ("MOONLIGHT_LOG_FILE", "log", "file"),
     ("RUST_LOG", "log", "filter"),
@@ -639,7 +669,7 @@ fn env_layer(get: &dyn Fn(&str) -> Option<String>) -> Table {
             // Not a number: left a string, so loading names the setting.
             "trusted_proxies" => v.parse().map_or(toml::Value::String(v), toml::Value::Integer),
             // Comma-separated: `load-balancer,orchestration`.
-            "enabled" | "admin_managed" => toml::Value::Array(
+            "enabled" | "admin_managed" | "types" => toml::Value::Array(
                 v.split(',')
                     .map(str::trim)
                     .filter(|p| !p.is_empty())
@@ -1004,6 +1034,8 @@ impl Settings {
             default_region: self.keystone.default_region.clone().filter(|s| !s.is_empty()),
             multidomain: self.keystone.multidomain,
             key_manager_payload: self.key_manager.allow_payload,
+            alarm_types: alarm_types(&self.alarming.types)?,
+            alarm_recreate_on_edit: self.alarming.recreate_on_edit,
             lookup_ttl: std::time::Duration::from_secs(u64::from(self.cache.lookup_seconds)),
             secure_cookies: self.session.secure_cookies,
             revoke_on_logout: self.session.revoke_on_logout,
@@ -1579,6 +1611,25 @@ mod tests {
             parse("[key_manager]\nallow_payload = true\n")
                 .unwrap()
                 .key_manager_payload
+        );
+        assert!(parse("").unwrap().alarm_types.is_empty(), "every alarm type by default");
+        assert_eq!(
+            parse("[alarming]\ntypes = [\"prometheus\", \"event\"]\n")
+                .unwrap()
+                .alarm_types,
+            ["prometheus", "event"]
+        );
+        assert!(
+            parse("[alarming]\ntypes = [\"gnocchi\"]\n")
+                .unwrap_err()
+                .contains("unknown alarm type \"gnocchi\""),
+            "a misspelt type stops start-up"
+        );
+        assert!(!parse("").unwrap().alarm_recreate_on_edit, "edits are PUTs by default");
+        assert!(
+            parse("[alarming]\nrecreate_on_edit = true\n")
+                .unwrap()
+                .alarm_recreate_on_edit
         );
         assert_eq!(
             parse("").unwrap().lookup_ttl.as_secs(),

@@ -131,6 +131,8 @@ pub const ALARM_TYPES: [&str; 5] = [
     "gnocchi_aggregation_by_resources_threshold",
     "event",
 ];
+/// Aodh's alarm states, as `PUT v2/alarms/{id}/state` takes them.
+pub const ALARM_STATES: [&str; 3] = ["ok", "alarm", "insufficient data"];
 /// Aodh's severities.
 pub const ALARM_SEVERITIES: [&str; 3] = ["low", "moderate", "critical"];
 /// Aodh's comparison operators.
@@ -179,7 +181,7 @@ pub struct AlarmSpec {
     pub alarm_actions: Vec<String>,
     pub ok_actions: Vec<String>,
     pub insufficient_data_actions: Vec<String>,
-    /// Kept as they are (not edited by the form).
+    /// The evaluation windows (the *Schedule* step); none = always evaluated.
     pub time_constraints: Vec<AlarmTimeConstraint>,
     /// `prometheus`: the PromQL query; `…_by_resources_threshold`: the Gnocchi
     /// search, JSON text (Aodh stores it as a string).
@@ -203,6 +205,20 @@ pub struct AlarmSpec {
     pub event_type: String,
     /// `event`: trait filters, one `field op value` each (`traits.instance_id = abc`).
     pub event_query: Vec<String>,
+}
+
+impl Capabilities {
+    /// The alarm types *Create Alarm* offers, in [`ALARM_TYPES`] order: those `[alarming] types`
+    /// lists (every one when empty), the Gnocchi ones only when the catalog has Gnocchi
+    /// (`metric`), unless detection failed. Prometheus and Aodh's event listener don't show in
+    /// the catalog, so for them the configuration is the only word.
+    pub fn alarm_types(&self) -> Vec<&'static str> {
+        ALARM_TYPES
+            .into_iter()
+            .filter(|t| self.alarm_types.is_empty() || self.alarm_types.iter().any(|c| c == t))
+            .filter(|t| !t.starts_with("gnocchi") || !self.known || self.has_service("metric"))
+            .collect()
+    }
 }
 
 impl AlarmSpec {
@@ -305,6 +321,7 @@ impl AlarmSpec {
                 put("query", json!(query));
             }
         }
+        check_time_constraints(&self.time_constraints)?;
         let constraints: Vec<Value> = self
             .time_constraints
             .iter()
@@ -344,7 +361,7 @@ impl AlarmSpec {
 /// One event trait filter, `field op value` with `op` as a symbol (`=`, `!=`,
 /// `≠`, `<`, `<=`, `≤`, `>`, `>=`, `≥`) or Aodh's name (`eq`…), as the detail
 /// page shows them → Aodh's `{field, op, value}`.
-fn event_filter(line: &str) -> Result<serde_json::Value, String> {
+pub(crate) fn event_filter(line: &str) -> Result<serde_json::Value, String> {
     let mut parts = line.trim().splitn(3, char::is_whitespace).filter(|p| !p.is_empty());
     let (Some(field), Some(op), Some(value)) = (parts.next(), parts.next(), parts.next()) else {
         return Err(format!("filter {line:?} must be `field op value`"));
@@ -361,4 +378,36 @@ fn event_filter(line: &str) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({"field": field, "op": op, "value": value.trim()}))
 }
 
-// --- Key Manager (Barbican) ----------------------------------------
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn create_offers_the_configured_types_and_gnocchi_only_with_its_service() {
+        let caps = |types: &[&str], services: &[&str]| Capabilities {
+            known: true,
+            services: services.iter().map(|s| s.to_string()).collect(),
+            alarm_types: types.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
+        assert_eq!(
+            caps(&["event", "prometheus"], &["alarming"]).alarm_types(),
+            ["prometheus", "event"]
+        );
+        assert_eq!(
+            caps(&[], &["alarming"]).alarm_types(),
+            ["prometheus", "event"],
+            "unset: every type the cloud can run; no Gnocchi in the catalog"
+        );
+        assert_eq!(caps(&[], &["metric"]).alarm_types(), ALARM_TYPES);
+        assert_eq!(
+            caps(&["prometheus", "gnocchi_resources_threshold"], &["metric"]).alarm_types(),
+            ["prometheus", "gnocchi_resources_threshold"]
+        );
+        assert_eq!(
+            Capabilities::default().alarm_types(),
+            ALARM_TYPES,
+            "detection failed: fail open"
+        );
+    }
+}

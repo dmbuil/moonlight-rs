@@ -955,6 +955,10 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
         // The body is built and checked by `AlarmSpec::body`, as in the dialog.
         AlarmCreate(spec) => alarm::alarm_create(x, spec).await?,
         AlarmUpdate { id, spec } => alarm::alarm_update(x, id, spec).await?,
+        AlarmSetEnabled { id, enabled, spec } => alarm::alarm_set_enabled(x, id, *enabled, spec).await?,
+        AlarmRecreate { id, spec } => alarm::alarm_recreate(x, id, spec).await?,
+        AlarmSetState { id, state } => alarm::alarm_set_state(x, id, state).await?,
+        AlarmDelete { id } => alarm::alarm_delete(x, id).await?,
         PortForwardingCreate(spec) => network::port_forwarding_create(x, spec).await?,
         PortForwardingUpdate { id, spec } => network::port_forwarding_update(x, id, spec).await?,
         PortForwardingDelete { floating_ip_id, id } => network::port_forwarding_delete(x, floating_ip_id, id).await?,

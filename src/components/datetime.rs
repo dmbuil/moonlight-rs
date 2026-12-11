@@ -164,13 +164,15 @@ pub fn DatePicker(
 
 /// An `HH:MM` field with hour and minute columns (minutes in steps of 5;
 /// any minute can still be typed), and an alarm clock chip that fills the current
-/// UTC time, so nobody has to convert from their own zone.
+/// UTC time, so nobody has to convert from their own zone. `now = false` leaves that chip out
+/// (a time of day in a schedule, not a moment).
 #[component]
 pub fn TimePicker(
     id: String,
     #[prop(into)] value: Signal<String>,
     on_change: Callback<String>,
     #[prop(optional, into)] described_by: Option<Signal<Option<String>>>,
+    #[prop(default = true)] now: bool,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let open = RwSignal::new(false);
@@ -205,10 +207,12 @@ pub fn TimePicker(
                     <MisticaIcon paths=TIME/>
                 </button>
             </div>
-            <button type="button" class="picker-now" title=move || i18n.t(K::NowUtcHelp) aria-label=move || i18n.t(K::NowUtcHelp)
-                on:click=move |_| on_change.run(jiff::Timestamp::now().strftime("%H:%M").to_string())>
-                <MisticaIcon paths=ALARM_CLOCK/>
-            </button>
+            {now.then(|| view! {
+                <button type="button" class="picker-now" title=move || i18n.t(K::NowUtcHelp) aria-label=move || i18n.t(K::NowUtcHelp)
+                    on:click=move |_| on_change.run(jiff::Timestamp::now().strftime("%H:%M").to_string())>
+                    <MisticaIcon paths=ALARM_CLOCK/>
+                </button>
+            })}
             <Show when=move || open.get()>
                 <div class="combo-veil" on:mousedown=move |_| open.set(false)></div>
                 <div class="picker-pop time-pop" role="dialog" aria-label=move || i18n.t(K::PickTime) style=move || pos.get()>

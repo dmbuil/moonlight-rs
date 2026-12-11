@@ -23,6 +23,49 @@ pub(super) async fn alarm_update(x: &mut Exec<'_>, id: &str, spec: &AlarmSpec) -
     Ok(())
 }
 
+/// `AlarmSetEnabled`: the alarm's whole body with `enabled` set. Aodh has no PATCH, and its PUT
+/// replaces the alarm, so `spec` brings the rest.
+pub(super) async fn alarm_set_enabled(x: &mut Exec<'_>, id: &str, enabled: bool, spec: &AlarmSpec) -> R<()> {
+    let spec = AlarmSpec {
+        enabled,
+        ..spec.clone()
+    };
+    alarm_update(x, id, &spec).await
+}
+
+/// `AlarmRecreate`: `POST /v2/alarms` with the whole alarm, then `DELETE /v2/alarms/{id}` of the
+/// old one, in that order, so a refused create leaves the old alarm untouched. For Aodh without
+/// the fix for bug #2173654, where a PUT stops the alarm's evaluation for good.
+pub(super) async fn alarm_recreate(x: &mut Exec<'_>, id: &str, spec: &AlarmSpec) -> R<()> {
+    let id = non_empty(id, "alarm")?;
+    alarm_create(x, spec).await?;
+    alarm_delete(x, id).await
+}
+
+/// `AlarmSetState`: `PUT /v2/alarms/{id}/state` whose body is the state alone, as a JSON
+/// string (`"alarm"`), not an object.
+pub(super) async fn alarm_set_state(x: &mut Exec<'_>, id: &str, state: &str) -> R<()> {
+    if !ALARM_STATES.contains(&state) {
+        return Err(AppError::invalid(format!("unknown alarm state: {state}")));
+    }
+    x.send(JsonRequest::alarming(
+        http::Method::PUT,
+        format!("alarms/{}/state", non_empty(id, "alarm")?),
+        Some(json!(state)),
+    ))
+    .await
+}
+
+/// `AlarmDelete`: `DELETE /v2/alarms/{id}`.
+pub(super) async fn alarm_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
+    x.send(JsonRequest::alarming(
+        http::Method::DELETE,
+        format!("alarms/{}", non_empty(id, "alarm")?),
+        None,
+    ))
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::testing::*;
@@ -197,5 +240,102 @@ mod tests {
             .await,
             "no ID"
         );
+    }
+
+    #[tokio::test]
+    async fn alarm_recreate_creates_first_then_deletes_the_old_alarm() {
+        let r = dry(OsAction::AlarmRecreate {
+            id: id("a1"),
+            spec: alarm_spec(),
+        })
+        .await;
+        let calls: Vec<_> = r.iter().map(|q| (q.method.as_str(), q.path.as_str())).collect();
+        assert_eq!(calls, [("POST", "/v2/alarms"), ("DELETE", "/v2/alarms/a1")]);
+        assert_eq!(
+            body(&r[0]),
+            json!({"name": "cpu-high", "description": "", "type": "prometheus", "severity": "critical", "enabled": true,
+                   "repeat_actions": false, "alarm_actions": ["https://hooks.example/alarm", "log://"], "ok_actions": [],
+                   "insufficient_data_actions": [], "time_constraints": [],
+                   "prometheus_rule": {"query": "rate(cpu[5m])", "comparison_operator": "gt", "threshold": 0.8}})
+        );
+        assert!(r[1].body.is_none());
+        assert_eq!(
+            OsAction::AlarmRecreate {
+                id: id("a1"),
+                spec: alarm_spec()
+            }
+            .plugins(),
+            [Plugin::Alarming]
+        );
+        assert!(
+            dry_err(OsAction::AlarmRecreate {
+                id: id(" "),
+                spec: alarm_spec(),
+            })
+            .await,
+            "no ID: nothing is created"
+        );
+        assert!(
+            dry_err(OsAction::AlarmRecreate {
+                id: id("a1"),
+                spec: AlarmSpec {
+                    threshold: None,
+                    ..alarm_spec()
+                },
+            })
+            .await,
+            "an invalid spec deletes nothing"
+        );
+    }
+
+    #[tokio::test]
+    async fn alarm_enable_state_and_delete() {
+        let r = dry(OsAction::AlarmSetEnabled {
+            id: id("a1"),
+            enabled: false,
+            spec: alarm_spec(),
+        })
+        .await;
+        assert_eq!((r[0].method.as_str(), r[0].path.as_str()), ("PUT", "/v2/alarms/a1"));
+        let b = body(&r[0]);
+        assert_eq!(b["enabled"], json!(false));
+        assert_eq!(
+            (b["name"].clone(), b["prometheus_rule"]["query"].clone()),
+            (json!("cpu-high"), json!("rate(cpu[5m])")),
+            "Aodh's PUT replaces the alarm: the rest goes back"
+        );
+
+        let r = dry(OsAction::AlarmSetState {
+            id: id("a1"),
+            state: id("insufficient data"),
+        })
+        .await;
+        assert_eq!(
+            (r[0].service.as_str(), r[0].method.as_str(), r[0].path.as_str()),
+            ("alarming", "PUT", "/v2/alarms/a1/state")
+        );
+        assert_eq!(body(&r[0]), json!("insufficient data"), "a bare JSON string");
+        assert!(
+            dry_err(OsAction::AlarmSetState {
+                id: id("a1"),
+                state: id("firing"),
+            })
+            .await,
+            "a state Aodh doesn't have"
+        );
+
+        let r = dry(OsAction::AlarmDelete { id: id("a1") }).await;
+        assert_eq!((r[0].method.as_str(), r[0].path.as_str()), ("DELETE", "/v2/alarms/a1"));
+        assert!(r[0].body.is_none());
+        assert!(dry_err(OsAction::AlarmDelete { id: id(" ") }).await, "no ID");
+        for a in [
+            OsAction::AlarmDelete { id: id("a1") },
+            OsAction::AlarmSetState {
+                id: id("a1"),
+                state: id("ok"),
+            },
+        ] {
+            assert_eq!(a.plugins(), [Plugin::Alarming]);
+        }
     }
 }

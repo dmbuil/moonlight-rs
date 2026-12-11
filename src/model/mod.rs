@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 mod action;
 mod admin;
 mod alarm;
+mod alarm_schedule;
 mod choice;
 mod cli;
 mod compute;
@@ -16,6 +17,7 @@ mod identity;
 mod keymgr;
 mod lb;
 mod network;
+mod promql;
 mod quota;
 mod topology;
 mod usage;
@@ -25,6 +27,7 @@ mod write;
 pub use action::*;
 pub use admin::*;
 pub use alarm::*;
+pub use alarm_schedule::*;
 pub use choice::*;
 pub use cli::*;
 pub use compute::*;
@@ -35,6 +38,7 @@ pub use identity::*;
 pub use keymgr::*;
 pub use lb::*;
 pub use network::*;
+pub use promql::*;
 pub use quota::*;
 pub use topology::*;
 pub use usage::*;
@@ -177,6 +181,14 @@ pub struct Capabilities {
     /// `glance-direct`…). `None` when the call failed: the check then passes.
     #[serde(default)]
     pub image_import: Option<Vec<String>>,
+    /// `[alarming] types`: configuration, added per request; empty = every type
+    /// (see [`Capabilities::alarm_types`]).
+    #[serde(default)]
+    pub alarm_types: Vec<String>,
+    /// `[alarming] recreate_on_edit`: configuration, added per request. *Edit Alarm* and
+    /// *Enable Alarm* create a new alarm and delete the old one ([`OsAction::AlarmRecreate`]).
+    #[serde(default)]
+    pub alarm_recreate_on_edit: bool,
 }
 
 /// Service types that name the same service across clouds and releases.

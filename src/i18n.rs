@@ -1041,14 +1041,88 @@ translations! {
     TipAlarmActions => "What Aodh calls when the alarm **enters** the state, one URL per line:\n- `https://…` or `http://…`: a **webhook**; Aodh POSTs a JSON body with the alarm's name, ID, previous and current state and reason.\n- `trust+https://…`: the same with a Keystone token of yours, for OpenStack APIs such as a **Heat scaling signal** (the `alarm_url` of an `OS::Heat::ScalingPolicy`).\n- `log://`: only writes a line in Aodh's log; *useful for testing*, but **admins only**: Aodh refuses it for other users.\n- `zaqar://?queue_name=<queue>`: posts a message to a Zaqar queue, if the cloud has Zaqar.", "Lo que llama Aodh cuando la alarma **entra** en el estado, una URL por línea:\n- `https://…` o `http://…`: un **webhook**; Aodh envía por POST un JSON con el nombre, el ID, el estado anterior y el actual de la alarma y el motivo.\n- `trust+https://…`: lo mismo con un token de Keystone suyo, para API de OpenStack como una **señal de escalado de Heat** (la `alarm_url` de un `OS::Heat::ScalingPolicy`).\n- `log://`: solo escribe una línea en el registro de Aodh; *útil para pruebas*, pero **solo para administradores**: Aodh lo rechaza para el resto de usuarios.\n- `zaqar://?queue_name=<cola>`: publica un mensaje en una cola de Zaqar, si la nube tiene Zaqar.";
     CreateAlarm => "Create Alarm", "Crear alarma";
     EditAlarm => "Edit Alarm", "Editar alarma";
+    EnableAlarm => "Enable Alarm", "Habilitar alarma";
+    DisableAlarm => "Disable Alarm", "Deshabilitar alarma";
+    SetAlarmState => "Set Alarm State", "Cambiar estado de la alarma";
+    SetAlarmStateIntro => "Aodh calls the new state's actions, as if the alarm had changed by itself, and evaluates it again at its next run.", "Aodh llama a las acciones del nuevo estado, como si la alarma hubiera cambiado por sí sola, y la vuelve a evaluar en su siguiente pasada.";
+    AlarmNewStateHelp => "Useful to check that a webhook or a scaling policy answers.", "Sirve para comprobar que un webhook o una política de escalado responden.";
+    DeleteAlarm => "Delete Alarm", "Eliminar alarma";
+    DeleteAlarms => "Delete Alarms", "Eliminar alarmas";
+    AlarmStepAlarm => "Alarm", "Alarma";
+    AlarmStepAlarmHelp => "What the alarm is called and how serious it is.", "Cómo se llama la alarma y su gravedad.";
+    AlarmStepCondition => "Condition", "Condición";
+    AlarmStepConditionHelp => "What Aodh watches: the type, then its fields.", "Qué vigila Aodh: el tipo y después sus campos.";
+    AlarmStepConditionFixed => "What Aodh watches. The type can't change once the alarm exists.", "Qué vigila Aodh. El tipo no se puede cambiar una vez creada la alarma.";
+    AlarmStepActions => "Actions", "Acciones";
+    AlarmStepActionsHelp => "URLs Aodh calls when the alarm enters each state, one per line.", "URL que llama Aodh cuando la alarma entra en cada estado, una por línea.";
+    AlarmStepSchedule => "Schedule", "Programación";
+    AlarmStepScheduleHelp => "Windows in which Aodh evaluates the alarm; outside them it is ignored.", "Ventanas en las que Aodh evalúa la alarma; fuera de ellas se ignora.";
+    AlarmTypePrometheusNote => "A PromQL query against a threshold", "Una consulta PromQL comparada con un umbral";
+    AlarmTypeGnocchiResourceNote => "A metric of one resource, such as an instance", "Una métrica de un recurso, como una instancia";
+    AlarmTypeGnocchiMetricsNote => "Several metrics, aggregated", "Varias métricas, agregadas";
+    AlarmTypeGnocchiResourcesNote => "The resources a search matches", "Los recursos que encuentra una búsqueda";
+    AlarmTypeEventNote => "A notification, such as an instance deleted", "Una notificación, como una instancia eliminada";
+    TimeWindows => "Time windows", "Ventanas de tiempo";
+    TimeWindowsHelp => "None: the alarm is evaluated all the time.", "Ninguna: la alarma se evalúa todo el tiempo.";
+    NoTimeWindows => "No windows: the alarm is always evaluated.", "Sin ventanas: la alarma se evalúa siempre.";
+    AddTimeWindow => "+ Add time window", "+ Añadir ventana de tiempo";
+    TimezoneUtcWhenEmpty => "Time zone (UTC when empty)", "Zona horaria (UTC si se deja vacía)";
+    CustomCron => "Custom cron", "Cron personalizado";
+    Days => "Days", "Días";
+    EveryDay => "Every day", "Todos los días";
+    Weekdays => "Weekdays", "Laborables";
+    Weekend => "Weekend", "Fin de semana";
+    From => "From", "Desde";
+    Until => "Until", "Hasta";
+    NextDay => "next day", "día siguiente";
+    PastMidnightHint => "An end before the start runs past midnight.", "Un final anterior al inicio pasa de la medianoche.";
+    CronFieldsHint => "minute · hour · day of month · month · day of week", "minuto · hora · día del mes · mes · día de la semana";
+    TipCronStart => "When each window **starts**, as a cron expression of five fields: minute, hour, day of month, month and day of week (`0` or `7` is Sunday). Examples:\n- `0 9 * * 1-5`: 09:00, Monday to Friday.\n- `30 22 * * 0,6`: 22:30 on weekends.\n- `0 0 1 * *`: midnight on the 1st of each month.\nThe window lasts the *duration* from there, in the window's time zone.", "Cuándo **empieza** cada ventana, como expresión cron de cinco campos: minuto, hora, día del mes, mes y día de la semana (`0` o `7` es domingo). Ejemplos:\n- `0 9 * * 1-5`: a las 09:00, de lunes a viernes.\n- `30 22 * * 0,6`: a las 22:30 los fines de semana.\n- `0 0 1 * *`: medianoche del día 1 de cada mes.\nLa ventana dura la *duración* desde ese momento, en la zona horaria de la ventana.";
+    TipComparison => "How the value is compared with the threshold: the alarm fires while it holds (`>` above, `≥` at or above, `<` below…).\nFor CPU or errors, usually `>`; for free space or healthy members, `<`.", "Cómo se compara el valor con el umbral: la alarma salta mientras se cumpla (`>` por encima, `≥` igual o por encima, `<` por debajo…).\nPara CPU o errores suele ser `>`; para espacio libre o miembros sanos, `<`.";
     AlarmTypePrometheus => "Prometheus query", "Consulta de Prometheus";
-    AlarmTypeGnocchiResource => "Gnocchi: one resource's metric", "Gnocchi: métrica de un recurso";
-    AlarmTypeGnocchiMetrics => "Gnocchi: aggregation of metrics", "Gnocchi: agregación de métricas";
-    AlarmTypeGnocchiResources => "Gnocchi: aggregation of resources", "Gnocchi: agregación de recursos";
+    AlarmTypeGnocchiResource => "Gnocchi: one resource", "Gnocchi: un recurso";
+    AlarmTypeGnocchiMetrics => "Gnocchi: metrics", "Gnocchi: métricas";
+    AlarmTypeGnocchiResources => "Gnocchi: resources", "Gnocchi: recursos";
     AlarmTypeEvent => "Event", "Evento";
     MetricIds => "Metric IDs", "IDs de métricas";
-    GranularitySeconds => "Granularity (s)", "Granularidad (s)";
     PromqlHelp => "PromQL expression; its value is compared with the threshold.", "Expresión PromQL; su valor se compara con el umbral.";
+    QwModeWizard => "Wizard", "Asistente";
+    QwModeRaw => "Raw query", "Consulta";
+    QwWhat => "What to watch", "Qué vigilar";
+    QwCpu => "CPU usage", "Uso de CPU";
+    QwCpuUnit => "% of one vCPU", "% de una vCPU";
+    QwMemory => "Memory used", "Memoria usada";
+    QwMemoryUnit => "MB", "MB";
+    QwDiskRead => "Disk read", "Lectura de disco";
+    QwDiskWrite => "Disk write", "Escritura de disco";
+    QwNetIn => "Network in", "Red entrante";
+    QwNetOut => "Network out", "Red saliente";
+    QwRateUnit => "bytes/s", "bytes/s";
+    QwWhich => "Which instances", "Qué instancias";
+    QwSome => "Chosen instances", "Instancias elegidas";
+    QwAllProject => "All instances of the project", "Todas las instancias del proyecto";
+    QwAllProjectLower => "all instances of the project", "todas las instancias del proyecto";
+    QwInstancesLower => "instances", "instancias";
+    QwSomeHelp => "Pick one or more; with several, their values are combined into one.", "Elija una o varias; con varias, sus valores se combinan en uno.";
+    QwAllProjectHelp => "Every instance of the project, including the ones created later (for example by autoscaling).", "Todas las instancias del proyecto, también las que se creen después (por ejemplo, por autoescalado).";
+    QwNoInstances => "The project has no instances.", "El proyecto no tiene instancias.";
+    QwPickSome => "Pick at least one instance.", "Elija al menos una instancia.";
+    QwCombine => "Combine", "Combinar";
+    QwCombineHelp => "How several instances become one number.", "Cómo se convierten varias instancias en un número.";
+    QwAvg => "Average", "Media";
+    QwMax => "Maximum", "Máximo";
+    QwMin => "Minimum", "Mínimo";
+    QwSum => "Sum", "Suma";
+    QwOver => "Over", "Durante";
+    QwOverHelp => "The rate is averaged over this window; longer is steadier but slower.", "La tasa se promedia en esta ventana; más larga es más estable pero más lenta.";
+    QwOverGauge => "Not used: this metric is a value, not a counter.", "No se usa: esta métrica es un valor, no un contador.";
+    QwRateOver => "rate over", "tasa en";
+    QwPreview => "Query sent to Aodh", "Consulta que se envía a Aodh";
+    QwEditRaw => "Edit as raw query", "Editar como consulta";
+    QwReplaceWarn => "The wizard cannot read this query. Switching to the wizard replaces it with what the wizard builds.", "El asistente no puede leer esta consulta. Al pasar al asistente se sustituye por la que él construya.";
+    QwReplace => "Replace it", "Sustituirla";
+    QwKeepRaw => "Keep the raw query", "Mantener la consulta";
+    QwCantRead => "This query was written by hand and the wizard cannot read it, so it opens as a raw query.", "Esta consulta se escribió a mano y el asistente no puede leerla, así que se abre como consulta.";
     MetricIdsHelp => "Gnocchi metric IDs, one per line.", "IDs de métricas de Gnocchi, uno por línea.";
     AlarmResourceIdHelp => "For resource type instance, the instance's ID.", "Para el tipo de recurso instance, el ID de la instancia.";
     GnocchiSearchHelp => "Gnocchi resource search, as JSON: {\"=\": {\"server_group\": \"web\"}}.", "Búsqueda de recursos de Gnocchi, en JSON: {\"=\": {\"server_group\": \"web\"}}.";
@@ -1913,6 +1987,21 @@ pub fn with_count(lang: Lang, k: K, n: usize) -> String {
     }
 }
 
+/// The warning of *Edit Alarm* and *Enable Alarm* with `[alarming] recreate_on_edit`: they create a
+/// new alarm and delete alarm `id`.
+pub fn alarm_recreate_warning(lang: Lang, id: &str) -> String {
+    match lang {
+        Lang::EnUs => format!(
+            "The new alarm gets a new ID: update anything that refers to {id}. Its history starts \
+             empty and its state starts as Insufficient data."
+        ),
+        Lang::EsEs => format!(
+            "La nueva alarma recibe un ID nuevo: actualiza todo lo que haga referencia a {id}. Su \
+             historial empieza vacío y su estado empieza como Datos insuficientes."
+        ),
+    }
+}
+
 /// A row count for a section card: "4 items", "1 item", "100000+ items" when the count stopped early.
 pub fn items_count(lang: Lang, n: u64, more: bool) -> String {
     let plus = if more { "+" } else { "" };
@@ -2050,6 +2139,15 @@ pub fn month_name(lang: Lang, m: u32) -> &'static str {
     ];
     let i = (m.clamp(1, 12) - 1) as usize;
     if lang == Lang::EsEs { ES[i] } else { EN[i] }
+}
+
+/// Monday-first short weekday names (the alarm schedule's day chips).
+pub fn weekday_short(lang: Lang) -> &'static [&'static str; 7] {
+    if lang == Lang::EsEs {
+        &["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+    } else {
+        &["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    }
 }
 
 /// Monday-first weekday initials for the date picker.

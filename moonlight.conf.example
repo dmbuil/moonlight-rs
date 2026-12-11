@@ -295,6 +295,18 @@ enabled = ["load-balancer", "orchestration", "qos", "trunk"]
 # only, never cached). Off by default.
 allow_payload = false
 
+[alarming]
+# The alarm types Create Alarm offers, Aodh's names: prometheus, event,
+# gnocchi_resources_threshold, gnocchi_aggregation_by_metrics_threshold,
+# gnocchi_aggregation_by_resources_threshold. Every type when unset; the Gnocchi ones also need
+# Gnocchi (metric) in the catalog. Env: MOONLIGHT_ALARM_TYPES="prometheus,event"
+# types = ["prometheus", "event"]
+# Edit Alarm and Enable Alarm create a new alarm with the changes and then delete the old one,
+# instead of changing it in place: an Aodh without the fix for bug #2173654 never evaluates an
+# alarm again once it is changed with a PUT. The new alarm gets a new ID and an empty history.
+# Turn it off once Aodh has the fix. Env: MOONLIGHT_ALARM_RECREATE_ON_EDIT=true
+# recreate_on_edit = false
+
 [cache]
 # Seconds the flavors, images, networks and volumes a page fetches only to show names are
 # reused (per token, project and region). A write through Moonlight clears them on the replica

@@ -21,7 +21,7 @@ use crate::components::widgets::{Copyable, InfoTip, data_url};
 use crate::i18n::{K, Lang, bytes, step_of_total, t, use_i18n, with_count};
 use crate::model::{
     ActionOutcome, AssignmentRow, Capabilities, Choice, ChoiceSet, ErrorKind, LbMember, MemberRow, MetadataKind,
-    OsAction, SecretKind, WriteMode,
+    OsAction, SecretKind, WindowRow, WriteMode,
 };
 
 // ---------------------------------------------------------------------------
@@ -97,6 +97,12 @@ pub enum Kind {
         port_from: Option<&'static str>,
         existing: Vec<LbMember>,
     },
+    /// An alarm's time windows (`time_windows::TimeWindows`); the value is a JSON list of
+    /// `model::WindowRow`.
+    TimeWindows,
+    /// A `prometheus` alarm's query (`promql_wizard::PromqlWizard`): the *Query wizard* or the
+    /// raw PromQL; the value is the query.
+    PromqlWizard,
     /// `YYYY-MM-DD` with a calendar (`datetime::DatePicker`); past days
     /// disabled when `future_only`.
     Date {
@@ -234,6 +240,8 @@ pub struct Field {
     pub floating: bool,
     /// The unit shown at the end of a [`Field::floating`] box (`GB`).
     pub suffix: Option<&'static str>,
+    /// A unit that depends on the other fields ([`Field::unit_from`]); before `suffix`.
+    pub unit_from: Option<fn(&Vals) -> Option<&'static str>>,
     /// A traffic direction arrow before a [`Field::floating`] box ([`Field::lead`]).
     pub lead: Option<Flow>,
     /// A line over a pick saying what it means as it stands ([`Field::summary`]).
@@ -281,6 +289,7 @@ impl Field {
             look: None,
             floating: false,
             suffix: None,
+            unit_from: None,
             lead: None,
             summary: None,
             keep_unknown: false,
@@ -365,6 +374,14 @@ impl Field {
         self.tip = Some(text.into());
         self
     }
+    /// The time windows editor (`time_windows::TimeWindows`), starting with `rows`.
+    pub fn time_windows(name: &'static str, label: impl Into<String>, rows: &[WindowRow]) -> Self {
+        Self::new(name, label, Kind::TimeWindows).value(serde_json::to_string(rows).unwrap_or_default())
+    }
+    /// A `prometheus` alarm's query, built by the *Query wizard* or typed (`promql_wizard`).
+    pub fn promql(name: &'static str, label: impl Into<String>) -> Self {
+        Self::new(name, label, Kind::PromqlWizard)
+    }
     /// The members editor (`member_rows::MemberRows`), starting with `rows`.
     pub fn member_rows(
         name: &'static str,
@@ -442,6 +459,12 @@ impl Field {
     /// Shows `unit` at the end of a floating box.
     pub fn suffix(mut self, unit: &'static str) -> Self {
         self.suffix = Some(unit);
+        self
+    }
+    /// A [`Field::floating`] box's unit read from the dialog's values (the *Threshold* of a
+    /// wizard-built query); none when `unit` gives `None`.
+    pub fn unit_from(mut self, unit: fn(&Vals) -> Option<&'static str>) -> Self {
+        self.unit_from = Some(unit);
         self
     }
     /// Lays the field out narrow, beside the short fields next to it.
@@ -685,6 +708,9 @@ pub struct Dialog {
     /// Paragraphs above the fields: the confirmation text of destructive
     /// actions, or read-only context (Admin *Edit Network*'s provider attributes).
     pub intro: Vec<String>,
+    /// A warning shown above everything else, in a yellow alert: on the first step of a wizard
+    /// only, so it is read before anything is changed.
+    pub warning: Option<String>,
     /// The resources the action applies to, listed as bullets after the
     /// first intro line ("You have selected:").
     pub selection: Vec<String>,
@@ -728,6 +754,7 @@ impl Dialog {
         Dialog {
             title: title.into(),
             intro: vec![],
+            warning: None,
             selection: vec![],
             fields,
             submit: submit.into(),
@@ -755,6 +782,8 @@ impl Dialog {
                     | Kind::Pick { .. }
                     | Kind::KeyValue
                     | Kind::MemberRows { .. }
+                    | Kind::TimeWindows
+                    | Kind::PromqlWizard
                     | Kind::Assignments { .. }
             )
         };
@@ -774,6 +803,12 @@ impl Dialog {
 
     /// Adds a paragraph above the fields: what the dialog does, for one-step forms (always
     /// shown, so one or two short sentences).
+    /// Shows `text` as a warning before anything else (see `warning`).
+    pub fn warning(mut self, text: impl Into<String>) -> Self {
+        self.warning = Some(text.into());
+        self
+    }
+
     pub fn intro(mut self, text: impl Into<String>) -> Self {
         self.intro.push(text.into());
         self
@@ -858,6 +893,8 @@ pub struct Dialogs {
     pub caps: RwSignal<Capabilities>,
     /// `moonlight.conf` preferences (from the session info).
     pub prefs: RwSignal<crate::prefs::Prefs>,
+    /// The session's project ID (from the session info).
+    pub project: RwSignal<String>,
 }
 
 impl Dialogs {
@@ -869,6 +906,7 @@ impl Dialogs {
             mode: RwSignal::new(WriteMode::DryRun),
             caps: RwSignal::new(Capabilities::default()),
             prefs: RwSignal::new(crate::prefs::Prefs::default()),
+            project: RwSignal::new(String::new()),
         };
         provide_context(d);
         d
@@ -888,6 +926,13 @@ pub fn use_dialogs() -> Dialogs {
 /// unknown, so every requirement passes.
 pub fn caps() -> Capabilities {
     use_context::<Dialogs>().map(|d| d.caps.get()).unwrap_or_default()
+}
+
+/// The session's project ID; empty until the session info loads.
+pub fn project_id() -> String {
+    use_context::<Dialogs>()
+        .map(|d| d.project.get_untracked())
+        .unwrap_or_default()
 }
 
 /// The deployment's preferences; defaults until the session info loads.
@@ -973,6 +1018,9 @@ fn all_sets(fields: &[Field]) -> Vec<ChoiceSet> {
         }
         if let Kind::Info(set) = &f.kind {
             out.push(*set);
+        }
+        if let Kind::PromqlWizard = &f.kind {
+            out.push(ChoiceSet::Servers);
         }
         if let Kind::Assignments { actors } = &f.kind {
             out.extend([*actors, ChoiceSet::IdentityRoles]);
@@ -1234,7 +1282,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                                 match (gone, &then_go) {
                                     // `replace`: *Back* must not return to the page that is gone.
                                     (Some(r), href) => navigate(
-                                        href.as_deref().unwrap_or(r.list),
+                                        &href.clone().unwrap_or_else(|| r.next(out.created.as_deref())),
                                         NavigateOptions {
                                             replace: true,
                                             ..Default::default()
@@ -1272,6 +1320,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
     let danger = dialog.danger;
     let submit_label = dialog.submit.clone();
     let intro = dialog.intro.clone();
+    let warning = dialog.warning.clone();
     let selection = dialog.selection.clone();
     // Destructive dialogs submit only once "Yes, I understand" is ticked.
     let ack = RwSignal::new(!danger);
@@ -1330,6 +1379,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                     _ => {
                         let fields = fields.clone();
                         let intro = intro.clone();
+                        let warning = warning.clone();
                         let selection = selection.clone();
                         let submit = submit.clone();
                         let submit_label = submit_label.clone();
@@ -1407,6 +1457,9 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                                     </nav>
                                 })}
                                 <div class="wizard-pane" node_ref=pane_ref>
+                                    {move || warning.clone().filter(|_| !wizard || step.get() == 0).map(|w| view! {
+                                        <div class="alert alert-warn dialog-warning" role="note">{w}</div>
+                                    })}
                                     {intro.into_iter().enumerate().map(|(i, p)| view! {
                                         <p class=if danger { "intro danger" } else { "intro" }>{p}</p>
                                         {(i == 0 && !selection.is_empty()).then(|| view! {
@@ -1647,6 +1700,8 @@ fn FieldView(
             | Kind::Multi(_)
             | Kind::KeyValue
             | Kind::MemberRows { .. }
+            | Kind::TimeWindows
+            | Kind::PromqlWizard
             | Kind::Assignments { .. }
             | Kind::Info(_)
     ) || matches!(field.look, Some(Look::Radios(_)));
@@ -1825,6 +1880,18 @@ fn FieldView(
                     default_port=default_port existing=existing.clone() on_change=Callback::new(move |v: String| put(v))/>
             }.into_any()
         }
+        Kind::TimeWindows => view! {
+            <crate::components::time_windows::TimeWindows id=id.clone() labelled_by=label_id.clone()
+                initial=get_untracked_value(values, name) on_change=Callback::new(move |v: String| put(v))/>
+        }.into_any(),
+        Kind::PromqlWizard => {
+            let servers = Signal::derive(move || choices.with(|m| m.get(&ChoiceSet::Servers).cloned()));
+            view! {
+                <crate::components::promql_wizard::PromqlWizard id=id.clone() labelled_by=label_id.clone()
+                    initial=get_untracked_value(values, name) servers=servers project=project_id()
+                    on_change=Callback::new(move |v: String| put(v))/>
+            }.into_any()
+        }
         Kind::Multi(src) => {
             let src2 = src.clone();
             // Values ticked when the dialog opened but missing from the set (a
@@ -1884,11 +1951,11 @@ fn FieldView(
     // move the focus to the control. A floating label moves into the box, after the control for
     // the stylesheet's sake, and its tip beside the box.
     let (label_view, control) = if floating {
-        let unit = field
-            .suffix
-            .map(|u| view! { <span class="suffix" aria-hidden="true">{u}</span> });
+        let (fixed_unit, unit_from) = (field.suffix, field.unit_from);
+        let unit_now = move || unit_from.map_or(fixed_unit, |f| values.with(f));
+        let unit = move || unit_now().map(|u| view! { <span class="suffix" aria-hidden="true">{u}</span> });
         let lead = field.lead.map(|flow| view! { <FlowArrow flow=flow/> });
-        let boxed = view! { <div class="float-row">{lead}<div class="float" class:has-suffix=field.suffix.is_some()>{control}{label_view}{unit}</div>{tip}</div> };
+        let boxed = view! { <div class="float-row">{lead}<div class="float" class:has-suffix=move || unit_now().is_some()>{control}{label_view}{unit}</div>{tip}</div> };
         (None, boxed.into_any())
     } else {
         let head = match tip {
@@ -1898,9 +1965,12 @@ fn FieldView(
         (Some(head), control)
     };
     let (short, half, quarter, new_line) = (field.short, field.half, field.quarter, field.new_line);
-    let class = field
+    let mut class = field
         .width
         .map_or_else(|| "field".to_string(), |w| format!("field {}", w.class()));
+    if matches!(field.kind, Kind::PromqlWizard) {
+        class.push_str(" promql-field");
+    }
     let led = field.lead.is_some();
     let summary = field.summary.map(|lines| {
         let [none, some] = *lines;
@@ -1938,7 +2008,7 @@ fn with_unknown(mut list: Vec<Choice>, selected: &str) -> Vec<Choice> {
 
 /// Whether a choice matches a filter: case-insensitive, on its label or value
 /// (an ID pasted from elsewhere finds its project); every word must match.
-fn filter_matches(query: &str, label: &str, value: &str) -> bool {
+pub(crate) fn filter_matches(query: &str, label: &str, value: &str) -> bool {
     let (label, value) = (label.to_lowercase(), value.to_lowercase());
     query
         .to_lowercase()
