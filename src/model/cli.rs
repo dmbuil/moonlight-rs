@@ -606,6 +606,11 @@ fn simple_command(action: &OsAction) -> Option<Cmd> {
             c.arg(id).arg(subnet_id);
             c
         }
+        OsAction::RouterAddPort { id, port_id } => {
+            let mut c = Cmd::new("openstack router add port");
+            c.arg(id).arg(port_id);
+            c
+        }
         // Horizon removes an interface by its port; so does `router remove port`.
         OsAction::RouterRemoveInterface { id, port_id } => {
             let mut c = Cmd::new("openstack router remove port");
@@ -1890,6 +1895,13 @@ mod tests {
                 network_id: None
             }),
             "openstack router add subnet \\\n  r1 \\\n  sn1"
+        );
+        assert_eq!(
+            c(OsAction::RouterAddPort {
+                id: r("r1"),
+                port_id: r("p1")
+            }),
+            "openstack router add port \\\n  r1 \\\n  p1"
         );
         let with_ip = cli_equivalent(&OsAction::RouterAddInterface {
             id: r("r1"),

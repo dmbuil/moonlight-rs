@@ -101,6 +101,13 @@ pub enum ChoiceSet {
     InstanceSnapshots,
     /// Launch wizard: project ports not attached to anything
     FreePorts,
+    /// *Add Interface* by port: the project's free ports, with their network;
+    /// `refs` are the subnets of their fixed IPs
+    RouterPorts,
+    /// The project's router interfaces (value the port ID, first cell the
+    /// router ID, `refs` its subnets): what *Add Interface* by port checks a
+    /// port against, kept per router with `Source::Of`
+    RouterInterfaces,
     /// Barbican secrets for a container: value `secret_ref`, label
     /// the name; cells `[type]`
     Secrets,
@@ -143,6 +150,10 @@ pub struct Choice {
     /// the filter.
     #[serde(default)]
     pub tags: Vec<(String, String)>,
+    /// IDs a dialog's rules need and the table does not show (a port's subnets, for
+    /// [`ChoiceSet::RouterPorts`] and [`ChoiceSet::RouterInterfaces`]).
+    #[serde(default)]
+    pub refs: Vec<String>,
 }
 
 impl Choice {

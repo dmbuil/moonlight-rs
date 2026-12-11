@@ -440,6 +440,9 @@ pub enum OsAction {
         #[serde(default)]
         network_id: Option<String>,
     },
+    /// *Add Interface* by *Existing port*: `PUT /v2.0/routers/{id}/add_router_interface` with a
+    /// free port of the project; the router takes it with its fixed IPs (`router add port`).
+    RouterAddPort { id: String, port_id: String },
     /// *Delete Interface*: `PUT /v2.0/routers/{id}/remove_router_interface` by port ID.
     RouterRemoveInterface { id: String, port_id: String },
     /// Atomic (`extraroute-atomic`): only this route changes.

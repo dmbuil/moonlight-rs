@@ -825,6 +825,7 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
             ip_address,
             network_id,
         } => router::router_add_interface(x, id, subnet_id, ip_address, network_id).await?,
+        RouterAddPort { id, port_id } => router::router_add_port(x, id, port_id).await?,
         RouterRemoveInterface { id, port_id } => router::router_remove_interface(x, id, port_id).await?,
         RouterAddRoute {
             id,

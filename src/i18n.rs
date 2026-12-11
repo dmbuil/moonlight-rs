@@ -342,6 +342,12 @@ translations! {
     ImageName => "Image Name", "Nombre de la imagen";
     IpAddress => "IP Address", "Dirección IP";
     InterfaceIpHelp => "Optional; empty uses the subnet's gateway address.", "Opcional; vacío usa la dirección de puerta de enlace de la subred.";
+    ConnectBy => "Connect by", "Conectar por";
+    ExistingPort => "Existing port", "Puerto existente";
+    ConnectByHelp => "By subnet Neutron makes the port; an existing port keeps its own addresses.", "Por subred Neutron crea el puerto; un puerto existente conserva sus direcciones.";
+    TipRouterPort => "The project's ports attached to nothing (no device). The router takes the port as it is: its fixed IPs become the router's addresses on that network.\nNeutron refuses:\n- a port without a fixed IP;\n- a port on a subnet the router is already on.\nCreate one in **Network › Ports** to choose its IP, MAC or name.", "Los puertos del proyecto sin conectar (sin dispositivo). El router toma el puerto tal cual: sus IP fijas pasan a ser las direcciones del router en esa red.\nNeutron rechaza:\n- un puerto sin IP fija;\n- un puerto en una subred en la que el router ya está.\nCree uno en **Red › Puertos** para elegir su IP, MAC o nombre.";
+    PortNoFixedIp => "No fixed IP: a router interface needs one.", "Sin IP fija: una interfaz de router necesita una.";
+    RouterOnSubnet => "The router already has an interface on this port's subnet.", "El router ya tiene una interfaz en la subred de este puerto.";
     TipInterfaceIp => "The address the router gets on this subnet.\nEmpty: the subnet's gateway address (`192.168.0.1` for `192.168.0.0/24`). Fill it in when another router already has that address on the subnet: Neutron refuses two interfaces with the same IP.\nIt must be inside the subnet's range and free.", "La dirección que el router tendrá en esta subred.\nVacío: la dirección de puerta de enlace de la subred (`192.168.0.1` para `192.168.0.0/24`). Indíquela si otro router ya tiene esa dirección en la subred: Neutron no admite dos interfaces con la misma IP.\nDebe estar dentro del rango de la subred y libre.";
     Flavor => "Flavor", "Sabor";
     KeyPair => "Key Pair", "Par de claves";

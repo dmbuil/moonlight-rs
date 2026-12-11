@@ -77,6 +77,13 @@ pub fn columns(set: Option<ChoiceSet>) -> Vec<(K, Fmt)> {
             (Status, State),
         ],
         Some(ChoiceSet::FreePorts) => vec![(Name, Text), (IpAddress, Text), (AdminState, UpDown), (Status, State)],
+        Some(ChoiceSet::RouterPorts) => vec![
+            (Name, Text),
+            (Network, Text),
+            (IpAddress, Text),
+            (AdminState, UpDown),
+            (Status, State),
+        ],
         // Ports are seldom named: what they belong to comes first.
         Some(ChoiceSet::FirewallPorts) => vec![
             (K::Device, Text),
