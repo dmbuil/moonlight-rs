@@ -713,12 +713,16 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
         AggregateDelete { id } => admin::aggregate_delete(x, id).await?,
         ComputeServiceSet { id, enabled, reason } => admin::compute_service_set(x, id, enabled, reason).await?,
         ServerMigrate { id, host } => admin::server_migrate(x, id, host).await?,
+        ServerResetState { id, state } => admin::server_reset_state(x, id, state).await?,
+        ServerForceDelete { id } => admin::server_force_delete(x, id).await?,
         ServerLiveMigrate {
             id,
             host,
             block_migration,
         } => admin::server_live_migrate(x, id, host, block_migration).await?,
         VolumeResetStatus { id, status } => admin_volume::volume_reset_status(x, id, status).await?,
+        VolumeForceDelete { id } => admin_volume::volume_force_delete(x, id).await?,
+        SnapshotForceDelete { id } => admin_volume::snapshot_force_delete(x, id).await?,
         VolumeMigrate {
             id,
             host,

@@ -547,6 +547,14 @@ translations! {
     UpdateSnapshotStatus => "Update Status", "Actualizar estado";
     ResetStatusHelp => "Changes only Cinder's record, not the back end: use it to recover a resource stuck in a state.", "Cambia solo el registro de Cinder, no el back end: sirve para recuperar un recurso atascado en un estado.";
     MigrateVolume => "Migrate Volume", "Migrar volumen";
+    ResetInstanceState => "Reset State", "Restablecer estado";
+    ResetInstanceStateHelp => "The state Nova records for the instance; its task state is cleared too.", "El estado que Nova registra para la instancia; también se borra su tarea en curso.";
+    ResetInstanceStateWarning => "Only Nova's database record changes: the instance on the hypervisor stays as it is. Use it to unstick an instance left in a task or in error, then check it (reboot, delete) as usual.", "Solo cambia el registro en la base de datos de Nova: la instancia en el hipervisor sigue como está. Sirve para desatascar una instancia que se quedó en una tarea o en error; después, revísela (reinicio, eliminación) como de costumbre.";
+    ForceDeleteInstance => "Force Delete Instance", "Forzar eliminación de instancia";
+    ForceDeleteInstanceWarning => "The instance is soft-deleted: this deletes it now instead of when the reclaim interval ends. It can no longer be restored.", "La instancia está eliminada de forma diferida: esto la elimina ya, sin esperar al intervalo de recuperación. Ya no se podrá restaurar.";
+    ForceDeleteVolume => "Force Delete Volume", "Forzar eliminación de volumen";
+    ForceDeleteSnapshot => "Force Delete Volume Snapshot", "Forzar eliminación de instantánea de volumen";
+    ForceDeleteStorageWarning => "Deletes it whatever its status, skipping Cinder's checks. Cinder's record goes away even if the storage back end fails to delete the data, which can then stay behind on the back end. Try a plain delete first.", "Lo elimina sea cual sea su estado, sin las comprobaciones de Cinder. El registro de Cinder desaparece aunque el back end de almacenamiento no consiga borrar los datos, que entonces pueden quedarse en el back end. Pruebe antes una eliminación normal.";
     CurrentHost => "Current Host", "Host actual";
     DestinationHost => "Destination Host", "Host de destino";
     ForceHostCopy => "Force Host Copy", "Forzar copia por el host";

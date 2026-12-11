@@ -511,6 +511,24 @@ pub(super) async fn server_migrate(x: &mut Exec<'_>, id: &str, host: &Option<Str
     Ok(())
 }
 
+/// `ServerResetState`: `POST /servers/{id}/action` with `os-resetState` to `active` or `error`
+/// (`model::SERVER_RESET_STATES`). Only Nova's record changes; the task state is cleared.
+pub(super) async fn server_reset_state(x: &mut Exec<'_>, id: &str, state: &str) -> R<()> {
+    let state = state.trim();
+    if !crate::model::SERVER_RESET_STATES.contains(&state) {
+        return Err(AppError::invalid(format!("unknown state {state}")));
+    }
+    x.send(nova_action(id, json!({"os-resetState": {"state": state}}), None)?).await?;
+    Ok(())
+}
+
+/// `ServerForceDelete`: `POST /servers/{id}/action` with `forceDelete`, which Nova accepts only
+/// for a soft-deleted instance.
+pub(super) async fn server_force_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
+    x.send(nova_action(id, json!({"forceDelete": null}), None)?).await?;
+    Ok(())
+}
+
 /// `ServerLiveMigrate`: `POST /servers/{id}/action` with `os-migrateLive` at 2.30 (no host
 /// lets the scheduler pick; no `block_migration` choice sends `"auto"`).
 pub(super) async fn server_live_migrate(
@@ -983,6 +1001,31 @@ mod tests {
         })
         .await;
         assert_eq!(body(&r[0]), json!({"status": "enabled"}), "no reason when enabling");
+        let r = dry(OsAction::ServerResetState {
+            id: id("s1"),
+            state: id("active"),
+        })
+        .await;
+        assert_eq!(
+            (calls(&r), body(&r[0])),
+            (
+                vec![(id("POST"), id("/servers/s1/action"))],
+                json!({"os-resetState": {"state": "active"}})
+            )
+        );
+        assert!(
+            dry_err(OsAction::ServerResetState {
+                id: id("s1"),
+                state: id("ACTIVE")
+            })
+            .await,
+            "Nova's lowercase states only"
+        );
+        let r = dry(OsAction::ServerForceDelete { id: id("s1") }).await;
+        assert_eq!(
+            (calls(&r), body(&r[0])),
+            (vec![(id("POST"), id("/servers/s1/action"))], json!({"forceDelete": null}))
+        );
         let r = dry(OsAction::ServerMigrate {
             id: id("s1"),
             host: None,

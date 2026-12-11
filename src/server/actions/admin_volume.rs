@@ -44,6 +44,34 @@ pub(super) async fn volume_reset_status(x: &mut Exec<'_>, id: &str, status: &str
     Ok(())
 }
 
+/// `VolumeForceDelete`: `POST /volumes/{id}/action` with `os-force_delete`, whatever the status.
+pub(super) async fn volume_force_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
+    use openstack_sdk::api::block_storage::v3::volume::os_force_delete as m;
+    x.send(
+        m::Request::builder()
+            .id(id)
+            .os_force_delete(json!({}))
+            .build()
+            .map_err(build_err)?,
+    )
+    .await?;
+    Ok(())
+}
+
+/// `SnapshotForceDelete`: `POST /snapshots/{id}/action` with `os-force_delete`.
+pub(super) async fn snapshot_force_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
+    use openstack_sdk::api::block_storage::v3::snapshot::os_force_delete as m;
+    x.send(
+        m::Request::builder()
+            .id(id)
+            .os_force_delete(json!({}))
+            .build()
+            .map_err(build_err)?,
+    )
+    .await?;
+    Ok(())
+}
+
 /// `VolumeMigrate`: `POST /volumes/{id}/action` with `os-migrate_volume` to the back-end `host`
 /// (`host@backend#pool`); `force_host_copy` skips the driver's own migration.
 pub(super) async fn volume_migrate(x: &mut Exec<'_>, id: &str, host: &str, force_host_copy: &bool) -> R<()> {
@@ -737,6 +765,20 @@ mod tests {
         assert_eq!(
             body(&r[0]),
             json!({"group_specs": {"consistent_group_snapshot_enabled": "<is> True"}})
+        );
+    }
+
+    #[tokio::test]
+    async fn admin_force_deletes() {
+        let r = dry(OsAction::VolumeForceDelete { id: id("v1") }).await;
+        assert_eq!(
+            (calls(&r), body(&r[0])),
+            (vec![(id("POST"), id("/volumes/v1/action"))], json!({"os-force_delete": {}}))
+        );
+        let r = dry(OsAction::SnapshotForceDelete { id: id("s1") }).await;
+        assert_eq!(
+            (calls(&r), body(&r[0])),
+            (vec![(id("POST"), id("/snapshots/s1/action"))], json!({"os-force_delete": {}}))
         );
     }
 
