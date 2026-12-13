@@ -64,6 +64,14 @@ impl PortRow {
     }
 }
 
+/// A subnet's address usage (`network-ip-availabilities`), as decimal digits: an IPv6 subnet
+/// can hold more addresses than any integer the browser would keep exact.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct IpUsage {
+    pub used: String,
+    pub free: String,
+}
+
 /// The network detail page: the network, its subnets and its ports.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NetworkDetail {
@@ -75,6 +83,12 @@ pub struct NetworkDetail {
     pub created: Option<String>,
     pub subnets: Vec<SubnetRow>,
     pub ports: Vec<PortRow>,
+    /// Used and free IPs by subnet ID, for admins (Neutron `network-ip-availability`); `None`
+    /// for others, without the extension or when the request failed.
+    pub ip_usage: Option<std::collections::HashMap<String, IpUsage>>,
+    /// Show the *DHCP Agents* tab: the user is an admin and the cloud has DHCP agents (OVN has
+    /// none).
+    pub dhcp_agents: bool,
 }
 
 /// The router detail page: gateway, interfaces and static routes.

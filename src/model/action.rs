@@ -358,6 +358,10 @@ pub enum OsAction {
     },
     /// *Delete Subnet*: `DELETE /v2.0/subnets/{id}`.
     SubnetDelete { id: String },
+    /// *Add DHCP Agent*: `POST /v2.0/agents/{id}/dhcp-networks`; `id` is the agent.
+    NetworkAddDhcpAgent { id: String, network_id: String },
+    /// *Remove DHCP Agent*: `DELETE /v2.0/agents/{id}/dhcp-networks/{network_id}`.
+    NetworkRemoveDhcpAgent { id: String, network_id: String },
     /// *Create Port*: `POST /v2.0/ports`; only the optional fields that are `Some` are sent.
     PortCreate {
         network_id: String,
@@ -1401,6 +1405,8 @@ impl OsAction {
             | OsAction::AggregateSetMetadata { .. }
             | OsAction::AggregateDelete { .. }
             | OsAction::ComputeServiceSet { .. }
+            | OsAction::NetworkAddDhcpAgent { .. }
+            | OsAction::NetworkRemoveDhcpAgent { .. }
             | OsAction::ServerMigrate { .. }
             | OsAction::ServerLiveMigrate { .. }
             | OsAction::ServerResetState { .. }
@@ -1460,5 +1466,19 @@ impl OsAction {
             OsAction::ImageCreate(spec) => spec.name.clone(),
             _ => String::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod dhcp_agent_tests {
+    use super::OsAction;
+
+    #[test]
+    fn dhcp_agent_writes_are_admins_only() {
+        let ids = || ("a1".to_string(), "n1".to_string());
+        let (id, network_id) = ids();
+        assert!(OsAction::NetworkAddDhcpAgent { id, network_id }.admin_only());
+        let (id, network_id) = ids();
+        assert!(OsAction::NetworkRemoveDhcpAgent { id, network_id }.admin_only());
     }
 }

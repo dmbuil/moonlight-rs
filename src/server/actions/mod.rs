@@ -799,6 +799,8 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
             network::subnet_update(x, id, name, enable_dhcp, dns_nameservers, changes).await?
         }
         SubnetDelete { id } => network::subnet_delete(x, id).await?,
+        NetworkAddDhcpAgent { id, network_id } => network::add_dhcp_agent(x, id, network_id).await?,
+        NetworkRemoveDhcpAgent { id, network_id } => network::remove_dhcp_agent(x, id, network_id).await?,
         PortCreate { .. } => network::port_create(x, action).await?,
         PortUpdate {
             id,

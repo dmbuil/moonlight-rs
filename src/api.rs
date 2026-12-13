@@ -742,7 +742,24 @@ pub async fn get_choices(set: ChoiceSet) -> Result<Vec<Choice>, AppError> {
 #[server(input = GetUrl)]
 pub async fn get_network(id: String) -> Result<Timed<NetworkDetail>, AppError> {
     scoped_id("get_network", id, |s, c, id| async move {
-        fetch::network_detail(&c, &s.project_id, &id).await
+        // Both are admin-only in Neutron's default policy: don't ask as a member.
+        let (usage, dhcp) = if os::token_is_admin(&c) {
+            let caps = os::capabilities(&s, &c).await;
+            (needs::IP_AVAILABILITY.met(&caps), needs::DHCP_AGENTS.met(&caps))
+        } else {
+            (false, false)
+        };
+        fetch::network_detail(&c, &s.project_id, &id, usage, dhcp).await
+    })
+    .await
+}
+
+/// The network page's *DHCP Agents* tab, loaded when opened. Admins only.
+#[server(input = GetUrl)]
+pub async fn get_network_dhcp_agents(id: String) -> Result<Timed<NetworkDhcpAgents>, AppError> {
+    scoped_id("get_network_dhcp_agents", id, |_, c, id| async move {
+        require_admin(&c)?;
+        fetch::network_dhcp_agents(&c, &id).await
     })
     .await
 }

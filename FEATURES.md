@@ -20,7 +20,7 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 
 ## Score
 
-**92.6% parity, 23 quality-of-life improvements and 6 panels or views of its own.**
+**93.2% parity, 23 quality-of-life improvements and 6 panels or views of its own.**
 
 | Area | Items | Covered | Partial | Missing | Score |
 |---|--:|--:|--:|--:|--:|
@@ -30,9 +30,9 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 | Volumes | 38 | 33 | 4 | 1 | 92.1% |
 | Network | 70 | 63 | 5 | 2 | 93.6% |
 | Orchestration | 19 | 18 | 1 | 0 | 97.4% |
-| Admin | 74 | 64 | 2 | 8 | 87.8% |
+| Admin | 74 | 66 | 2 | 6 | 90.5% |
 | Identity | 25 | 23 | 1 | 1 | 94.0% |
-| **Total** | **318** | **283** | **23** | **12** | **92.6%** |
+| **Total** | **318** | **285** | **23** | **10** | **93.2%** |
 
 ## Gaps worth fixing first
 
@@ -42,8 +42,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 2. Small fields: instance description on edit, volume *Bootable*, network MTU, floating IP DNS
    name and domain, *Disk Partition* on resize and rebuild (roadmap 164); key type (SSH only by
    choice, roadmap 51).
-3. Admin: hypervisor detail; free IPs and DHCP agents (roadmap 154); evacuate and migrate host
-   (roadmap 153).
+3. Admin: hypervisor detail; evacuate and migrate host (roadmap 153).
 
 ## Inventory
 
@@ -432,8 +431,8 @@ Same admin_managed rule as Trunks.
 - ✅ Create Subnet
 - 🟡 Edit / Delete subnet of another project's network: Subnets tab has no actions there
 - 🟡 Ports on another project's network: create and edit; delete not seen
-- ❌ Subnet Used / Free IPs columns: roadmap 154
-- ❌ DHCP Agents tab (add / remove agent): roadmap 154
+- ✅ Subnet Used / Free IPs columns (on the network's page) *
+- ✅ DHCP Agents tab (add / remove agent; hidden when no agents) *
 - ✅ DHCP Agents count column (hidden when no agents)
 - ✅ Routers: create, edit, delete
 - ✅ Floating IPs: allocate, disassociate, release

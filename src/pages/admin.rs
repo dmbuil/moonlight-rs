@@ -41,17 +41,17 @@ use leptos_router::components::A;
 use leptos_router::hooks::use_query_map;
 
 /// *Enabled* / *Disabled*, Horizon's *Status* column.
-fn enabled(l: Lang, on: bool) -> &'static str {
+pub(crate) fn enabled(l: Lang, on: bool) -> &'static str {
     t(l, if on { K::EnabledCol } else { K::Disabled })
 }
 
 /// *Up* / *Down*, Horizon's *State* column.
-fn up_pill(l: Lang, up: bool) -> impl IntoView {
+pub(crate) fn up_pill(l: Lang, up: bool) -> impl IntoView {
     view! { <Pill tone=if up { Tone::Ok } else { Tone::Err } label=t(l, if up { K::Up } else { K::Down })/> }
 }
 
 /// An RFC 3339 timestamp as an age (`3 hours ago`), or `-` when the service never reported one.
-fn age_or_dash(l: Lang, v: &Option<String>) -> AnyView {
+pub(crate) fn age_or_dash(l: Lang, v: &Option<String>) -> AnyView {
     v.as_deref().map_or_else(|| "-".into_any(), |s| age_cell_since(l, s))
 }
 

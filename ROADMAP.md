@@ -166,7 +166,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 151 | ✅ Volumes: list and cancel pending volume transfers (*Cancel Transfer*) | — | S | 22 |
 | 152 | *Retrieve Password* on instances, decrypted in the browser with the key pair's private key | P3 | M | — |
 | 153 | Admin › Hypervisors › Compute Host: *Evacuate Host* and *Migrate Host* | P2 | M | 85, 87 |
-| 154 | Network detail for admins: free IPs per subnet, and the network's DHCP agents (add, remove) | P3 | S | 85 |
+| 154 | ✅ Network detail for admins: free IPs per subnet, and the network's DHCP agents (add, remove) | — | S | 85 |
 | 155 | ✅ Load balancers: statistics, status tree and *Failover* | — | M | 54 |
 | 156 | ✅ Admin rescue for stuck resources: *Reset State* and *Force Delete* | — | M | 85, 89 |
 | 157 | ✅ Alarm detail: a refresh button on the *History* tab | — | XS | 79 |
@@ -215,7 +215,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
 150, 151, 155, 79, 158, 159, 157, 156, 160, 161, 162,
-163**.
+163, 154**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10306,7 +10306,20 @@ per-instance actions, so it runs in the background with progress (item 87):
 `force`, and from 2.95 evacuated instances are left stopped, which users would notice. Test
 only on a host the user designates: evacuating a host that is really up can corrupt instances.
 
-## 154. Network detail for admins: free IPs and DHCP agents
+## 154. ✅ Network detail for admins: free IPs and DHCP agents
+
+> ✅ **Done** (2026-12-13). The network page (`pages/details.rs`) shows admins *Used IPs* and *Free
+> IPs* in *Subnets* (`NetworkDetail::ip_usage`, `GET network-ip-availabilities/{id}`, gated by
+> `needs::IP_AVAILABILITY`; a failure is logged and leaves the columns out). A *DHCP Agents* tab
+> (`NetworkDhcp`, `get_network_dhcp_agents`, `require_admin`) appears when
+> `needs::DHCP_AGENTS` is met and the cloud lists a DHCP agent; it has *Add DHCP Agent* (only
+> while an agent is left to add) and *Remove DHCP Agent* (`OsAction::NetworkAddDhcpAgent` /
+> `NetworkRemoveDhcpAgent`, with dry-run tests and CLI preview). Members see neither and no
+> extra call is made for them. Both clippy and doc runs clean, 755 tests pass. **Browser** (test
+> cloud, OVN): as admin a network of three IPv4 subnets showed used and free counts (7 calls,
+> 0.46 s, no console errors); as a member, neither columns nor tab (5 calls). Nothing submitted.
+> **Not checked with data:** the DHCP tab and both dialogs, as OVN has no DHCP agent; they need
+> an ML2/OVS cloud. The counts were not compared with Horizon's.
 
 **Goal.** Horizon's admin network page shows how many IPs each subnet has left and which DHCP
 agents serve the network, with *Add DHCP Agent* and *Remove DHCP Agent*. Moonlight only has the

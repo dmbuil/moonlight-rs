@@ -468,6 +468,42 @@ pub fn create_subnet_dialog(lang: Lang, network_id: &str) -> Dialog {
     .check(subnet_check(lang, net))
 }
 
+/// *Add DHCP Agent* on the network's *DHCP Agents* tab; `others` are the agents not hosting it.
+pub fn add_dhcp_agent_dialog(lang: Lang, network_id: &str, others: &[NetworkAgent]) -> Dialog {
+    let n = network_id.to_string();
+    let options = others
+        .iter()
+        .map(|a| (a.id.clone(), a.host.clone()))
+        .collect::<Vec<_>>();
+    Dialog::form(
+        t(lang, K::AddDhcpAgent),
+        t(lang, K::AddDhcpAgent),
+        vec![Field::select("agent", t(lang, K::NewAgent), Source::Static(options)).required()],
+        move |v| {
+            Ok(OsAction::NetworkAddDhcpAgent {
+                id: v.get("agent"),
+                network_id: n.clone(),
+            })
+        },
+    )
+}
+
+/// A DHCP agent's row menu on a network: *Remove DHCP Agent*.
+pub fn dhcp_agent_items(lang: Lang, network_id: &str, a: &NetworkAgent) -> Vec<MenuItem> {
+    let (id, host, network_id) = (a.id.clone(), a.host.clone(), network_id.to_string());
+    vec![MenuItem::danger(t(lang, K::RemoveDhcpAgent), move || {
+        Dialog::confirm(
+            lang,
+            t(lang, K::RemoveDhcpAgent),
+            host.clone(),
+            OsAction::NetworkRemoveDhcpAgent {
+                id: id.clone(),
+                network_id: network_id.clone(),
+            },
+        )
+    })]
+}
+
 /// Nothing for other projects' (external, shared) networks, like Horizon.
 pub fn network_items(lang: Lang, net: &NetworkRow) -> Vec<MenuItem> {
     if !net.owned {

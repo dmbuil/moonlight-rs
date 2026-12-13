@@ -509,6 +509,16 @@ fn simple_command(action: &OsAction) -> Option<Cmd> {
             c.opt("--policy", policy).arg(name.trim());
             c
         }
+        OsAction::NetworkAddDhcpAgent { id, network_id } => {
+            let mut c = Cmd::new("openstack network agent add network");
+            c.flag("--dhcp").arg(id).arg(network_id);
+            c
+        }
+        OsAction::NetworkRemoveDhcpAgent { id, network_id } => {
+            let mut c = Cmd::new("openstack network agent remove network");
+            c.flag("--dhcp").arg(id).arg(network_id);
+            c
+        }
         OsAction::VolumeExtend { id, new_size_gb } => {
             let mut c = Cmd::new("openstack volume set");
             c.opt("--size", &new_size_gb.to_string()).arg(id);
@@ -1845,6 +1855,17 @@ mod tests {
         assert_eq!(
             c(OsAction::SubnetDelete { id: "s1".into() }),
             "openstack subnet delete \\\n  s1"
+        );
+        let agent = || ("a1".to_string(), "n1".to_string());
+        let (id, network_id) = agent();
+        assert_eq!(
+            c(OsAction::NetworkAddDhcpAgent { id, network_id }),
+            "openstack network agent add network \\\n  --dhcp \\\n  a1 \\\n  n1"
+        );
+        let (id, network_id) = agent();
+        assert_eq!(
+            c(OsAction::NetworkRemoveDhcpAgent { id, network_id }),
+            "openstack network agent remove network \\\n  --dhcp \\\n  a1 \\\n  n1"
         );
         assert_eq!(
             c(OsAction::PortDelete { id: "p1".into() }),

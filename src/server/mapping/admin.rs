@@ -514,6 +514,7 @@ pub fn network_agents(raw: &[Value]) -> Vec<NetworkAgent> {
     let mut out: Vec<_> = raw
         .iter()
         .map(|v| NetworkAgent {
+            id: s(v, "id").unwrap_or_default(),
             agent_type: s(v, "agent_type").unwrap_or_default(),
             binary: s(v, "binary").unwrap_or_default(),
             host: s(v, "host").unwrap_or_default(),
@@ -527,10 +528,30 @@ pub fn network_agents(raw: &[Value]) -> Vec<NetworkAgent> {
     out
 }
 
+/// A network's DHCP agents tab: `hosting` is `networks/{id}/dhcp-agents`, `all` every DHCP
+/// agent of the cloud; the ones not hosting it are what can be added.
+pub fn network_dhcp_agents(hosting: &[Value], all: &[Value]) -> NetworkDhcpAgents {
+    let hosting = network_agents(hosting);
+    let others = network_agents(all)
+        .into_iter()
+        .filter(|a| hosting.iter().all(|h| h.id != a.id))
+        .collect();
+    NetworkDhcpAgents { hosting, others }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn dhcp_agents_already_hosting_are_not_offered() {
+        let agent = |id: &str, host: &str| json!({"id": id, "host": host, "agent_type": "DHCP agent"});
+        let out = network_dhcp_agents(&[agent("b", "h2")], &[agent("a", "h1"), agent("b", "h2")]);
+        let ids = |v: &[NetworkAgent]| v.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&out.hosting), ["b"]);
+        assert_eq!(ids(&out.others), ["a"]);
+    }
 
     #[test]
     fn resource_types_with_or_without_descriptions() {

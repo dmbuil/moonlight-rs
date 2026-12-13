@@ -456,6 +456,11 @@ translations! {
     DiskGbHours => "Disk GB Hours", "Horas de GB de disco";
     MemoryMbHours => "Memory MB Hours", "Horas de MB de memoria";
     DhcpAgents => "DHCP Agents", "Agentes DHCP";
+    AddDhcpAgent => "Add DHCP Agent", "Añadir agente DHCP";
+    RemoveDhcpAgent => "Remove DHCP Agent", "Quitar agente DHCP";
+    NewAgent => "New Agent", "Agente nuevo";
+    UsedIps => "Used IPs", "IP usadas";
+    FreeIps => "Free IPs", "IP libres";
     ProviderNetworkType => "Provider Network Type", "Tipo de red del proveedor";
     Ipv6Modes => "IPv6 Address Configuration Mode", "Modo de configuración de direcciones IPv6";
     Ipv6ModeNone => "No options specified (Default)", "Sin opciones (predeterminado)";

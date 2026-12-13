@@ -401,6 +401,8 @@ pub mod needs {
     pub const NETWORK_AZ: Requires = Requires::NetExt("network_availability_zone");
     /// Admin › Networks' *DHCP Agents* column (`agents/{id}/dhcp-networks`).
     pub const DHCP_AGENTS: Requires = Requires::NetExt("dhcp_agent_scheduler");
+    /// The network page's *Used IPs* and *Free IPs* subnet columns, for admins.
+    pub const IP_AVAILABILITY: Requires = Requires::NetExt("network-ip-availability");
     /// *Availability Zone Hints* on a new router (Admin › Routers).
     pub const ROUTER_AZ: Requires = Requires::NetExt("router_availability_zone");
     /// *Router Type* (`distributed`) on a new router: Neutron's `dvr`; its

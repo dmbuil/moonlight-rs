@@ -6,6 +6,13 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.34] - 2026-12-13
+
+### Added
+
+- Admin network page: *Used IPs* and *Free IPs* per subnet, and a *DHCP Agents* tab to add or
+  remove agents [154].
+
 ## [1.0.33] - 2026-12-13
 
 ### Changed
