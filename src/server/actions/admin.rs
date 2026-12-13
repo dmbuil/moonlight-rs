@@ -511,6 +511,17 @@ pub(super) async fn server_migrate(x: &mut Exec<'_>, id: &str, host: &Option<Str
     Ok(())
 }
 
+/// `ServerEvacuate`: `POST /servers/{id}/action` with `evacuate`, at 2.29 whatever the cloud
+/// offers: newer versions drop nothing we send and 2.95 stops the instance afterwards.
+pub(super) async fn server_evacuate(x: &mut Exec<'_>, id: &str, host: &Option<String>) -> R<()> {
+    let body = match opt(host) {
+        Some(h) => json!({"evacuate": {"host": h}}),
+        None => json!({"evacuate": {}}),
+    };
+    x.send(nova_action(id, body, Some("compute 2.29"))?).await?;
+    Ok(())
+}
+
 /// `ServerResetState`: `POST /servers/{id}/action` with `os-resetState` to `active` or `error`
 /// (`model::SERVER_RESET_STATES`). Only Nova's record changes; the task state is cleared.
 pub(super) async fn server_reset_state(x: &mut Exec<'_>, id: &str, state: &str) -> R<()> {
@@ -550,6 +561,20 @@ pub(super) async fn server_live_migrate(
 mod tests {
     use super::super::testing::*;
     use super::*;
+
+    #[tokio::test]
+    async fn evacuate_names_the_host_only_when_one_is_picked() {
+        for (host, expected) in [
+            (None, json!({"evacuate": {}})),
+            (Some("c2".to_string()), json!({"evacuate": {"host": "c2"}})),
+        ] {
+            let r = dry(OsAction::ServerEvacuate { id: id("s1"), host }).await;
+            assert_eq!(r.len(), 1);
+            assert_eq!(r[0].method, "POST");
+            assert!(r[0].path.ends_with("/servers/s1/action"), "{}", r[0].path);
+            assert_eq!(body(&r[0]), expected);
+        }
+    }
 
     #[tokio::test]
     async fn quota_updates_send_only_the_changed_keys() {

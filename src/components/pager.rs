@@ -312,7 +312,7 @@ pub fn FilterBar(list: PagedList, #[prop(optional)] scope: ListScope) -> impl In
             choices.set(None);
             let asked = field.get_untracked();
             leptos::task::spawn_local(async move {
-                let got = get_choices(set).await.unwrap_or_default();
+                let got = get_choices(set, None).await.unwrap_or_default();
                 // A slower answer for a field left since must not replace the new one's.
                 if field.try_get_untracked().as_deref() == Some(asked.as_str()) {
                     let _ = choices.try_set(Some((set, got)));

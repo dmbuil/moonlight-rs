@@ -165,7 +165,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 150 | ✅ Key Manager on the SDK's own module (`openstack-sdk-key-manager`), once upstream completes it | — | M | 149, 55, 58, 75 |
 | 151 | ✅ Volumes: list and cancel pending volume transfers (*Cancel Transfer*) | — | S | 22 |
 | 152 | *Retrieve Password* on instances, decrypted in the browser with the key pair's private key | P3 | M | — |
-| 153 | Admin › Hypervisors › Compute Host: *Evacuate Host* and *Migrate Host* | P2 | M | 85, 87 |
+| 153 | 🚧 Admin › Hypervisors › Compute Host: *Evacuate Host* and *Migrate Host* | P2 | M | 85, 87 |
 | 154 | ✅ Network detail for admins: free IPs per subnet, and the network's DHCP agents (add, remove) | — | S | 85 |
 | 155 | ✅ Load balancers: statistics, status tree and *Failover* | — | M | 54 |
 | 156 | ✅ Admin rescue for stuck resources: *Reset State* and *Force Delete* | — | M | 85, 89 |
@@ -10290,6 +10290,20 @@ RUSTSEC-2023-0071) and its effect on the bundle size. Fallback: show the encrypt
 `openssl` command that decrypts it.
 
 ## 153. Admin › Hypervisors: *Evacuate Host* and *Migrate Host*
+
+> 🚧 **In progress** (2026-12-13): built, its dialogs not yet seen on a real host.
+> `compute_service_items` adds *Evacuate Host* for a `nova-compute` that is down
+> (`needs::EVACUATE`, compute 2.29) and *Migrate Host* for a disabled one. Both dialogs list the
+> host's instances, all ticked (`ChoiceSet::HostInstances`, admins only, Nova's `host` filter with
+> `all_tenants`; `Field::all_picked`), offer a target or the scheduler, and send one action per
+> instance as a batch. *Evacuate* (`OsAction::ServerEvacuate`) pins 2.29, so running instances
+> stay running and Nova checks a chosen host. *Migrate Host* live-migrates, moving stopped
+> instances cold, or migrates all cold. Both clippy and doc runs clean, 763 tests pass.
+> **Browser** (test cloud): the list request returned 42 instances for one host and none for an
+> unknown one; all six compute hosts were enabled and up, so neither menu item showed. *New
+> Host* has a search box, here and in *Migrate Instance* and *Live Migrate Instance* (seen
+> filtering six hosts in the latter). Nothing submitted. **Left:** open both dialogs on a disabled
+> or down host, and run them on a host the user designates.
 
 **Goal.** Move every instance off a compute host at once, as Horizon's *Admin › Hypervisors ›
 Compute Host*: *Evacuate Host* when the host is down (rebuild its instances elsewhere) and

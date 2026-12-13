@@ -509,6 +509,14 @@ fn simple_command(action: &OsAction) -> Option<Cmd> {
             c.opt("--policy", policy).arg(name.trim());
             c
         }
+        OsAction::ServerEvacuate { id, host } => {
+            let mut c = Cmd::new("openstack server evacuate");
+            if let Some(h) = host.as_deref().filter(|h| !h.is_empty()) {
+                c.opt("--host", h);
+            }
+            c.arg(id);
+            c
+        }
         OsAction::NetworkAddDhcpAgent { id, network_id } => {
             let mut c = Cmd::new("openstack network agent add network");
             c.flag("--dhcp").arg(id).arg(network_id);

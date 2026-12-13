@@ -6,6 +6,17 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.37] - 2026-12-13
+
+### Added
+
+- Admin *Compute Host*: *Evacuate Host* for a host that is down and *Migrate Host* for a disabled
+  one [153].
+
+### Changed
+
+- *New Host* has a search box in the migration dialogs.
+
 ## [1.0.36] - 2026-12-13
 
 ### Changed

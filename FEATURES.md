@@ -20,7 +20,7 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 
 ## Score
 
-**93.2% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
+**93.6% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
 
 | Area | Items | Covered | Partial | Missing | Score |
 |---|--:|--:|--:|--:|--:|
@@ -30,9 +30,9 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 | Volumes | 38 | 33 | 4 | 1 | 92.1% |
 | Network | 70 | 63 | 5 | 2 | 93.6% |
 | Orchestration | 19 | 18 | 1 | 0 | 97.4% |
-| Admin | 74 | 66 | 2 | 6 | 90.5% |
+| Admin | 74 | 67 | 2 | 5 | 91.9% |
 | Identity | 25 | 23 | 1 | 1 | 94.0% |
-| **Total** | **318** | **285** | **23** | **10** | **93.2%** |
+| **Total** | **318** | **286** | **23** | **9** | **93.6%** |
 
 ## Gaps worth fixing first
 
@@ -42,7 +42,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 2. Small fields: instance description on edit, volume *Bootable*, network MTU, floating IP DNS
    name and domain, *Disk Partition* on resize and rebuild (roadmap 164); key type (SSH only by
    choice, roadmap 51).
-3. Admin: hypervisor detail; evacuate and migrate host (roadmap 153).
+3. Admin: hypervisor detail.
 
 ## Inventory
 
@@ -367,7 +367,7 @@ Same admin_managed rule as Trunks.
 - ❌ Hypervisor detail (instances on a host): host names are not links
 - ✅ Compute Host tab
 - ✅ Enable / Disable Service
-- ❌ Evacuate Host / Migrate Host *: roadmap 153; Horizon shows them for down hosts
+- ✅ Evacuate Host (down hosts) / Migrate Host (disabled hosts) *
 - ✅ Resource Provider tab
 - ✅ Aggregates and availability zones tables
 - ✅ Create / Edit / Delete aggregate
@@ -495,11 +495,11 @@ Same admin_managed rule as Trunks.
 2. Language switch without reload
 3. Responsive phone layout
 4. Running version shown in the user menu
+5. Power state and network and router admin state as coloured pills
+6. Each row's main action and Edit as one-click icons, with every action in a menu
 
 #### Tables and navigation
 
-5. Power state and network and router admin state as coloured pills
-6. Each row's main action and Edit as one-click icons, with every action in a menu
 7. Project switcher with a search box
 8. Instant multi-term filter and column sort on every list
 9. Refresh button per table

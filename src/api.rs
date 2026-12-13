@@ -715,7 +715,7 @@ pub async fn run_stack_preview(spec: StackSpec) -> Result<ConsoleReply<Vec<Previ
 
 /// Options of a dialog field (`ChoiceSet`), GET only.
 #[server(input = GetUrl)]
-pub async fn get_choices(set: ChoiceSet) -> Result<Vec<Choice>, AppError> {
+pub async fn get_choices(set: ChoiceSet, of: Option<String>) -> Result<Vec<Choice>, AppError> {
     if set == ChoiceSet::Secrets {
         plugin_enabled(Plugin::KeyManager)?;
     }
@@ -728,6 +728,11 @@ pub async fn get_choices(set: ChoiceSet) -> Result<Vec<Choice>, AppError> {
         if set == ChoiceSet::OperationDomain {
             let (id, name) = fetch::operation_domain_ref(&c, &s).await?;
             return Ok(vec![Choice::new(id, name)]);
+        }
+        if set == ChoiceSet::HostInstances {
+            require_admin(&c)?;
+            let host = of.ok_or_else(|| AppError::invalid("no host"))?;
+            return fetch::host_instances(&c, &host).await;
         }
         fetch::choices(&c, &s.project_id, set).await
     })

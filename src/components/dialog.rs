@@ -184,6 +184,8 @@ pub struct Field {
     pub name: &'static str,
     pub label: String,
     pub kind: Kind,
+    /// A [`Kind::Multi`] that starts with every choice ticked, once they load.
+    pub all_picked: bool,
     /// Marked with `*`; an empty value blocks the submit (and a required select preselects its
     /// first choice, see `preselects`).
     pub required: bool,
@@ -282,6 +284,7 @@ impl Field {
             name,
             label: label.into(),
             kind,
+            all_picked: false,
             required: false,
             default: String::new(),
             help: None,
@@ -336,6 +339,11 @@ impl Field {
     /// One choice from `src` (the custom select, with a filter for long lists).
     pub fn select(name: &'static str, label: impl Into<String>, src: Source) -> Self {
         Self::new(name, label, Kind::Select(src))
+    }
+    /// Starts a multi-select with every choice ticked ([`Field::all_picked`]).
+    pub fn all_picked(mut self) -> Self {
+        self.all_picked = true;
+        self
     }
     /// A checkbox list; submits the ticked values as a comma list.
     pub fn multi(name: &'static str, label: impl Into<String>, src: Source) -> Self {
@@ -1183,8 +1191,17 @@ fn DialogView(
     for set in all_sets(&dialog.fields) {
         let fields = dialog.fields.clone();
         let hook = dialog.on_change.clone();
+        // Only a host's instances are asked for by owner; the rest are filtered here.
+        let of = (set == ChoiceSet::HostInstances)
+            .then(|| {
+                fields.iter().find_map(|f| match &f.kind {
+                    Kind::Multi(Source::Of(s, owner)) if *s == set => Some(owner.clone()),
+                    _ => None,
+                })
+            })
+            .flatten();
         spawn_local(async move {
-            let list = get_choices(set).await.unwrap_or_default();
+            let list = get_choices(set, of).await.unwrap_or_default();
             choices.update(|m| {
                 m.insert(set, list);
             });
@@ -1210,7 +1227,14 @@ fn DialogView(
                         continue;
                     }
                     let empty = vals.get(f.name).is_none_or(|v| v.is_empty());
-                    if empty
+                    if empty && f.all_picked {
+                        let all: Vec<&str> = sets[&set]
+                            .iter()
+                            .filter(|c| src.admits(c))
+                            .map(|c| c.value.as_str())
+                            .collect();
+                        vals.insert(f.name.to_string(), all.join(","));
+                    } else if empty
                         && preselects(f)
                         && let Some(first) = sets[&set].iter().find(|c| src.admits(c))
                     {
@@ -1285,7 +1309,7 @@ fn DialogView(
                 return;
             };
             spawn_local(async move {
-                if let Ok(list) = get_choices(set).await {
+                if let Ok(list) = get_choices(set, None).await {
                     choices.try_update(|m| m.insert(set, list));
                 }
                 // Both are no-ops once this dialog has closed.

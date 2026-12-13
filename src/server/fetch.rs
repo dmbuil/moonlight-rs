@@ -2763,6 +2763,18 @@ pub async fn admin_instances(os: &AsyncOpenStack, since: Option<&str>) -> R<Time
     ))
 }
 
+/// The instances on `host`, of every project (*Evacuate Host*, *Migrate Host*). Admins only.
+pub async fn host_instances(os: &AsyncOpenStack, host: &str) -> R<Vec<Choice>> {
+    let raw = list_where!(
+        os,
+        openstack_sdk::api::compute::v2::server::list_detailed_21,
+        "servers on a host",
+        |b| b.all_tenants("true").host(host)
+    )
+    .await?;
+    Ok(mapping::host_instance_choices(&raw, host))
+}
+
 /// Nova's `changes-since` for *Show deleted* (`paging::deleted_since`), decided by the
 /// token's roles and `[ui] deleted_instances_days`, never by the browser; `None` when the list
 /// is as usual. Before `config::init` (unit tests) the default window.
@@ -4804,6 +4816,8 @@ pub async fn choices(os: &AsyncOpenStack, project_id: &str, set: ChoiceSet) -> R
             .await?,
             "network",
         ),
+        // Needs the host: answered by `api::get_choices` ([`host_instances`]).
+        ChoiceSet::HostInstances => Vec::new(),
         ChoiceSet::ComputeHosts | ChoiceSet::AllComputeHosts => mapping::compute_host_choices(
             &get_list!(
                 os,

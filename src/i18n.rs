@@ -527,6 +527,15 @@ translations! {
     NewHost => "New Host", "Nuevo host";
     NewHostHelp => "Empty: the scheduler picks one.", "Vacío: el planificador elige uno.";
     BlockMigration => "Block Migration", "Migración de bloques";
+    EvacuateHost => "Evacuate Host", "Evacuar host";
+    MigrateHost => "Migrate Host", "Migrar host";
+    SchedulerChooses => "Scheduler's choice", "La que elija el planificador";
+    EvacuateHostIntro => "Rebuilds these instances on other hosts. The host must really be down: an instance left running on it can corrupt its disks.", "Reconstruye estas instancias en otros hosts. El host debe estar realmente caído: una instancia que siga funcionando en él puede corromper sus discos.";
+    MigrateHostIntro => "Moves these instances off the disabled host, one request each.", "Saca estas instancias del host deshabilitado, con una petición por cada una.";
+    MigrationType => "Migration Type", "Tipo de migración";
+    LiveMigration => "Live", "En caliente";
+    ColdMigration => "Cold", "En frío";
+    MigrationTypeHelp => "Live moves stopped instances cold; a cold move must then be confirmed.", "En caliente mueve en frío las paradas; una migración en frío debe confirmarse.";
     UpdateVolumeStatus => "Update Volume Status", "Actualizar estado del volumen";
     CreateVolumeType => "Create Volume Type", "Crear tipo de volumen";
     EditVolumeType => "Edit Volume Type", "Editar tipo de volumen";

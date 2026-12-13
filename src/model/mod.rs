@@ -413,6 +413,8 @@ pub mod needs {
     /// *Enable* / *Disable Service* on Hypervisors › Compute Host: service
     /// UUIDs in `PUT /os-services/{id}` arrived in compute 2.53.
     pub const SERVICE_TOGGLE: Requires = Requires::ComputeMv(2, 53);
+    /// *Evacuate Host*: `evacuate` with a scheduler-checked target (compute 2.29).
+    pub const EVACUATE: Requires = Requires::ComputeMv(2, 29);
     /// *Live Migrate Instance*: `block_migration: "auto"` and scheduler-checked
     /// target hosts (compute 2.30).
     pub const LIVE_MIGRATE: Requires = Requires::ComputeMv(2, 30);

@@ -337,9 +337,165 @@ pub fn aggregate_items(lang: Lang, a: &AggregateRow) -> Vec<MenuItem> {
     items
 }
 
-/// Hypervisors › Compute Host's row menu, Horizon's: *Disable Service* (with a
-/// reason) or *Enable Service*. Needs the service's UUID (compute 2.53).
+/// Hypervisors › Compute Host's row menu, Horizon's: *Disable Service* (with a reason) or
+/// *Enable Service* (they need the service's UUID, compute 2.53), then *Evacuate Host* for a
+/// `nova-compute` that is down and *Migrate Host* for a disabled one.
 pub fn compute_service_items(lang: Lang, s: &HostService) -> Vec<MenuItem> {
+    let mut items = service_toggle_items(lang, s);
+    if s.binary == "nova-compute" {
+        if !s.up && needs::EVACUATE.met(&caps()) {
+            items.push(evacuate_host_item(lang, &s.host));
+        }
+        if !s.enabled {
+            items.push(migrate_host_item(lang, &s.host));
+        }
+    }
+    items
+}
+
+/// The multi-select of a host's instances, all ticked.
+fn host_instances_field(lang: Lang, host: &str) -> Field {
+    Field::multi(
+        "instances",
+        t(lang, K::Instances),
+        Source::Of(ChoiceSet::HostInstances, host.to_string()),
+    )
+    .all_picked()
+    .required()
+}
+
+/// The ticked instances as `(id, status, name)` (see [`host_instance_value`]).
+fn picked_instances(v: &Values, lang: Lang) -> Result<Vec<(String, String, String)>, String> {
+    let list = req(v, "instances", K::Instances, lang)?;
+    Ok(list
+        .split(',')
+        .filter_map(|x| {
+            let mut p = x.splitn(3, '/');
+            Some((p.next()?.to_string(), p.next()?.to_string(), p.next()?.to_string()))
+        })
+        .collect())
+}
+
+/// A target among the other enabled, up hosts; empty lets the scheduler choose.
+fn target_host_field(lang: Lang, from: &str) -> Field {
+    Field::select(
+        "host",
+        t(lang, K::NewHost),
+        Source::Except(ChoiceSet::ComputeHosts, from.to_string()),
+    )
+    .empty_label(t(lang, K::SchedulerChooses))
+    .searchable()
+}
+
+/// A whole-host dialog: destructive, with the host named, one action per instance.
+fn host_dialog(
+    lang: Lang,
+    title: K,
+    host: &str,
+    fields: Vec<Field>,
+    build: impl Fn(&Values) -> Result<OsAction, String> + Send + Sync + 'static,
+) -> Dialog {
+    let mut d = Dialog::form(t(lang, title), t(lang, title), fields, build);
+    d.selection = vec![host.to_string()];
+    d.danger = true;
+    d
+}
+
+/// *Evacuate Host*: rebuild the instances of a host that is down on other hosts.
+fn evacuate_host_item(lang: Lang, host: &str) -> MenuItem {
+    let host = host.to_string();
+    MenuItem::danger(t(lang, K::EvacuateHost), move || {
+        let fields = vec![host_instances_field(lang, &host), target_host_field(lang, &host)];
+        let mut d = host_dialog(lang, K::EvacuateHost, &host, fields, move |v| {
+            let target = v.opt("host");
+            Ok(OsAction::Batch(
+                picked_instances(v, lang)?
+                    .into_iter()
+                    .map(|(id, _, name)| {
+                        let host = target.clone();
+                        (name, OsAction::ServerEvacuate { id, host })
+                    })
+                    .collect(),
+            ))
+        });
+        d.intro = vec![t(lang, K::EvacuateHostIntro).into()];
+        d
+    })
+}
+
+/// *Migrate Host*: empty a disabled host, live (compute 2.30) or cold. In a live migration the
+/// instances that are stopped are migrated cold, as Nova only live-migrates running ones.
+fn migrate_host_item(lang: Lang, host: &str) -> MenuItem {
+    let host = host.to_string();
+    MenuItem::danger(t(lang, K::MigrateHost), move || {
+        let caps = caps();
+        let (live_ok, cold_host) = (needs::LIVE_MIGRATE.met(&caps), needs::MIGRATE_HOST.met(&caps));
+        let mut fields = vec![host_instances_field(lang, &host)];
+        if live_ok {
+            let types = options(&[("live", K::LiveMigration), ("cold", K::ColdMigration)], lang);
+            fields.push(
+                Field::select("type", t(lang, K::MigrationType), types)
+                    .value("live")
+                    .help(t(lang, K::MigrationTypeHelp)),
+            );
+        }
+        let target = target_host_field(lang, &host);
+        // A chosen host for a cold migration needs 2.56.
+        fields.push(if cold_host || !live_ok {
+            target
+        } else {
+            target.when("type", "live")
+        });
+        if live_ok {
+            let block = options(
+                &[("auto", K::BlockMigrationAuto), ("true", K::Yes), ("false", K::No)],
+                lang,
+            );
+            fields.push(
+                Field::select("block", t(lang, K::BlockMigration), block)
+                    .value("auto")
+                    .when("type", "live"),
+            );
+        }
+        if !cold_host && !live_ok {
+            fields.retain(|f| f.name != "host");
+        }
+        let mut d = host_dialog(lang, K::MigrateHost, &host, fields, move |v| {
+            let live = v.get("type") == "live";
+            let target = v.opt("host");
+            let block_migration = match v.get("block").as_str() {
+                "true" => Some(true),
+                "false" => Some(false),
+                _ => None,
+            };
+            Ok(OsAction::Batch(
+                picked_instances(v, lang)?
+                    .into_iter()
+                    .map(|(id, status, name)| {
+                        let action = if live && status != "SHUTOFF" {
+                            OsAction::ServerLiveMigrate {
+                                id,
+                                host: target.clone(),
+                                block_migration,
+                            }
+                        } else {
+                            OsAction::ServerMigrate {
+                                id,
+                                host: target.clone().filter(|_| cold_host),
+                            }
+                        };
+                        (name, action)
+                    })
+                    .collect(),
+            ))
+        });
+        d.intro = vec![t(lang, K::MigrateHostIntro).into()];
+        d
+    })
+}
+
+/// *Disable Service* or *Enable Service*, for a service with a UUID on compute 2.53.
+fn service_toggle_items(lang: Lang, s: &HostService) -> Vec<MenuItem> {
     if s.id.is_empty() || !needs::SERVICE_TOGGLE.met(&caps()) {
         return Vec::new();
     }
@@ -402,7 +558,8 @@ fn migrate_item(lang: Lang, id: &str, name: &str, from: &str) -> MenuItem {
                     t(lang, K::NewHost),
                     Source::Except(ChoiceSet::ComputeHosts, from.clone()),
                 )
-                .help(t(lang, K::NewHostHelp)),
+                .help(t(lang, K::NewHostHelp))
+                .searchable(),
             ],
             move |v| {
                 Ok(OsAction::ServerMigrate {
@@ -435,7 +592,8 @@ fn live_migrate_item(lang: Lang, id: &str, name: &str, from: &str) -> MenuItem {
                     t(lang, K::NewHost),
                     Source::Except(ChoiceSet::ComputeHosts, from.clone()),
                 )
-                .help(t(lang, K::NewHostHelp)),
+                .help(t(lang, K::NewHostHelp))
+                .searchable(),
                 Field::select("block", t(lang, K::BlockMigration), block).value("auto"),
             ],
             move |v| {
@@ -572,6 +730,97 @@ mod tests {
     use super::super::testing::*;
     use super::*;
     use crate::components::dialog::Kind;
+
+    /// The dialog behind the entry named `label`.
+    fn item_dialog(items: &[MenuItem], label: &str) -> Dialog {
+        match &items.iter().find(|i| i.label == label).expect(label).kind {
+            crate::components::dialog::ItemKind::Dialog(f) => f(),
+            _ => panic!("{label}: not a dialog"),
+        }
+    }
+
+    #[test]
+    fn a_whole_host_is_offered_evacuation_when_down_and_migration_when_disabled() {
+        let svc = |enabled, up| HostService {
+            id: "u1".into(),
+            binary: "nova-compute".into(),
+            host: "c1".into(),
+            zone: None,
+            enabled,
+            up,
+            updated_at: None,
+            disabled_reason: None,
+        };
+        let labels = |s: &HostService| {
+            compute_service_items(Lang::EnUs, s)
+                .iter()
+                .map(|i| i.label.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(labels(&svc(true, true)), ["Disable Service"]);
+        assert_eq!(labels(&svc(false, true)), ["Enable Service", "Migrate Host"]);
+        assert_eq!(labels(&svc(true, false)), ["Disable Service", "Evacuate Host"]);
+        assert_eq!(
+            labels(&svc(false, false)),
+            ["Enable Service", "Evacuate Host", "Migrate Host"]
+        );
+    }
+
+    #[test]
+    fn host_dialogs_send_one_action_per_picked_instance() {
+        let svc = HostService {
+            id: "u1".into(),
+            binary: "nova-compute".into(),
+            host: "c1".into(),
+            zone: None,
+            enabled: false,
+            up: false,
+            updated_at: None,
+            disabled_reason: None,
+        };
+        let items = compute_service_items(Lang::EnUs, &svc);
+        let picked = "a/ACTIVE/web,b/SHUTOFF/db";
+
+        let d = item_dialog(&items, "Evacuate Host");
+        assert!(d.danger);
+        assert_eq!(d.selection, ["c1"]);
+        let action = (d.build)(&vals(&[("instances", picked), ("host", "c2")])).unwrap();
+        let evacuate = |id: &str| OsAction::ServerEvacuate {
+            id: id.into(),
+            host: Some("c2".into()),
+        };
+        assert_eq!(
+            action,
+            OsAction::Batch(vec![("web".into(), evacuate("a")), ("db".into(), evacuate("b"))])
+        );
+        assert!((d.build)(&vals(&[("instances", "")])).is_err(), "nothing picked");
+
+        let d = item_dialog(&items, "Migrate Host");
+        let host = d.fields.iter().find(|f| f.name == "host").unwrap();
+        assert!(host.searchable, "a cloud has many hosts: New Host is filtered");
+        let action = (d.build)(&vals(&[("instances", picked), ("type", "live"), ("block", "auto")])).unwrap();
+        assert_eq!(
+            action,
+            OsAction::Batch(vec![
+                (
+                    "web".into(),
+                    OsAction::ServerLiveMigrate {
+                        id: "a".into(),
+                        host: None,
+                        block_migration: None,
+                    }
+                ),
+                // Stopped: Nova only live-migrates running instances.
+                (
+                    "db".into(),
+                    OsAction::ServerMigrate {
+                        id: "b".into(),
+                        host: None
+                    }
+                ),
+            ])
+        );
+    }
 
     #[test]
     fn flavor_and_aggregate_wizard_layout() {

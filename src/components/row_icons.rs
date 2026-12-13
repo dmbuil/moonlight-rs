@@ -62,6 +62,8 @@ const ICONS: &[(Icon, &[K])] = &[
             K::UpdateSnapshotStatus,
             K::RestoreBackup,
             K::ChangeStackTemplate,
+            K::EvacuateHost,
+            K::MigrateHost,
         ],
     ),
     (GROUP, &[K::ManageMembers]),

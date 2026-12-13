@@ -579,6 +579,10 @@ pub enum OsAction {
         host: Option<String>,
         block_migration: Option<bool>,
     },
+    /// *Evacuate Host*, one instance: `evacuate` at compute 2.29, so Nova checks a chosen
+    /// `host` with the scheduler and leaves a running instance running (2.95 would leave it
+    /// stopped). `host: None` lets the scheduler pick. Nova refuses it while the source is up.
+    ServerEvacuate { id: String, host: Option<String> },
     /// *Reset State*: `os-resetState` to one of [`SERVER_RESET_STATES`]; changes only Nova's
     /// record (and clears the task state), not the hypervisor.
     ServerResetState { id: String, state: String },
@@ -1409,6 +1413,7 @@ impl OsAction {
             | OsAction::NetworkRemoveDhcpAgent { .. }
             | OsAction::ServerMigrate { .. }
             | OsAction::ServerLiveMigrate { .. }
+            | OsAction::ServerEvacuate { .. }
             | OsAction::ServerResetState { .. }
             | OsAction::ServerForceDelete { .. }
             | OsAction::VolumeResetStatus { .. }

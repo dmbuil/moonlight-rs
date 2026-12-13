@@ -715,6 +715,7 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
         ServerMigrate { id, host } => admin::server_migrate(x, id, host).await?,
         ServerResetState { id, state } => admin::server_reset_state(x, id, state).await?,
         ServerForceDelete { id } => admin::server_force_delete(x, id).await?,
+        ServerEvacuate { id, host } => admin::server_evacuate(x, id, host).await?,
         ServerLiveMigrate {
             id,
             host,
