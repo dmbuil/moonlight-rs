@@ -7,7 +7,7 @@ use leptos_meta::Title;
 use leptos_router::hooks::use_params_map;
 
 use super::instances::IpList;
-use super::lists::{admin_state, link};
+use super::lists::{admin_state, link, power_state_pill};
 use crate::api::{get_instance, run_instance_console, run_instance_log};
 use crate::components::dialog::{RequestList, RowActions, data_version, prefs};
 use crate::components::ops;
@@ -16,7 +16,7 @@ use crate::components::widgets::{
     AzPill, Busy, Copyable, LockIcon, Pill, Skeleton, Tone, age_since, dash, is_busy, poll_while_busy, render,
     short_time,
 };
-use crate::i18n::{K, bytes, power_state, server_status, task_state, use_i18n};
+use crate::i18n::{K, bytes, server_status, task_state, use_i18n};
 use crate::model::{Address, AppError, ConsoleReply, Instance, InstanceDetail};
 
 /// The page's tabs, in Horizon's order.
@@ -316,7 +316,7 @@ fn overview(d: InstanceDetail) -> impl IntoView {
                     <Row label=K::Description>{dash(d.description.clone())}</Row>
                     <Row label=K::Project><Copyable value=d.project_id.clone() mono=true/></Row>
                     <Row label=K::Status>{move || server_status(i18n.lang(), &status)}</Row>
-                    <Row label=K::PowerState>{move || power_state(i18n.lang(), power)}</Row>
+                    <Row label=K::PowerState>{move || power_state_pill(i18n.lang(), power)}</Row>
                     <Row label=K::Task>{move || dash(d.base.task_state.as_deref().map(|t| task_state(i18n.lang(), t)))}</Row>
                     <Row label=K::Locked>{move || i18n.t(if d.locked { K::Yes } else { K::No })}</Row>
                     <Row label=K::AvailabilityZone><AzPill name=d.base.availability_zone.clone()/></Row>

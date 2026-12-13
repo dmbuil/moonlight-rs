@@ -18,7 +18,7 @@ use crate::components::widgets::{
     poll_while_busy, render, short_time, snapshot_busy, volume_busy,
 };
 use crate::i18n::{
-    K, Lang, bytes, image_visibility, key_manager_term, resource_status, server_group_policy, t, use_i18n,
+    K, Lang, bytes, image_visibility, key_manager_term, power_state, resource_status, server_group_policy, t, use_i18n,
 };
 use crate::model::*;
 use crate::pages::details::{Card, Kv};
@@ -158,6 +158,31 @@ fn yes_no(l: Lang, b: bool) -> &'static str {
 /// A resource status (Cinder, Neutron, Glance…) as a coloured pill with its translated label.
 pub fn status_pill(status: &str, l: Lang) -> AnyView {
     view! { <Pill tone=Tone::resource(status) label=resource_status(l, status)/> }.into_any()
+}
+
+/// Neutron's `admin_state_up` as a pill: the words of [`admin_state`], in the status pill's style.
+pub fn admin_state_pill(l: Lang, up: bool) -> AnyView {
+    view! { <Pill tone=admin_tone(up) label=admin_state(l, up)/> }.into_any()
+}
+
+fn admin_tone(up: bool) -> Tone {
+    if up { Tone::Ok } else { Tone::Off }
+}
+
+/// Nova's `power_state` as a pill.
+pub fn power_state_pill(l: Lang, state: i64) -> AnyView {
+    view! { <Pill tone=power_tone(state) label=power_state(l, state)/> }.into_any()
+}
+
+/// The colours `Tone::server` gives the matching server statuses: running, paused and
+/// suspended, crashed; shut down and no state read as off.
+fn power_tone(state: i64) -> Tone {
+    match state {
+        1 => Tone::Ok,
+        3 | 7 => Tone::Info,
+        6 => Tone::Err,
+        _ => Tone::Off,
+    }
 }
 
 /// The status pill, with the busy bar beside it while the resource changes
@@ -657,7 +682,7 @@ list_page!(
         col(K::Shared, |n: &NetworkRow, l| yes_no(l, n.shared)),
         col(K::External, |n: &NetworkRow, l| yes_no(l, n.external)).sort_num(|n| n.external as i64),
         col(K::Status, |n: &NetworkRow, l| status_pill(&n.status, l)),
-        col(K::AdminState, |n: &NetworkRow, l| admin_state(l, n.admin_up)),
+        col(K::AdminState, |n: &NetworkRow, l| admin_state_pill(l, n.admin_up)),
         col(
             K::AvailabilityZone,
             |n: &NetworkRow, _| view! { <AzPills names=n.availability_zones.clone()/> }
@@ -682,7 +707,7 @@ paged_page!(
         .sort_text(|r| r.name.clone()),
         col(K::Status, |r: &RouterRow, l| status_pill(&r.status, l)),
         col(K::ExternalNetwork, |r: &RouterRow, _| dash(r.external_network.clone())),
-        col(K::AdminState, |r: &RouterRow, l| admin_state(l, r.admin_up)),
+        col(K::AdminState, |r: &RouterRow, l| admin_state_pill(l, r.admin_up)),
         col(
             K::AvailabilityZone,
             |r: &RouterRow, _| view! { <AzPills names=r.availability_zones.clone()/> }
@@ -1250,6 +1275,16 @@ pub fn ApiAccessPage() -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn admin_and_power_states_take_the_status_colours() {
+        assert_eq!([true, false].map(|up| admin_tone(up).key()), ["ok", "off"]);
+        // NOSTATE, RUNNING, PAUSED, SHUTDOWN, CRASHED, SUSPENDED
+        assert_eq!(
+            [0, 1, 3, 4, 6, 7].map(|s| power_tone(s).key()),
+            ["off", "ok", "info", "off", "err", "info"]
+        );
+    }
 
     fn network(owned: bool) -> NetworkRow {
         NetworkRow {

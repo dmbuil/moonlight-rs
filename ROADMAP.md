@@ -177,6 +177,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 162 | ✅ Security group rules: rule templates and other IP protocols | — | S | — |
 | 163 | ✅ *Launch Instance*: create or import a key pair inside the wizard | — | M | 7, 51 |
 | 164 | Small fields Horizon has and Moonlight lacks (description, bootable, MTU, DNS, disk) | P2 | M | — |
+| 165 | ✅ Pills for *Power State* (instances) and *Admin State* (networks, routers) | — | XS | — |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -215,7 +216,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
 150, 151, 155, 79, 158, 159, 157, 156, 160, 161, 162,
-163, 154**.
+163, 154, 165**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10803,6 +10804,39 @@ key is shown once, with its download, before the wizard goes on.
   *Allocate IP* too if Horizon's has them.
 - Not included: *Key Type* (SSH / X509) on *Create Key Pair*. Item 51 kept it SSH-only by the
   user's choice; reopen only if the user reverses that.
+
+## 165. ✅ Pills for instance power state and network and router admin state
+
+> ✅ **Done** (2026-12-13). `power_state_pill` and `admin_state_pill` (`pages/lists.rs`, tones in
+> `power_tone` / `admin_tone` with a unit test) replace the text in the Instances, Networks and
+> Routers lists of Project and Admin and on their detail pages; ports, trunks, load balancers and
+> firewall groups stay as text. Both clippy and doc runs clean, 756 tests pass. **Browser** (test
+> cloud, member project): *Running* and *UP* pills in the three Project lists and on the network
+> and router pages, *Running* on an instance's page; no write. Later, as admin,
+> Admin › Instances showed them too. **Not seen:** Admin's Networks and Routers, and any tone
+> but `ok`, as every row shown was running or up.
+
+**Goal.** In the Instances, Networks and Routers lists, *Status* is a coloured pill while the
+column beside it is plain text: *Power State* on instances, *Admin State* on networks and routers.
+Show those two as pills in the same style as *Status* (dot and translated word), so a stopped
+instance or a disabled network stands out. Horizon shows plain text.
+
+**Implementation.** Both columns use `widgets::Pill`; no new CSS, no new requests, no writes.
+
+- A `power_state_pill` and an `admin_state_pill` beside `status_pill` (`pages/lists.rs`), keeping
+  the current words (`i18n::power_state`, `K::AdminUp` / `K::AdminDown`).
+- Tones, following `Tone::server`: *Running* `Ok`; *Shut Down* and *No State* `Off`; *Paused* and
+  *Suspended* `Info`; *Crashed* `Err`. Admin state: *UP* `Ok`, *DOWN* `Off`.
+- Instances: the column in `pages/instances.rs` (Project) and `pages/admin.rs` (Admin), and the
+  *Power State* row of `pages/instance_detail.rs`.
+- Networks and routers: the columns in `pages/lists.rs` and `pages/admin.rs`, and the *Overview*
+  card of each detail page (`pages/details.rs`).
+- Leave `admin_state` (text) for the other users: ports, trunks, load balancers and firewall
+  groups. A pure function from value to tone takes the unit test.
+
+**Open question.** "Admin statuses" is read here as these state columns, in both the Project and the
+Admin lists. Ports, trunks, load balancers and firewall groups also have *Admin State* and are left
+as text unless the user asks.
 
 ## Also pending (from the PoC)
 

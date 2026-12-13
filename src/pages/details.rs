@@ -9,7 +9,7 @@ use leptos_router::components::A;
 use leptos_router::hooks::use_params_map;
 
 use super::admin::{age_or_dash, enabled, up_pill};
-use super::lists::{admin_state, attachments, link, moving_status, status_pill};
+use super::lists::{admin_state, admin_state_pill, attachments, link, moving_status, status_pill};
 use crate::api::*;
 use crate::components::dialog::{BulkButton, CreateButton, MenuItem, RowActions, caps, data_version};
 use crate::components::ops;
@@ -317,7 +317,7 @@ fn network_overview(d: NetworkDetail) -> impl IntoView {
                 <Kv label=K::Description>{dash(d.description.clone())}</Kv>
                 <Kv label=K::Project><Copyable value=d.project_id.clone() mono=true/></Kv>
                 <Kv label=K::Status>{move || status_pill(&status, i18n.lang())}</Kv>
-                <Kv label=K::AdminState>{move || admin_state(i18n.lang(), d.row.admin_up)}</Kv>
+                <Kv label=K::AdminState>{move || admin_state_pill(i18n.lang(), d.row.admin_up)}</Kv>
                 <Kv label=K::Shared>{move || yes_no(i18n.lang(), d.row.shared)}</Kv>
                 <Kv label=K::External>{move || yes_no(i18n.lang(), d.row.external)}</Kv>
                 {provider}
@@ -630,7 +630,7 @@ fn router_overview(d: RouterDetail) -> impl IntoView {
                 <Kv label=K::Description>{dash(d.description.clone())}</Kv>
                 <Kv label=K::Project><Copyable value=d.project_id.clone() mono=true/></Kv>
                 <Kv label=K::Status>{move || status_pill(&status, i18n.lang())}</Kv>
-                <Kv label=K::AdminState>{move || admin_state(i18n.lang(), d.row.admin_up)}</Kv>
+                <Kv label=K::AdminState>{move || admin_state_pill(i18n.lang(), d.row.admin_up)}</Kv>
                 <Kv label=K::AvailabilityZone>{dash(Some(d.row.availability_zones.join(", ")))}</Kv>
             </Card>
             <Card title=K::ExternalNetwork>

@@ -19,8 +19,9 @@ use crate::components::widgets::{
     AzPill, Busy, FlavorPopover, LockIcon, PageHeader, Pill, Skeleton, Tone, age_cell_since, dash, is_busy,
     poll_while_busy, render,
 };
-use crate::i18n::{K, Lang, power_state, server_status, t, task_state, use_i18n};
+use crate::i18n::{K, Lang, server_status, t, task_state, use_i18n};
 use crate::model::{Address, BOOT_IMAGE_CHUNK, Instance, ListScope, OsAction, PagedList};
+use crate::pages::lists::power_state_pill;
 
 /// An instance's addresses, one per line, each floating IP tagged *Floating*; `-` for none.
 /// Shared by Project › Instances, Admin › Instances and the instance's *Overview*.
@@ -236,7 +237,7 @@ pub fn InstancesPage() -> impl IntoView {
         )
         .sort_text(|i| i.availability_zone.clone().unwrap_or_default()),
         col(K::Task, |i: &Instance, l| task_cell(i, l)).sort_text(|i| i.task_state.clone().unwrap_or_default()),
-        col(K::PowerState, |i: &Instance, l| power_state(l, i.power_state)).sort_num(|i| i.power_state),
+        col(K::PowerState, |i: &Instance, l| power_state_pill(l, i.power_state)).sort_num(|i| i.power_state),
         col(K::Age, |i: &Instance, l| age_cell_since(l, &i.created)).sort_text(|i| i.created.clone()),
         col(K::Actions, |i: &Instance, l| {
             view! { <RowActions items=ops::instance_items(l, i)/> }

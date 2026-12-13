@@ -30,12 +30,12 @@ use crate::components::widgets::{
 use crate::components::widgets::{FlavorPopover, SpecsPopover};
 use crate::i18n::decimal;
 use crate::i18n::{K, Lang, t, use_i18n};
-use crate::i18n::{image_visibility, power_state, server_status};
+use crate::i18n::{image_visibility, server_status};
 use crate::model::needs;
 use crate::model::*;
 use crate::pages::details::yes_no;
 use crate::pages::instances::{BootImages, IpList, late_image_cell, load_boot_images, task_cell};
-use crate::pages::lists::{admin_state, late_attachments, link, status_pill};
+use crate::pages::lists::{admin_state, admin_state_pill, late_attachments, link, power_state_pill, status_pill};
 use crate::pages::overview::{Donut, UsageTotals, fmt_amount, period_form};
 use leptos_router::components::A;
 use leptos_router::hooks::use_query_map;
@@ -309,7 +309,7 @@ fn admin_instance_columns(boot: BootImages) -> Vec<Col<Owned<Instance>>> {
         lift(col(K::Flavor, |i: &Instance, _| view! { <FlavorPopover flavor=i.flavor.clone() key=i.id.clone()/> }).sort_text(|i| i.flavor_name.clone())),
         lift(col(K::Status, |i: &Instance, l| view! { <Pill tone=Tone::server(&i.status) label=server_status(l, &i.status)/> }).sort_text(|i| i.status.clone())),
         lift(col(K::Task, |i: &Instance, l| task_cell(i, l))),
-        lift(col(K::PowerState, |i: &Instance, l| power_state(l, i.power_state)).sort_num(|i| i.power_state)),
+        lift(col(K::PowerState, |i: &Instance, l| power_state_pill(l, i.power_state)).sort_num(|i| i.power_state)),
         lift(col(K::Age, |i: &Instance, l| age_cell_since(l, &i.created)).sort_text(|i| i.created.clone())),
         col(K::Actions, |o: &Owned<Instance>, l| view! { <RowActions items=ops::admin_instance_items(l, &o.row, o.host.as_deref())/> }).class("actions"),
     ]
@@ -890,7 +890,7 @@ fn admin_network_columns() -> Vec<Col<Owned<NetworkRow>>> {
         lift(col(K::Shared, |n: &NetworkRow, l| yes_no(l, n.shared))),
         lift(col(K::External, |n: &NetworkRow, l| yes_no(l, n.external)).sort_num(|n| n.external as i64)),
         lift(col(K::Status, |n: &NetworkRow, l| status_pill(&n.status, l))),
-        lift(col(K::AdminState, |n: &NetworkRow, l| admin_state(l, n.admin_up))),
+        lift(col(K::AdminState, |n: &NetworkRow, l| admin_state_pill(l, n.admin_up))),
         lift(col(
             K::AvailabilityZone,
             |n: &NetworkRow, _| view! { <AzPills names=n.availability_zones.clone()/> },
@@ -990,7 +990,7 @@ fn admin_router_columns() -> Vec<Col<Owned<RouterRow>>> {
             K::AvailabilityZone,
             |r: &RouterRow, _| view! { <AzPills names=r.availability_zones.clone()/> },
         )),
-        lift(col(K::AdminState, |r: &RouterRow, l| admin_state(l, r.admin_up))),
+        lift(col(K::AdminState, |r: &RouterRow, l| admin_state_pill(l, r.admin_up))),
     ];
     cols.push(
         col(

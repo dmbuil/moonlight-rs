@@ -6,6 +6,12 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.35] - 2026-12-13
+
+### Changed
+
+- *Power State* of instances and *Admin State* of networks and routers show as pills [165].
+
 ## [1.0.34] - 2026-12-13
 
 ### Added
