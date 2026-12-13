@@ -173,6 +173,10 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 158 | ✅ Alarms: recreate on edit, for Aodh without the fix for bug #2173654 | — | S | 79 |
 | 159 | ✅ Prometheus alarms: a *Query wizard* beside the raw PromQL editor ([#42]) | — | M | 79 |
 | 160 | ✅ *Add Interface* to a router by an existing port, as a second option beside the subnet | — | S | 138 |
+| 161 | ✅ *Edit Subnet*: gateway, allocation pools and host routes | — | S | — |
+| 162 | ✅ Security group rules: rule templates and other IP protocols | — | S | — |
+| 163 | ✅ *Launch Instance*: create or import a key pair inside the wizard | — | M | 7, 51 |
+| 164 | Small fields Horizon has and Moonlight lacks (description, bootable, MTU, DNS, disk) | P2 | M | — |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -210,7 +214,8 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 85, 86, 87, 88, 89, 92, 96, 98, 99, 100, 101, 104, 105, 106, 107, 109, 110, 111, 58, 112, 113,
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
-150, 151, 155, 79, 158, 159, 157, 156, 160**.
+150, 151, 155, 79, 158, 159, 157, 156, 160, 161, 162,
+163**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10662,6 +10667,129 @@ and dark and an empty port list.
 - Admins: only the project's ports, as `FreePorts`, or every project's under *Admin › Routers*.
 - Whether *Network › Ports* should get the reverse action (*Attach to router* from a port's
   menu); not in this item.
+
+## 161. *Edit Subnet*: gateway, allocation pools and host routes
+
+> ✅ **Done.** `components/ops/networks.rs::edit_subnet_dialog`, filled from `SubnetRow` (pools and
+> routes are now `(a, b)` pairs, formatted by the detail page). The name, DHCP and DNS servers are
+> always sent; `gateway_ip` (`Some("")` = `null`), `allocation_pools` and `host_routes` only when
+> edited, and an emptied box sends `[]`. A gateway left enabled needs an address. Dry-run tests
+> assert the exact `PUT` bodies and refuse a bad pool or route. `SubnetUpdate` had no CLI
+> equivalent before and still has none.
+>
+> Checked in the browser on the test cloud (dialog opened and filled, nothing sent). **Not tried:**
+> a real update, so Neutron's answer to a new gateway or emptied lists is unverified.
+
+**Goal.** *Edit Subnet* changes only the name, *Enable DHCP* and the DNS servers. Horizon's also
+changes the gateway IP (or disables the gateway), the allocation pools and the host routes, which
+today need the CLI. Offer all of them, filled with the subnet's current values, on the row menu and
+on the subnet detail page. Network address and IP version stay fixed, as in Neutron.
+
+**Implementation.**
+
+- `OsAction::SubnetUpdate` (`model/action.rs`) gains `gateway_ip` (`None` = unchanged, `Some("")` =
+  no gateway, as in `SubnetSpec`), `allocation_pools` and `host_routes`. Send only what changed, or
+  always send the two lists as the DNS servers are today (an empty list clears them): decide per
+  field, since Neutron refuses to change a gateway whose address a port is using.
+- `server/actions/network.rs`: `network::v2::subnet::set` has `gateway_ip`, `allocation_pools` and
+  `host_routes`. Reuse `create_subnet`'s gateway handling and `model::validate_route`.
+- `components/ops/networks.rs::subnet_menu`: the dialog gets *Gateway IP*, *Disable Gateway*,
+  *Allocation Pools* and *Host Routes*, parsed as `subnet_spec` does. `SubnetRow` must carry the
+  current values; check what `mapping` already reads.
+- Tests: exact `PUT` bodies (gateway changed, gateway removed, lists cleared, nothing but the
+  name), bad pool or route refused.
+- Out of scope: *Edit* on the *Subnets* tab of another project's network (admin), a separate row in
+  `FEATURES.md`.
+
+## 162. Security group rules: rule templates and other IP protocols
+
+> ✅ **Done.** `components/ops/security_groups.rs`: a *Rule* select, *Custom* first, then Horizon's
+> 17 default templates (its *DNS* is TCP 53), a fixed list, not a setting. A template sends its
+> protocol and ports and hides those fields; *Direction* stays the user's choice. *Custom* adds
+> *Other*, a number 0-255 or a protocol name Neutron knows; ports are refused for a protocol
+> without them. `OsAction::RuleCreate` and the server are unchanged. Tests cover the templates, the
+> accepted names and numbers, and the port check.
+>
+> Checked in the browser on the test cloud (nothing sent). **Not tried:** creating a rule.
+
+**Goal.** *Add Rule* asks for direction, ether type, protocol (TCP, UDP, ICMP or any) and ports.
+Horizon's also has (1) a *Rule* list of templates (*SSH*, *HTTP*, *HTTPS*, *RDP*, *DNS*, *All
+TCP*, *All UDP*, *All ICMP*, and the *Custom* ones) that fill protocol, ports and direction, and
+(2) *Other Protocol*, an IP protocol number or name (VRRP = 112, ESP, GRE), which Moonlight can't
+create at all.
+
+**Implementation.**
+
+- `components/ops/security_groups.rs::add_rule_dialog`: a *Rule* select, first option *Custom*
+  (today's form), the others hiding protocol and ports (`Field.when`); the submit closure turns a
+  template into the `RuleSpec`, so `OsAction::RuleCreate` and the server stay as they are. Keep
+  the template table pure and test it.
+- Protocol: add *Other* to the select with a text field shown for it. `create_rule` passes
+  `protocol` through as a string already; check in the dialog that it is 0-255 or a name Neutron
+  knows, and that ports are not sent with a protocol that has none.
+- Horizon reads its template list from `SECURITY_GROUP_RULES`. Open question: fixed list, or a
+  `moonlight.conf` setting (then `CONFIGURATION.md` and `moonlight.conf.example`). Proposal: fixed.
+- Fix `add_rule_dialog`'s doc comment if it still says Moonlight has no templates.
+- Out of scope: separate *ICMP Type* / *Code* fields (they share the port fields; the user's
+  choice to keep the port fields visible stands).
+
+## 163. *Launch Instance*: create or import a key pair inside the wizard
+
+> ✅ **Done.** `Field::creator(label, dialog)` puts buttons over a picking field; the dialog opens
+> over the current one (`Dialogs.over`), which stays mounted and `inert`, so the wizard keeps its
+> values. After a real write, `OsAction::created_choice` names the set to read again and the value
+> to pick; in dry-run the result says nothing was created. The *Key Pair* step, also from *Launch*
+> on an image, volume or snapshot, has *Create Key Pair* and *Import Public Key*. The private key
+> download is the usual result dialog, over the wizard.
+>
+> Checked in the browser on the test cloud with `run_action` answered by a script in the page, so
+> no key pair was created: dry-run note, new name picked, step and instance name kept, Escape
+> closing only the top dialog, 390px. **Not tried:** a real creation and its key download.
+
+**Goal.** The *Key Pair* step only picks an existing key pair. Horizon's has *Create Key Pair* and
+*Import Key Pair* there, so someone without a key doesn't have to leave the wizard and start again.
+The new key pair comes back selected, and the other steps keep their values. A generated private
+key is shown once, with its download, before the wizard goes on.
+
+**Implementation.**
+
+- `components/dialog.rs`: `Dialogs::open` replaces the open dialog, so opening
+  `generate_keypair_dialog` from the wizard would lose its values. The engine needs either a
+  dialog stacked over the current one or a sub-form inside the step; choose it first, as it is
+  most of the work.
+- Reuse `OsAction::KeyPairGenerate` / `KeyPairImport` and the result dialog's secret download
+  (`SecretKind::PrivateKey`); then refetch `ChoiceSet::KeyPairs` and select the new name.
+- `components/ops/instances.rs`: the two buttons on the `key_name` step, also for *Launch* from an
+  image, volume or snapshot.
+- Dry-run: nothing is created, so nothing new can be selected; say so instead of selecting it.
+- Tests: the step offers both, the chosen name survives, the wizard's other values are untouched.
+
+## 164. Small fields Horizon has and Moonlight lacks
+
+**Goal.** Add the fields that exist in Horizon's dialogs and not in Moonlight's:
+
+1. *Edit Instance*: *Description* (compute 2.19).
+2. *Edit Volume*: *Bootable*.
+3. Project *Create Network*: *MTU* (Admin's already has it).
+4. *Allocate IP To Project*: *DNS Domain* and *DNS Name*.
+5. *Resize Instance*: *Disk Partition*.
+6. *Rebuild Instance*: *Disk Partition* and *Description*.
+
+**Implementation.** One slice per resource; each field is optional in its `OsAction`
+(`#[serde(default)]`, `None` = not sent) with a dry-run test of the exact body.
+
+- Instance: `ServerUpdate`, `ServerResize`, `ServerRebuild` (`components/ops/instances.rs`,
+  `server/actions/compute.rs`). `rebuild_294` has `description` and `os_dcf_disk_config`,
+  `resize` has `os_dcf_disk_config`; reuse the launch wizard's *Automatic* / *Manual* choice.
+  Prefill the description and gate it by microversion.
+- Volume: `VolumeUpdate` (`components/ops/volumes.rs`, `server/actions/block_storage.rs`). Bootable
+  is a separate action, `volume::os_set_bootable`, sent only when the box changed.
+- Network: `NetworkCreate` gains `mtu`, as `AdminNetworkSpec::mtu`; gate it the same way.
+- Floating IP: `FloatingIpAllocate` (`components/ops/floating_ips.rs`), `dns_domain` and
+  `dns_name` of `floatingip::create`, shown under `needs::DNS` (`dns-integration`). Admin's
+  *Allocate IP* too if Horizon's has them.
+- Not included: *Key Type* (SSH / X509) on *Create Key Pair*. Item 51 kept it SSH-only by the
+  user's choice; reopen only if the user reverses that.
 
 ## Also pending (from the PoC)
 

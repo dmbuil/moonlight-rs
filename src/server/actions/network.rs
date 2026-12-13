@@ -326,26 +326,72 @@ pub(super) async fn network_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
     Ok(())
 }
 
+/// What *Edit Subnet* changed besides the fields it always sends; `None` = not sent.
+pub(super) struct SubnetChanges<'a> {
+    /// `Some("")` = no gateway.
+    pub gateway_ip: Option<&'a str>,
+    pub allocation_pools: Option<&'a [(String, String)]>,
+    pub host_routes: Option<&'a [(String, String)]>,
+}
+
 /// `OsAction::SubnetUpdate`: `PUT /v2.0/subnets/{id}`. The DNS servers are always sent, so an
-/// empty list clears them.
+/// empty list clears them; `changes` only when the user touched them.
 pub(super) async fn subnet_update(
     x: &mut Exec<'_>,
     id: &str,
     name: &str,
     enable_dhcp: &bool,
     dns_nameservers: &[String],
+    changes: SubnetChanges<'_>,
 ) -> R<()> {
     use openstack_sdk::api::network::v2::subnet::set as m;
     let dns: Vec<Cow<str>> = dns_nameservers
         .iter()
         .map(|d| Cow::from(d.trim().to_string()))
         .collect();
-    let body = m::SubnetBuilder::default()
-        .name(name.trim())
-        .enable_dhcp(*enable_dhcp)
-        .dns_nameservers(dns)
-        .build()
-        .map_err(build_err)?;
+    let mut b = m::SubnetBuilder::default();
+    b.name(name.trim()).enable_dhcp(*enable_dhcp).dns_nameservers(dns);
+    match changes.gateway_ip.map(str::trim) {
+        None => {}
+        Some("") => {
+            b.gateway_ip(None::<Cow<str>>); // an explicit `null` removes the gateway
+        }
+        Some(gw) => {
+            b.gateway_ip(Some(Cow::from(gw.to_string())));
+        }
+    }
+    if let Some(pools) = changes.allocation_pools {
+        let pools = pools
+            .iter()
+            .map(|(a, z)| {
+                let (a, z) = (a.trim(), z.trim());
+                if [a, z].iter().any(|ip| ip.parse::<std::net::IpAddr>().is_err()) {
+                    return Err(AppError::invalid(format!("not an allocation pool: {a},{z}")));
+                }
+                m::AllocationPoolsBuilder::default()
+                    .start(a.to_string())
+                    .end(z.to_string())
+                    .build()
+                    .map_err(build_err)
+            })
+            .collect::<R<Vec<_>>>()?;
+        b.allocation_pools(pools);
+    }
+    if let Some(routes) = changes.host_routes {
+        let routes = routes
+            .iter()
+            .map(|(dest, hop)| {
+                let (dest, hop) = crate::model::validate_route(dest, hop).map_err(AppError::invalid)?;
+                m::HostRoutesBuilder::default()
+                    .destination(dest)
+                    .nexthop(hop)
+                    .build()
+                    .map_err(build_err)
+            })
+            .collect::<R<Vec<_>>>()?;
+        b.host_routes(routes);
+    }
+    let body = b.build().map_err(build_err)?;
     x.send(m::Request::builder().id(id).subnet(body).build().map_err(build_err)?)
         .await?;
     Ok(())
@@ -1127,6 +1173,9 @@ mod tests {
             name: id("sub"),
             enable_dhcp: false,
             dns_nameservers: vec![id("1.1.1.1")],
+            gateway_ip: None,
+            allocation_pools: None,
+            host_routes: None,
         })
         .await;
         assert_eq!(
@@ -1179,6 +1228,44 @@ mod tests {
             apply(&mut Exec::new(WriteMode::DryRun, None), &empty).await.is_err(),
             "a security group needs a name"
         );
+    }
+
+    #[tokio::test]
+    async fn subnet_update_sends_the_gateway_pools_and_routes_only_when_changed() {
+        let update = |gateway_ip: Option<&str>, pools, routes| OsAction::SubnetUpdate {
+            id: id("s1"),
+            name: id("sub"),
+            enable_dhcp: true,
+            dns_nameservers: vec![],
+            gateway_ip: gateway_ip.map(str::to_string),
+            allocation_pools: pools,
+            host_routes: routes,
+        };
+        let sent = async |a: OsAction| body(&dry(a).await[0])["subnet"].clone();
+        assert_eq!(
+            sent(update(
+                Some("10.0.0.254"),
+                Some(vec![("10.0.0.10".into(), "10.0.0.20".into())]),
+                Some(vec![("10.9.0.0/16".into(), "10.0.0.1".into())]),
+            ))
+            .await,
+            json!({"name": "sub", "enable_dhcp": true, "dns_nameservers": [], "gateway_ip": "10.0.0.254",
+                "allocation_pools": [{"start": "10.0.0.10", "end": "10.0.0.20"}],
+                "host_routes": [{"destination": "10.9.0.0/16", "nexthop": "10.0.0.1"}]})
+        );
+        assert_eq!(
+            sent(update(Some(""), Some(vec![]), Some(vec![]))).await,
+            json!({"name": "sub", "enable_dhcp": true, "dns_nameservers": [], "gateway_ip": null,
+                "allocation_pools": [], "host_routes": []}),
+            "no gateway is an explicit null and an emptied list clears it"
+        );
+        let mut x = Exec::new(WriteMode::DryRun, None);
+        for bad in [
+            update(None, Some(vec![("10.0.0.10".into(), "twenty".into())]), None),
+            update(None, None, Some(vec![("10.9.0.0".into(), "10.0.0.1".into())])),
+        ] {
+            assert!(apply(&mut x, &bad).await.is_err(), "{bad:?}");
+        }
     }
 
     #[tokio::test]
