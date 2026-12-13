@@ -776,6 +776,34 @@ pub fn SecurityGroupDetailPage() -> impl IntoView {
 // Volume, snapshot, image, key pair
 // ---------------------------------------------------------------------------
 
+/// Cinder's messages about a volume or snapshot; absent below volume API 3.3.
+#[component]
+fn MessagesSection(messages: Vec<VolumeMessage>) -> impl IntoView {
+    let i18n = use_i18n();
+    // Built outside `view!`, where type-checking a `vec![col(…)]` can hang rustc.
+    let columns = StoredValue::new(vec![
+        col(K::Created, |m: &VolumeMessage, _| short_time(&m.created))
+            .sort_text(|m| m.created.clone())
+            .class("nowrap"),
+        col(K::MessageLevel, |m: &VolumeMessage, _| m.level.clone()),
+        col(K::Message, |m: &VolumeMessage, _| m.message.clone()),
+        col(
+            K::RequestId,
+            |m: &VolumeMessage, _| view! { <span class="mono">{dash(m.request_id.clone())}</span> },
+        ),
+    ]);
+    let rows = StoredValue::new(messages);
+    move || {
+        needs::VOLUME_MESSAGES.met(&caps()).then(|| {
+            view! {
+                <h2 class="section-title">{move || i18n.t(K::VolumeMessages)}</h2>
+                <DataTable rows=rows.get_value() columns=columns.get_value()
+                    search=|m: &VolumeMessage| format!("{} {}", m.message, m.level)/>
+            }
+        })
+    }
+}
+
 /// Volume detail: overview, snapshots and Cinder's messages; refreshes while the
 /// volume changes state.
 #[component]
@@ -803,12 +831,6 @@ pub fn VolumeDetailPage() -> impl IntoView {
                     col(K::Size, |s: &Snapshot, _| format!("{} GiB", s.size_gb)).class("num"),
                     col(K::Status, |s: &Snapshot, l| status_pill(&s.status, l)),
                     col(K::Created, |s: &Snapshot, _| short_time(&s.created)).class("nowrap"),
-                ];
-                let msg_cols = vec![
-                    col(K::Created, |m: &VolumeMessage, _| short_time(&m.created)).sort_text(|m| m.created.clone()).class("nowrap"),
-                    col(K::MessageLevel, |m: &VolumeMessage, _| m.level.clone()),
-                    col(K::Message, |m: &VolumeMessage, _| m.message.clone()),
-                    col(K::RequestId, |m: &VolumeMessage, _| view! { <span class="mono">{dash(m.request_id.clone())}</span> }),
                 ];
                 view! {
                     <DetailHeader group=K::VolumesGroup panel=K::Volumes href="/project/volumes"
@@ -846,20 +868,15 @@ pub fn VolumeDetailPage() -> impl IntoView {
                     </div>
                     <h2 class="section-title">{move || i18n.t(K::Snapshots)}</h2>
                     <DataTable rows=d.snapshots.clone() columns=snap_cols search=|s: &Snapshot| s.name.clone()/>
-                    {move || needs::VOLUME_MESSAGES.met(&caps()).then(|| {
-                        let (rows, cols) = (d.messages.clone(), msg_cols.clone());
-                        view! {
-                            <h2 class="section-title">{move || i18n.t(K::VolumeMessages)}</h2>
-                            <DataTable rows=rows columns=cols search=|m: &VolumeMessage| format!("{} {}", m.message, m.level)/>
-                        }
-                    })}
+                    <MessagesSection messages=d.messages.clone()/>
                 }
             })}
         </Transition>
     }
 }
 
-/// Volume snapshot detail; refreshes while the snapshot changes state.
+/// Volume snapshot detail: overview, metadata and Cinder's messages; refreshes while
+/// the snapshot changes state.
 #[component]
 pub fn SnapshotDetailPage() -> impl IntoView {
     let i18n = use_i18n();
@@ -867,12 +884,13 @@ pub fn SnapshotDetailPage() -> impl IntoView {
     let data = Resource::new(move || (id(), data_version()), |(id, _)| get_snapshot(id));
     // As for volumes.
     let polling = poll_while_busy(data, move || {
-        data.with(|r| matches!(r, Some(Ok(td)) if snapshot_busy(&td.data.status)))
+        data.with(|r| matches!(r, Some(Ok(td)) if snapshot_busy(&td.data.snapshot.status)))
     });
     view! {
         <Transition fallback=|| view! { <Skeleton rows=6/> }>
             {move || render(data.get(), move |td| {
-                let s = td.data;
+                let d = td.data;
+                let s = d.snapshot;
                 let s2 = s.clone();
                 let items = Signal::derive(move || ops::snapshot_items(i18n.lang(), &s2));
                 let status = s.status.clone();
@@ -890,7 +908,9 @@ pub fn SnapshotDetailPage() -> impl IntoView {
                             <Kv label=K::Volume><A href=format!("/project/volumes/{}", s.volume_id)>{vol}</A></Kv>
                             <Kv label=K::Created>{short_time(&s.created)}</Kv>
                         </Card>
+                        <Card title=K::Metadata>{pairs(s.metadata.clone())}</Card>
                     </div>
+                    <MessagesSection messages=d.messages.clone()/>
                 }
             })}
         </Transition>

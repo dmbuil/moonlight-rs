@@ -20,19 +20,19 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 
 ## Score
 
-**93.6% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
+**94.0% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
 
 | Area | Items | Covered | Partial | Missing | Score |
 |---|--:|--:|--:|--:|--:|
 | Shell & settings | 11 | 10 | 1 | 0 | 95.5% |
 | Project | 8 | 8 | 0 | 0 | 100.0% |
 | Compute | 73 | 64 | 9 | 0 | 93.8% |
-| Volumes | 38 | 33 | 4 | 1 | 92.1% |
+| Volumes | 38 | 35 | 3 | 0 | 96.1% |
 | Network | 70 | 63 | 5 | 2 | 93.6% |
 | Orchestration | 19 | 18 | 1 | 0 | 97.4% |
 | Admin | 74 | 67 | 2 | 5 | 91.9% |
 | Identity | 25 | 23 | 1 | 1 | 94.0% |
-| **Total** | **318** | **286** | **23** | **9** | **93.6%** |
+| **Total** | **318** | **288** | **22** | **8** | **94.0%** |
 
 ## Gaps worth fixing first
 
@@ -212,8 +212,8 @@ Ordered by how often a user would hit them (judgement, not measured).
 - ✅ Update Metadata
 - ✅ Delete
 - ✅ Bulk Delete
-- 🟡 Detail overview: snapshot metadata not shown
-- ❌ Detail Messages tab: volume detail has messages, snapshot detail doesn't
+- ✅ Detail: overview, metadata
+- ✅ Detail: messages *
 
 #### Volumes: Groups and Group Snapshots
 
@@ -238,7 +238,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 - ✅ Launch Instance / Create Network / Create Router
 - ✅ Node popover with View details
 - ❌ Popover: Open Console: not offered
-- ❌ Popover: Delete resource: not offered
+- ⏸️ Popover: Delete resource: not offered
 
 #### Network: Networks
 
