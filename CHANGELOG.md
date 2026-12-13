@@ -6,6 +6,12 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.33] - 2026-12-13
+
+### Changed
+
+- `FEATURES.md`: languages and per-user page size are discarded by design; scores recounted.
+
 ## [1.0.32] - 2026-12-13
 
 ### Added

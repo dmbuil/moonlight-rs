@@ -20,11 +20,11 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 
 ## Score
 
-**92.3% parity, 23 quality-of-life improvements and 6 panels or views of its own.**
+**92.6% parity, 23 quality-of-life improvements and 6 panels or views of its own.**
 
 | Area | Items | Covered | Partial | Missing | Score |
 |---|--:|--:|--:|--:|--:|
-| Shell & settings | 13 | 10 | 3 | 0 | 88.5% |
+| Shell & settings | 11 | 10 | 1 | 0 | 95.5% |
 | Project | 8 | 8 | 0 | 0 | 100.0% |
 | Compute | 73 | 64 | 9 | 0 | 93.8% |
 | Volumes | 38 | 33 | 4 | 1 | 92.1% |
@@ -32,7 +32,7 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 | Orchestration | 19 | 18 | 1 | 0 | 97.4% |
 | Admin | 74 | 64 | 2 | 8 | 87.8% |
 | Identity | 25 | 23 | 1 | 1 | 94.0% |
-| **Total** | **320** | **283** | **25** | **12** | **92.3%** |
+| **Total** | **318** | **283** | **23** | **12** | **92.6%** |
 
 ## Gaps worth fixing first
 
@@ -44,7 +44,6 @@ Ordered by how often a user would hit them (judgement, not measured).
    choice, roadmap 51).
 3. Admin: hypervisor detail; free IPs and DHCP agents (roadmap 154); evacuate and migrate host
    (roadmap 153).
-4. User settings: more languages.
 
 ## Inventory
 
@@ -67,7 +66,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 
 - ⏸️ Language: English and Spanish only; Horizon offers 19
 - ⏸️ Time zone: no setting; dates are cut from the API's UTC timestamp
-- 🟡 Items per page: set by the operator ([ui] page_size), not per user
+- ⏸️ Items per page: set by the operator ([ui] page_size), not per user
 - 🟡 Log lines per instance: typed per view in the Log tab, not saved per user
 - ⏸️ Change password panel (in the app): only an external link; Horizon has /settings/password/
 
