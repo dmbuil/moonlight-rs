@@ -1160,7 +1160,7 @@ pub async fn get_volume(id: String) -> Result<Timed<VolumeDetail>, AppError> {
 
 /// Volume snapshot detail page.
 #[server(input = GetUrl)]
-pub async fn get_snapshot(id: String) -> Result<Timed<Snapshot>, AppError> {
+pub async fn get_snapshot(id: String) -> Result<Timed<SnapshotDetail>, AppError> {
     scoped_id("get_snapshot", id, |_, c, id| async move {
         fetch::snapshot_detail(&c, &id).await
     })

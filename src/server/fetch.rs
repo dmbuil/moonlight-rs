@@ -2272,32 +2272,37 @@ pub async fn security_group_detail(os: &AsyncOpenStack, project_id: &str, id: &s
     Ok(timed(t, mapping::security_group_detail(&g?, &soft(all))))
 }
 
+/// Cinder's user messages about one volume or snapshot (volume API ≥ 3.3; the SDK
+/// negotiates it). Optional data: a failure (e.g. an older cloud) gives none, but is logged.
+async fn messages_about(os: &AsyncOpenStack, id: &str) -> Vec<VolumeMessage> {
+    let msgs = list_all!(os, openstack_sdk::api::block_storage::v3::message::list_33, "messages").await;
+    let msgs = msgs.unwrap_or_else(|e| {
+        tracing::warn!("volume messages unavailable: {e}");
+        Vec::new()
+    });
+    mapping::resource_messages(&msgs, id)
+}
+
 /// Volume detail: the volume, its snapshots, attached servers' names and Cinder's
-/// messages (volume API ≥ 3.3, else empty).
+/// messages.
 pub async fn volume_detail(os: &AsyncOpenStack, id: &str) -> R<Timed<VolumeDetail>> {
     let t = Instant::now();
     let (v, sv, sn, msgs) = tokio::join!(
         get_one!(os, openstack_sdk::api::block_storage::v3::volume::get, id, id, "volume"),
         servers_brief(os),
         snapshots_raw(os),
-        // Volume API >= 3.3 (the SDK negotiates it); older clouds just show none.
-        list_all!(os, openstack_sdk::api::block_storage::v3::message::list_33, "messages")
+        messages_about(os, id)
     );
     let mut d = mapping::volume_detail(&v?, &soft(sv), &soft(sn));
-    // Optional data: a failure (e.g. volume API < 3.3) leaves the list empty, but is logged.
-    let msgs = msgs.unwrap_or_else(|e| {
-        tracing::warn!("volume messages unavailable: {e}");
-        Vec::new()
-    });
-    d.messages = mapping::volume_messages(&msgs, id);
+    d.messages = msgs;
     pending_transfers(os, std::slice::from_mut(&mut d.volume)).await;
     Ok(timed(t, d))
 }
 
-/// One volume snapshot.
-pub async fn snapshot_detail(os: &AsyncOpenStack, id: &str) -> R<Timed<Snapshot>> {
+/// Volume snapshot detail: the snapshot, its volume's name and Cinder's messages.
+pub async fn snapshot_detail(os: &AsyncOpenStack, id: &str) -> R<Timed<SnapshotDetail>> {
     let t = Instant::now();
-    let (s, vo) = tokio::join!(
+    let (s, vo, messages) = tokio::join!(
         get_one!(
             os,
             openstack_sdk::api::block_storage::v3::snapshot::get,
@@ -2305,9 +2310,11 @@ pub async fn snapshot_detail(os: &AsyncOpenStack, id: &str) -> R<Timed<Snapshot>
             id,
             "snapshot"
         ),
-        lookup("volumes", volumes_raw(os))
+        lookup("volumes", volumes_raw(os)),
+        messages_about(os, id)
     );
-    Ok(timed(t, mapping::snapshots(&[s?], &soft_lookup(vo)).remove(0)))
+    let snapshot = mapping::snapshots(&[s?], &soft_lookup(vo)).remove(0);
+    Ok(timed(t, SnapshotDetail { snapshot, messages }))
 }
 
 /// Image detail, with the owner's project name.

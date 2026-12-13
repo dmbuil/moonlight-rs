@@ -144,6 +144,15 @@ pub struct VolumeDetail {
     pub messages: Vec<VolumeMessage>,
 }
 
+/// The volume snapshot detail page: the snapshot and Cinder's messages.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SnapshotDetail {
+    pub snapshot: Snapshot,
+    /// Cinder's user messages about this snapshot, newest first.
+    #[serde(default)]
+    pub messages: Vec<VolumeMessage>,
+}
+
 /// A row of Volumes › Groups: a Cinder generic volume group.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct VolumeGroupRow {

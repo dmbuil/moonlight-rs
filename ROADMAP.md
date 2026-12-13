@@ -179,6 +179,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 164 | Small fields Horizon has and Moonlight lacks (description, bootable, MTU, DNS, disk) | P2 | M | — |
 | 165 | ✅ Pills for *Power State* (instances) and *Admin State* (networks, routers) | — | XS | — |
 | 166 | ✅ Row actions as Mística icon buttons and a ⋮ menu, instead of the split button | — | M | — |
+| 167 | ✅ Volume snapshot detail: metadata and Cinder's messages | — | XS | — |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -10894,6 +10895,15 @@ buttons (32 px, 20 px icon), the last one a ⋮ menu with everything else.
 **Open questions.** Which layout. Whether every table changes (recommended: they share the
 component, and two styles of actions would be confusing) or only those with long menus. Whether
 the detail pages' header buttons change too (proposed: no, there is room for words there).
+
+## 167. ✅ Volume snapshot detail: metadata and messages
+
+> ✅ **Done.** `get_snapshot` returns `SnapshotDetail` (the snapshot and its messages);
+> `MessagesSection` (`pages/details.rs`) is shared with the volume detail page, and
+> `fetch::messages_about` reads the messages for both (volume API 3.3).
+
+**Goal.** Horizon's snapshot detail shows the snapshot's metadata and a *Messages* tab; ours
+showed neither.
 
 ## Also pending (from the PoC)
 

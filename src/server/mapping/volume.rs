@@ -279,11 +279,11 @@ pub fn group_snapshot_detail(
     }
 }
 
-/// Cinder user messages about one volume, newest first.
-pub fn volume_messages(msgs: &[Value], volume_id: &str) -> Vec<VolumeMessage> {
+/// Cinder user messages about one resource (a volume or a snapshot), newest first.
+pub fn resource_messages(msgs: &[Value], resource_id: &str) -> Vec<VolumeMessage> {
     let mut out: Vec<VolumeMessage> = msgs
         .iter()
-        .filter(|m| s(m, "resource_uuid").as_deref() == Some(volume_id))
+        .filter(|m| s(m, "resource_uuid").as_deref() == Some(resource_id))
         .filter_map(|m| {
             Some(VolumeMessage {
                 id: s(m, "id")?,
@@ -768,7 +768,7 @@ mod tests {
     }
 
     #[test]
-    fn volume_messages_keep_this_volume_newest_first() {
+    fn resource_messages_keep_this_resource_newest_first() {
         let msgs = vec![
             json!({"id": "m1", "resource_uuid": "v1", "message_level": "ERROR", "created_at": "2026-10-01T10:00:00",
                    "user_message": "create volume: Could not find any available weighted backend.", "request_id": "req-1"}),
@@ -776,7 +776,7 @@ mod tests {
             json!({"id": "m3", "resource_uuid": "v1", "message_level": "ERROR", "created_at": "2026-10-03T10:00:00",
                    "user_message": "", "event_id": "VOLUME_000002"}),
         ];
-        let out = volume_messages(&msgs, "v1");
+        let out = resource_messages(&msgs, "v1");
         assert_eq!(out.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["m3", "m1"]);
         assert_eq!(
             out[0].message, "VOLUME_000002",
