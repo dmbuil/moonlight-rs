@@ -20,7 +20,7 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 
 ## Score
 
-**92.6% parity, 23 quality-of-life improvements and 6 panels or views of its own.**
+**93.6% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
 
 | Area | Items | Covered | Partial | Missing | Score |
 |---|--:|--:|--:|--:|--:|
@@ -30,9 +30,9 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 | Volumes | 38 | 33 | 4 | 1 | 92.1% |
 | Network | 70 | 63 | 5 | 2 | 93.6% |
 | Orchestration | 19 | 18 | 1 | 0 | 97.4% |
-| Admin | 74 | 64 | 2 | 8 | 87.8% |
+| Admin | 74 | 67 | 2 | 5 | 91.9% |
 | Identity | 25 | 23 | 1 | 1 | 94.0% |
-| **Total** | **318** | **283** | **23** | **12** | **92.6%** |
+| **Total** | **318** | **286** | **23** | **9** | **93.6%** |
 
 ## Gaps worth fixing first
 
@@ -42,8 +42,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 2. Small fields: instance description on edit, volume *Bootable*, network MTU, floating IP DNS
    name and domain, *Disk Partition* on resize and rebuild (roadmap 164); key type (SSH only by
    choice, roadmap 51).
-3. Admin: hypervisor detail; free IPs and DHCP agents (roadmap 154); evacuate and migrate host
-   (roadmap 153).
+3. Admin: hypervisor detail.
 
 ## Inventory
 
@@ -368,7 +367,7 @@ Same admin_managed rule as Trunks.
 - ❌ Hypervisor detail (instances on a host): host names are not links
 - ✅ Compute Host tab
 - ✅ Enable / Disable Service
-- ❌ Evacuate Host / Migrate Host *: roadmap 153; Horizon shows them for down hosts
+- ✅ Evacuate Host (down hosts) / Migrate Host (disabled hosts) *
 - ✅ Resource Provider tab
 - ✅ Aggregates and availability zones tables
 - ✅ Create / Edit / Delete aggregate
@@ -432,8 +431,8 @@ Same admin_managed rule as Trunks.
 - ✅ Create Subnet
 - 🟡 Edit / Delete subnet of another project's network: Subnets tab has no actions there
 - 🟡 Ports on another project's network: create and edit; delete not seen
-- ❌ Subnet Used / Free IPs columns: roadmap 154
-- ❌ DHCP Agents tab (add / remove agent): roadmap 154
+- ✅ Subnet Used / Free IPs columns (on the network's page) *
+- ✅ DHCP Agents tab (add / remove agent; hidden when no agents) *
 - ✅ DHCP Agents count column (hidden when no agents)
 - ✅ Routers: create, edit, delete
 - ✅ Floating IPs: allocate, disassociate, release
@@ -496,37 +495,39 @@ Same admin_managed rule as Trunks.
 2. Language switch without reload
 3. Responsive phone layout
 4. Running version shown in the user menu
+5. Power state and network and router admin state as coloured pills
+6. Each row's main action and Edit as one-click icons, with every action in a menu
 
 #### Tables and navigation
 
-5. Project switcher with a search box
-6. Instant multi-term filter and column sort on every list
-7. Refresh button per table
-8. Backend cost chip (API calls and seconds)
-9. Copy-to-clipboard on detail values
-10. Friendly error pages with technical details and a way back
-11. Availability-zone pills and lock icon
-12. Image metadata pills (list and Launch)
+7. Project switcher with a search box
+8. Instant multi-term filter and column sort on every list
+9. Refresh button per table
+10. Backend cost chip (API calls and seconds)
+11. Copy-to-clipboard on detail values
+12. Friendly error pages with technical details and a way back
+13. Availability-zone pills and lock icon
+14. Image metadata pills (list and Launch)
 
 #### Console
 
-13. Fit / 1:1 toggle, remembered in the browser
-14. Console frame sized to the window and resizable
+15. Fit / 1:1 toggle, remembered in the browser
+16. Console frame sized to the window and resizable
 
 #### Dialogs and writes
 
-15. Flavor family and vCPU filters, too-small flavors marked
-16. openstack CLI equivalent in the result dialog (some actions; roadmap 129)
-17. API requests shown in the result dialog
-18. Server-enforced off / dry-run / on write modes
-19. Long bulk actions run in the background with a progress card
+17. Flavor family and vCPU filters, too-small flavors marked
+18. openstack CLI equivalent in the result dialog (some actions; roadmap 129)
+19. API requests shown in the result dialog
+20. Server-enforced off / dry-run / on write modes
+21. Long bulk actions run in the background with a progress card
 
 #### Extra abilities inside Horizon panels
 
-20. Add router interface by existing port
-21. List and cancel pending volume transfers
-22. Admin: force delete and reset state for stuck resources
-23. Network Topology: list view and centre button
+22. Add router interface by existing port
+23. List and cancel pending volume transfers
+24. Admin: force delete and reset state for stuck resources
+25. Network Topology: list view and centre button
 
 ### Panels and views of its own
 

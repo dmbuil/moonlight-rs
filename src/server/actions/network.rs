@@ -404,6 +404,31 @@ pub(super) async fn subnet_delete(x: &mut Exec<'_>, id: &str) -> R<()> {
     Ok(())
 }
 
+/// `OsAction::NetworkAddDhcpAgent`: `POST /v2.0/agents/{agent_id}/dhcp-networks`.
+pub(super) async fn add_dhcp_agent(x: &mut Exec<'_>, agent_id: &str, network_id: &str) -> R<()> {
+    use openstack_sdk::api::network::v2::agent::dhcp_network::create as m;
+    // The builder has no typed body: Neutron takes the network ID unwrapped.
+    let ep = m::Request::builder()
+        .agent_id(agent_id)
+        .properties([("network_id", json!(non_empty(network_id, "network")?))].into_iter())
+        .build()
+        .map_err(build_err)?;
+    x.send(ep).await?;
+    Ok(())
+}
+
+/// `OsAction::NetworkRemoveDhcpAgent`: `DELETE /v2.0/agents/{agent_id}/dhcp-networks/{id}`.
+pub(super) async fn remove_dhcp_agent(x: &mut Exec<'_>, agent_id: &str, network_id: &str) -> R<()> {
+    use openstack_sdk::api::network::v2::agent::dhcp_network::delete as m;
+    let ep = m::Request::builder()
+        .agent_id(agent_id)
+        .id(network_id)
+        .build()
+        .map_err(build_err)?;
+    x.send(ep).await?;
+    Ok(())
+}
+
 /// `OsAction::PortCreate`: `POST /v2.0/ports`. The optional fields are sent only when set, so
 /// Neutron's defaults apply otherwise: any free address of any subnet, a generated MAC, the
 /// `normal` VNIC, the network's port security and the project's `default` security group.
@@ -1318,6 +1343,28 @@ mod tests {
         assert_eq!(body(&r[0]), json!({"floatingip": {"port_id": null}}));
         let r = dry(OsAction::FloatingIpRelease { id: id("f") }).await;
         assert_eq!((r[0].method.as_str(), r[0].service.as_str()), ("DELETE", "network"));
+    }
+
+    #[tokio::test]
+    async fn dhcp_agent_add_and_remove() {
+        let r = dry(OsAction::NetworkAddDhcpAgent {
+            id: id("agent"),
+            network_id: id("net"),
+        })
+        .await;
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].method, "POST");
+        assert!(r[0].path.ends_with("/agents/agent/dhcp-networks"), "{}", r[0].path);
+        assert_eq!(body(&r[0]), json!({"network_id": "net"}));
+        let r = dry(OsAction::NetworkRemoveDhcpAgent {
+            id: id("agent"),
+            network_id: id("net"),
+        })
+        .await;
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].method, "DELETE");
+        assert!(r[0].path.ends_with("/agents/agent/dhcp-networks/net"), "{}", r[0].path);
+        assert!(r[0].body.is_none());
     }
 
     #[tokio::test]

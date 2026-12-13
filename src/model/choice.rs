@@ -6,6 +6,12 @@ use super::*;
 // Form choices
 // ---------------------------------------------------------------------------
 
+/// A [`ChoiceSet::HostInstances`] value: ID, status and name, `/`-separated. Commas are taken
+/// out of the name, as a multi-select submits its values as a comma list.
+pub fn host_instance_value(id: &str, status: &str, name: &str) -> String {
+    format!("{id}/{status}/{}", name.replace(',', " "))
+}
+
 /// Option lists a dialog can load (`get_choices`); each is one or a few GETs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ChoiceSet {
@@ -27,6 +33,9 @@ pub enum ChoiceSet {
     NetworkZones,
     /// Neutron's router availability zones (`resource=router`), by name
     RouterZones,
+    /// The instances on one compute host, for an admin (*Evacuate Host*, *Migrate Host*): value
+    /// [`host_instance_value`], first cell the host, which `get_choices` takes as `of`
+    HostInstances,
     /// Enabled, up `nova-compute` hosts (an admin's migration targets)
     ComputeHosts,
     /// Every `nova-compute` host, whatever its state (aggregate members)

@@ -715,7 +715,7 @@ pub async fn run_stack_preview(spec: StackSpec) -> Result<ConsoleReply<Vec<Previ
 
 /// Options of a dialog field (`ChoiceSet`), GET only.
 #[server(input = GetUrl)]
-pub async fn get_choices(set: ChoiceSet) -> Result<Vec<Choice>, AppError> {
+pub async fn get_choices(set: ChoiceSet, of: Option<String>) -> Result<Vec<Choice>, AppError> {
     if set == ChoiceSet::Secrets {
         plugin_enabled(Plugin::KeyManager)?;
     }
@@ -728,6 +728,11 @@ pub async fn get_choices(set: ChoiceSet) -> Result<Vec<Choice>, AppError> {
         if set == ChoiceSet::OperationDomain {
             let (id, name) = fetch::operation_domain_ref(&c, &s).await?;
             return Ok(vec![Choice::new(id, name)]);
+        }
+        if set == ChoiceSet::HostInstances {
+            require_admin(&c)?;
+            let host = of.ok_or_else(|| AppError::invalid("no host"))?;
+            return fetch::host_instances(&c, &host).await;
         }
         fetch::choices(&c, &s.project_id, set).await
     })
@@ -742,7 +747,24 @@ pub async fn get_choices(set: ChoiceSet) -> Result<Vec<Choice>, AppError> {
 #[server(input = GetUrl)]
 pub async fn get_network(id: String) -> Result<Timed<NetworkDetail>, AppError> {
     scoped_id("get_network", id, |s, c, id| async move {
-        fetch::network_detail(&c, &s.project_id, &id).await
+        // Both are admin-only in Neutron's default policy: don't ask as a member.
+        let (usage, dhcp) = if os::token_is_admin(&c) {
+            let caps = os::capabilities(&s, &c).await;
+            (needs::IP_AVAILABILITY.met(&caps), needs::DHCP_AGENTS.met(&caps))
+        } else {
+            (false, false)
+        };
+        fetch::network_detail(&c, &s.project_id, &id, usage, dhcp).await
+    })
+    .await
+}
+
+/// The network page's *DHCP Agents* tab, loaded when opened. Admins only.
+#[server(input = GetUrl)]
+pub async fn get_network_dhcp_agents(id: String) -> Result<Timed<NetworkDhcpAgents>, AppError> {
+    scoped_id("get_network_dhcp_agents", id, |_, c, id| async move {
+        require_admin(&c)?;
+        fetch::network_dhcp_agents(&c, &id).await
     })
     .await
 }

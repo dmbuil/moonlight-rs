@@ -73,6 +73,8 @@ pub struct HostService {
 /// A Neutron agent (`GET /v2.0/agents`, extension `agent`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NetworkAgent {
+    /// The agent's ID, for *Add* / *Remove DHCP Agent*.
+    pub id: String,
     pub agent_type: String,
     pub binary: String,
     pub host: String,
@@ -711,4 +713,12 @@ mod tests {
             "no driver reports it: no donut"
         );
     }
+}
+
+/// The network page's *DHCP Agents* tab: the DHCP agents hosting the network and the rest, which
+/// *Add DHCP Agent* offers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NetworkDhcpAgents {
+    pub hosting: Vec<NetworkAgent>,
+    pub others: Vec<NetworkAgent>,
 }

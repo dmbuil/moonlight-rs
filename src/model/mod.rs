@@ -401,6 +401,8 @@ pub mod needs {
     pub const NETWORK_AZ: Requires = Requires::NetExt("network_availability_zone");
     /// Admin › Networks' *DHCP Agents* column (`agents/{id}/dhcp-networks`).
     pub const DHCP_AGENTS: Requires = Requires::NetExt("dhcp_agent_scheduler");
+    /// The network page's *Used IPs* and *Free IPs* subnet columns, for admins.
+    pub const IP_AVAILABILITY: Requires = Requires::NetExt("network-ip-availability");
     /// *Availability Zone Hints* on a new router (Admin › Routers).
     pub const ROUTER_AZ: Requires = Requires::NetExt("router_availability_zone");
     /// *Router Type* (`distributed`) on a new router: Neutron's `dvr`; its
@@ -411,6 +413,8 @@ pub mod needs {
     /// *Enable* / *Disable Service* on Hypervisors › Compute Host: service
     /// UUIDs in `PUT /os-services/{id}` arrived in compute 2.53.
     pub const SERVICE_TOGGLE: Requires = Requires::ComputeMv(2, 53);
+    /// *Evacuate Host*: `evacuate` with a scheduler-checked target (compute 2.29).
+    pub const EVACUATE: Requires = Requires::ComputeMv(2, 29);
     /// *Live Migrate Instance*: `block_migration: "auto"` and scheduler-checked
     /// target hosts (compute 2.30).
     pub const LIVE_MIGRATE: Requires = Requires::ComputeMv(2, 30);

@@ -756,8 +756,38 @@ pub fn server_names(servers: &[Value]) -> HashMap<String, String> {
     names_by_id(servers)
 }
 
+/// Nova `servers/detail` → the instances of `host`, by name. Rows of another host are dropped:
+/// a Nova that ignored the `host` filter would otherwise offer the whole cloud.
+pub fn host_instance_choices(raw: &[Value], host: &str) -> Vec<Choice> {
+    let mut out: Vec<Choice> = raw
+        .iter()
+        .filter(|v| s(v, "OS-EXT-SRV-ATTR:host").as_deref() == Some(host))
+        .filter_map(|v| {
+            let (id, status) = (s(v, "id")?, s(v, "status").unwrap_or_default());
+            let name = s_ne(v, "name").unwrap_or_else(|| id.clone());
+            let mut c = Choice::new(host_instance_value(&id, &status, &name), format!("{name} · {status}"));
+            c.cells = vec![host.to_string()];
+            Some(c)
+        })
+        .collect();
+    out.sort_by_key(|c| c.label.to_lowercase());
+    out
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn host_instances_are_only_that_hosts() {
+        let raw = [
+            json!({"id": "a", "name": "web, 1", "status": "ACTIVE", "OS-EXT-SRV-ATTR:host": "c1"}),
+            json!({"id": "b", "name": "db", "status": "SHUTOFF", "OS-EXT-SRV-ATTR:host": "c2"}),
+        ];
+        let out = host_instance_choices(&raw, "c1");
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].value, "a/ACTIVE/web  1");
+        assert_eq!(out[0].cells, ["c1"]);
+    }
+
     use super::*;
     use serde_json::json;
 

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use leptos::prelude::*;
 use leptos_router::components::A;
 
-use crate::components::dialog::{BulkButton, CreateButton, RowActions, data_version};
+use crate::components::dialog::{BulkButton, CreateButton, RowActions, SplitActions, data_version};
 use crate::components::ops;
 
 use std::collections::HashMap;
@@ -19,8 +19,9 @@ use crate::components::widgets::{
     AzPill, Busy, FlavorPopover, LockIcon, PageHeader, Pill, Skeleton, Tone, age_cell_since, dash, is_busy,
     poll_while_busy, render,
 };
-use crate::i18n::{K, Lang, power_state, server_status, t, task_state, use_i18n};
+use crate::i18n::{K, Lang, server_status, t, task_state, use_i18n};
 use crate::model::{Address, BOOT_IMAGE_CHUNK, Instance, ListScope, OsAction, PagedList};
+use crate::pages::lists::power_state_pill;
 
 /// An instance's addresses, one per line, each floating IP tagged *Floating*; `-` for none.
 /// Shared by Project › Instances, Admin › Instances and the instance's *Overview*.
@@ -236,7 +237,7 @@ pub fn InstancesPage() -> impl IntoView {
         )
         .sort_text(|i| i.availability_zone.clone().unwrap_or_default()),
         col(K::Task, |i: &Instance, l| task_cell(i, l)).sort_text(|i| i.task_state.clone().unwrap_or_default()),
-        col(K::PowerState, |i: &Instance, l| power_state(l, i.power_state)).sort_num(|i| i.power_state),
+        col(K::PowerState, |i: &Instance, l| power_state_pill(l, i.power_state)).sort_num(|i| i.power_state),
         col(K::Age, |i: &Instance, l| age_cell_since(l, &i.created)).sort_text(|i| i.created.clone()),
         col(K::Actions, |i: &Instance, l| {
             view! { <RowActions items=ops::instance_items(l, i)/> }
@@ -253,7 +254,7 @@ pub fn InstancesPage() -> impl IntoView {
             {move || polling.get().then(|| view! { <span class="updating">{i18n.t(K::Updating)}</span> })}
             {move || {
                 let picked = select.picked.get();
-                (!picked.is_empty()).then(|| view! { <RowActions items=ops::bulk_instance_items(i18n.lang(), picked)/> })
+                (!picked.is_empty()).then(|| view! { <SplitActions items=ops::bulk_instance_items(i18n.lang(), picked)/> })
             }}
             <BulkButton label=K::DeleteInstances picked=select.picked
                 open=Arc::new(|l, items| ops::bulk_delete(l, K::DeleteInstances, items, |id| OsAction::ServerDelete { id }))/>

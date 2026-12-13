@@ -358,6 +358,10 @@ pub enum OsAction {
     },
     /// *Delete Subnet*: `DELETE /v2.0/subnets/{id}`.
     SubnetDelete { id: String },
+    /// *Add DHCP Agent*: `POST /v2.0/agents/{id}/dhcp-networks`; `id` is the agent.
+    NetworkAddDhcpAgent { id: String, network_id: String },
+    /// *Remove DHCP Agent*: `DELETE /v2.0/agents/{id}/dhcp-networks/{network_id}`.
+    NetworkRemoveDhcpAgent { id: String, network_id: String },
     /// *Create Port*: `POST /v2.0/ports`; only the optional fields that are `Some` are sent.
     PortCreate {
         network_id: String,
@@ -575,6 +579,10 @@ pub enum OsAction {
         host: Option<String>,
         block_migration: Option<bool>,
     },
+    /// *Evacuate Host*, one instance: `evacuate` at compute 2.29, so Nova checks a chosen
+    /// `host` with the scheduler and leaves a running instance running (2.95 would leave it
+    /// stopped). `host: None` lets the scheduler pick. Nova refuses it while the source is up.
+    ServerEvacuate { id: String, host: Option<String> },
     /// *Reset State*: `os-resetState` to one of [`SERVER_RESET_STATES`]; changes only Nova's
     /// record (and clears the task state), not the hypervisor.
     ServerResetState { id: String, state: String },
@@ -1401,8 +1409,11 @@ impl OsAction {
             | OsAction::AggregateSetMetadata { .. }
             | OsAction::AggregateDelete { .. }
             | OsAction::ComputeServiceSet { .. }
+            | OsAction::NetworkAddDhcpAgent { .. }
+            | OsAction::NetworkRemoveDhcpAgent { .. }
             | OsAction::ServerMigrate { .. }
             | OsAction::ServerLiveMigrate { .. }
+            | OsAction::ServerEvacuate { .. }
             | OsAction::ServerResetState { .. }
             | OsAction::ServerForceDelete { .. }
             | OsAction::VolumeResetStatus { .. }
@@ -1460,5 +1471,19 @@ impl OsAction {
             OsAction::ImageCreate(spec) => spec.name.clone(),
             _ => String::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod dhcp_agent_tests {
+    use super::OsAction;
+
+    #[test]
+    fn dhcp_agent_writes_are_admins_only() {
+        let ids = || ("a1".to_string(), "n1".to_string());
+        let (id, network_id) = ids();
+        assert!(OsAction::NetworkAddDhcpAgent { id, network_id }.admin_only());
+        let (id, network_id) = ids();
+        assert!(OsAction::NetworkRemoveDhcpAgent { id, network_id }.admin_only());
     }
 }

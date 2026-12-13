@@ -8,9 +8,10 @@ use leptos_meta::Title;
 use leptos_router::components::A;
 use leptos_router::hooks::use_params_map;
 
-use super::lists::{admin_state, attachments, link, moving_status, status_pill};
+use super::admin::{age_or_dash, enabled, up_pill};
+use super::lists::{admin_state, admin_state_pill, attachments, link, moving_status, status_pill};
 use crate::api::*;
-use crate::components::dialog::{BulkButton, CreateButton, MenuItem, RowActions, caps, data_version};
+use crate::components::dialog::{BulkButton, CreateButton, MenuItem, RowActions, SplitActions, caps, data_version};
 use crate::components::ops;
 use crate::components::table::{DataTable, Select, TimingChip, col};
 use crate::components::widgets::{
@@ -77,7 +78,7 @@ pub(crate) fn DetailHeader(
             </h1>
             <div class="page-actions">
                 <TimingChip millis=timing.0 calls=timing.1/>
-                {move || view! { <RowActions items=items.get()/> }}
+                {move || view! { <SplitActions items=items.get()/> }}
             </div>
         </div>
     }
@@ -206,7 +207,8 @@ fn device_cell(p: &PortRow, lang: Lang) -> AnyView {
 // Network → Overview / Subnets / Ports
 // ---------------------------------------------------------------------------
 
-/// Network detail: overview, *Subnets* and *Ports* tabs.
+/// Network detail: overview, *Subnets* and *Ports* tabs, plus *DHCP Agents* for admins of a
+/// cloud that has them.
 #[component]
 pub fn NetworkDetailPage() -> impl IntoView {
     let i18n = use_i18n();
@@ -223,12 +225,72 @@ pub fn NetworkDetailPage() -> impl IntoView {
                 view! {
                     <DetailHeader group=K::NetworkGroup panel=K::Networks href="/project/networks"
                         name=d.with_value(|d| d.row.name.clone()) timing=(td.millis, td.calls) items=items/>
-                    <Tabs labels=vec![K::Overview, K::Subnets, K::Ports] active=tab/>
+                    <Tabs labels=network_tabs(d.with_value(|d| d.dhcp_agents)) active=tab/>
                     {move || match tab.get() {
                         0 => d.with_value(|d| network_overview(d.clone())).into_any(),
                         1 => d.with_value(|d| network_subnets(d.clone())).into_any(),
+                        3 if d.with_value(|d| d.dhcp_agents) => {
+                            view! { <NetworkDhcp id=d.with_value(|d| d.row.id.clone())/> }.into_any()
+                        }
                         _ => d.with_value(|d| network_ports(d.clone())).into_any(),
                     }}
+                }
+            })}
+        </Transition>
+    }
+}
+
+/// The network page's tabs.
+fn network_tabs(dhcp_agents: bool) -> Vec<K> {
+    let mut out = vec![K::Overview, K::Subnets, K::Ports];
+    out.extend(dhcp_agents.then_some(K::DhcpAgents));
+    out
+}
+
+/// *DHCP Agents*' columns for the network `network_id`.
+fn dhcp_agent_columns(network_id: String) -> Vec<crate::components::table::Col<NetworkAgent>> {
+    vec![
+        col(K::Host, |a: &NetworkAgent, _| a.host.clone()).sort_text(|a| a.host.clone()),
+        col(K::Status, |a: &NetworkAgent, l| enabled(l, a.admin_up)),
+        col(K::ServiceState, |a: &NetworkAgent, l| up_pill(l, a.alive)),
+        col(K::LastUpdated, |a: &NetworkAgent, l| age_or_dash(l, &a.heartbeat)),
+        col(K::Actions, move |a: &NetworkAgent, l| {
+            view! { <RowActions items=ops::dhcp_agent_items(l, &network_id, a)/> }
+        })
+        .class("actions"),
+    ]
+}
+
+/// The text the DHCP agents' filter box searches.
+fn dhcp_agent_search(a: &NetworkAgent) -> String {
+    format!("{} {}", a.host, a.id)
+}
+
+/// Network detail › *DHCP Agents*: the agents serving the network, with *Add DHCP Agent* while
+/// there is one left to add. Loaded when the tab is opened.
+#[component]
+fn NetworkDhcp(id: String) -> impl IntoView {
+    let i18n = use_i18n();
+    let network_id = StoredValue::new(id);
+    let data = Resource::new(
+        move || (network_id.get_value(), data_version()),
+        |(id, _)| get_network_dhcp_agents(id),
+    );
+    view! {
+        <Transition fallback=|| view! { <Skeleton rows=4/> }>
+            {move || render(data.get(), move |td| {
+                let NetworkDhcpAgents { hosting, others } = td.data;
+                let others = StoredValue::new(others);
+                view! {
+                    {(!others.with_value(Vec::is_empty)).then(|| view! {
+                        <div class="subtable-actions">
+                            <CreateButton label=Signal::derive(move || i18n.t(K::AddDhcpAgent).to_string())
+                                open=Arc::new(move || others.with_value(|o| {
+                                    ops::add_dhcp_agent_dialog(i18n.lang(), &network_id.get_value(), o)
+                                }))/>
+                        </div>
+                    })}
+                    <DataTable rows=hosting columns=dhcp_agent_columns(network_id.get_value()) search=dhcp_agent_search/>
                 }
             })}
         </Transition>
@@ -255,7 +317,7 @@ fn network_overview(d: NetworkDetail) -> impl IntoView {
                 <Kv label=K::Description>{dash(d.description.clone())}</Kv>
                 <Kv label=K::Project><Copyable value=d.project_id.clone() mono=true/></Kv>
                 <Kv label=K::Status>{move || status_pill(&status, i18n.lang())}</Kv>
-                <Kv label=K::AdminState>{move || admin_state(i18n.lang(), d.row.admin_up)}</Kv>
+                <Kv label=K::AdminState>{move || admin_state_pill(i18n.lang(), d.row.admin_up)}</Kv>
                 <Kv label=K::Shared>{move || yes_no(i18n.lang(), d.row.shared)}</Kv>
                 <Kv label=K::External>{move || yes_no(i18n.lang(), d.row.external)}</Kv>
                 {provider}
@@ -268,8 +330,12 @@ fn network_overview(d: NetworkDetail) -> impl IntoView {
     }
 }
 
-/// `owned`: the network is the project's; other networks' subnets are read-only.
-fn subnet_columns(owned: bool) -> Vec<crate::components::table::Col<SubnetRow>> {
+/// `owned`: the network is the project's; other networks' subnets are read-only. `usage` adds
+/// *Used IPs* and *Free IPs* ([`NetworkDetail::ip_usage`]).
+fn subnet_columns(
+    owned: bool,
+    usage: Option<std::collections::HashMap<String, IpUsage>>,
+) -> Vec<crate::components::table::Col<SubnetRow>> {
     let mut cols = vec![
         col(K::Name, |s: &SubnetRow, _| {
             link(format!("/project/networks/subnets/{}", s.id), s.name.clone())
@@ -280,6 +346,11 @@ fn subnet_columns(owned: bool) -> Vec<crate::components::table::Col<SubnetRow>> 
         col(K::GatewayIp, |s: &SubnetRow, _| mono(dash(s.gateway_ip.clone()))),
         col(K::EnableDhcp, |s: &SubnetRow, l| yes_no(l, s.enable_dhcp)),
     ];
+    if let Some(usage) = usage {
+        let usage = Arc::new(usage);
+        cols.push(ip_count(K::UsedIps, usage.clone(), |u| &u.used));
+        cols.push(ip_count(K::FreeIps, usage, |u| &u.free));
+    }
     if owned {
         cols.push(
             col(
@@ -290,6 +361,22 @@ fn subnet_columns(owned: bool) -> Vec<crate::components::table::Col<SubnetRow>> 
         );
     }
     cols
+}
+
+/// One count of each subnet's [`IpUsage`], `-` for a subnet Neutron didn't report.
+fn ip_count(
+    header: K,
+    usage: Arc<std::collections::HashMap<String, IpUsage>>,
+    count: fn(&IpUsage) -> &String,
+) -> crate::components::table::Col<SubnetRow> {
+    let sorted = usage.clone();
+    col(header, move |s: &SubnetRow, _| {
+        dash(usage.get(&s.id).map(|u| count(u).clone()))
+    })
+    .sort_num(move |s| {
+        // Past i64 (an IPv6 subnet) they all sort as "very many".
+        sorted.get(&s.id).map_or(-1, |u| count(u).parse().unwrap_or(i64::MAX))
+    })
 }
 
 /// The text the subnets' filter box searches.
@@ -312,6 +399,7 @@ fn subnet_bulk_key(s: &SubnetRow) -> Option<(String, String)> {
 fn network_subnets(d: NetworkDetail) -> impl IntoView {
     let i18n = use_i18n();
     let (id, owned) = (d.row.id.clone(), d.row.owned);
+    let usage = d.ip_usage;
     let select = Select {
         key: subnet_bulk_key,
         picked: RwSignal::new(Vec::new()),
@@ -326,9 +414,9 @@ fn network_subnets(d: NetworkDetail) -> impl IntoView {
             </div>
         })}
         {if owned {
-            view! { <DataTable rows=d.subnets columns=subnet_columns(owned) search=subnet_search select=select/> }.into_any()
+            view! { <DataTable rows=d.subnets columns=subnet_columns(owned, usage) search=subnet_search select=select/> }.into_any()
         } else {
-            view! { <DataTable rows=d.subnets columns=subnet_columns(owned) search=subnet_search/> }.into_any()
+            view! { <DataTable rows=d.subnets columns=subnet_columns(owned, usage) search=subnet_search/> }.into_any()
         }}
     }
 }
@@ -542,7 +630,7 @@ fn router_overview(d: RouterDetail) -> impl IntoView {
                 <Kv label=K::Description>{dash(d.description.clone())}</Kv>
                 <Kv label=K::Project><Copyable value=d.project_id.clone() mono=true/></Kv>
                 <Kv label=K::Status>{move || status_pill(&status, i18n.lang())}</Kv>
-                <Kv label=K::AdminState>{move || admin_state(i18n.lang(), d.row.admin_up)}</Kv>
+                <Kv label=K::AdminState>{move || admin_state_pill(i18n.lang(), d.row.admin_up)}</Kv>
                 <Kv label=K::AvailabilityZone>{dash(Some(d.row.availability_zones.join(", ")))}</Kv>
             </Card>
             <Card title=K::ExternalNetwork>

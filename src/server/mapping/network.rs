@@ -599,8 +599,31 @@ pub fn network_detail(net: &Value, subnets_raw: &[Value], ports: Vec<PortRow>, p
             .map(|sn| subnet(sn, &names))
             .collect(),
         ports,
+        ip_usage: None,
+        dhcp_agents: false,
         row,
     }
+}
+
+/// A `network_ip_availability` object → usage by subnet ID. Entries without both counts are
+/// left out.
+pub fn ip_usage(raw: &Value) -> HashMap<String, IpUsage> {
+    // Above 2^64 (short IPv6 prefixes) the JSON number only parses as a float.
+    let count = |v: &Value, key: &str| {
+        let n = v.get(key)?;
+        n.as_u64().map(u128::from).or_else(|| n.as_f64().map(|f| f as u128))
+    };
+    arr(raw, "subnet_ip_availability")
+        .iter()
+        .filter_map(|v| {
+            let (total, used) = (count(v, "total_ips")?, count(v, "used_ips")?);
+            let usage = IpUsage {
+                used: used.to_string(),
+                free: total.saturating_sub(used).to_string(),
+            };
+            Some((s(v, "subnet_id")?, usage))
+        })
+        .collect()
 }
 
 /// The router detail page; `interfaces` are its ports, already mapped.
@@ -1554,6 +1577,24 @@ mod tests {
             "u2",
             "the UUID (2.53) is kept for Enable/Disable Service"
         );
+    }
+
+    #[test]
+    fn ip_usage_is_total_minus_used_per_subnet() {
+        let raw: Value = serde_json::from_str(
+            r#"{"subnet_ip_availability": [
+                {"subnet_id": "v4", "total_ips": 253, "used_ips": 3},
+                {"subnet_id": "v6", "total_ips": 18446744073709551614, "used_ips": 2},
+                {"subnet_id": "huge", "total_ips": 1208925819614629174706176, "used_ips": 0},
+                {"subnet_id": "partial", "used_ips": 1}
+            ]}"#,
+        )
+        .unwrap();
+        let u = ip_usage(&raw);
+        assert_eq!((u["v4"].used.as_str(), u["v4"].free.as_str()), ("3", "250"));
+        assert_eq!(u["v6"].free, "18446744073709551612");
+        assert_eq!(u["huge"].free, "1208925819614629174706176");
+        assert!(!u.contains_key("partial"));
     }
 
     #[test]

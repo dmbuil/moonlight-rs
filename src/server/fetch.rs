@@ -2107,11 +2107,19 @@ async fn snapshots_raw(os: &AsyncOpenStack) -> R<Vec<Value>> {
     .await
 }
 
-/// Network detail: the network, its subnets and ports.
-pub async fn network_detail(os: &AsyncOpenStack, project_id: &str, id: &str) -> R<Timed<NetworkDetail>> {
+/// Network detail: the network, its subnets and ports. `ip_usage` and `dhcp` add what only
+/// admins may ask: the subnets' address usage and whether the cloud has DHCP agents. Either one
+/// failing just leaves its part out of the page.
+pub async fn network_detail(
+    os: &AsyncOpenStack,
+    project_id: &str,
+    id: &str,
+    ip_usage: bool,
+    dhcp: bool,
+) -> R<Timed<NetworkDetail>> {
     use openstack_sdk::api::network::v2::port::list as ports;
     let t = Instant::now();
-    let (net, sn, po, sv, sg) = tokio::join!(
+    let (net, sn, po, sv, sg, usage, agents) = tokio::join!(
         get_one!(os, openstack_sdk::api::network::v2::network::get, id, id, "network"),
         list_where!(
             os,
@@ -2121,12 +2129,64 @@ pub async fn network_detail(os: &AsyncOpenStack, project_id: &str, id: &str) -> 
         ),
         list_where!(os, ports, "ports?network_id", |b| b.network_id(id)),
         servers_brief(os),
-        security_groups_raw(os, project_id)
+        security_groups_raw(os, project_id),
+        async {
+            if !ip_usage {
+                return None;
+            }
+            get_one!(
+                os,
+                openstack_sdk::api::network::v2::network_ip_availability::get,
+                id,
+                id,
+                "network-ip-availabilities"
+            )
+            .await
+            .inspect_err(|e| tracing::warn!("IP availability: {e}"))
+            .ok()
+        },
+        async { dhcp && dhcp_agents_raw(os).await.is_ok_and(|a| !a.is_empty()) }
     );
     let (net, sn) = (net?, soft(sn));
     let lookups = mapping::PortLookups::new(std::slice::from_ref(&net), &sn, &soft(sv), &soft(sg));
     let ports = lookups.ports(&soft(po));
-    Ok(timed(t, mapping::network_detail(&net, &sn, ports, project_id)))
+    let mut detail = mapping::network_detail(&net, &sn, ports, project_id);
+    detail.ip_usage = usage.as_ref().map(mapping::ip_usage);
+    detail.dhcp_agents = agents;
+    Ok(timed(t, detail))
+}
+
+/// Every DHCP agent of the cloud; none under OVN, which serves DHCP itself.
+async fn dhcp_agents_raw(os: &AsyncOpenStack) -> R<Vec<Value>> {
+    list_where!(os, openstack_sdk::api::network::v2::agent::list, "DHCP agents", |b| b
+        .agent_type("DHCP agent"))
+    .await
+}
+
+/// A network's *DHCP Agents* tab: `networks/{id}/dhcp-agents` and, for *Add DHCP Agent*, every
+/// DHCP agent.
+pub async fn network_dhcp_agents(os: &AsyncOpenStack, id: &str) -> R<Timed<NetworkDhcpAgents>> {
+    use openstack_sdk::api::network::v2::network::dhcp_agent::list as m;
+    let t = Instant::now();
+    let (hosting, all) = tokio::join!(
+        async {
+            let ep = m::Request::builder()
+                .network_id(id)
+                .build()
+                .map_err(sfe("build network dhcp-agents"))?;
+            let v: Value = counted(ep.query_async(os))
+                .await
+                .map_err(sfe("GET network dhcp-agents"))?;
+            Ok::<_, AppError>(v)
+        },
+        dhcp_agents_raw(os)
+    );
+    let hosting = hosting?
+        .get("agents")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    Ok(timed(t, mapping::network_dhcp_agents(&hosting, &all?)))
 }
 
 /// One subnet, with its network's name.
@@ -2701,6 +2761,18 @@ pub async fn admin_instances(os: &AsyncOpenStack, since: Option<&str>) -> R<Time
         t,
         mapping::owned(rows, |i| &i.id, &sv, "tenant_id", Some("OS-EXT-SRV-ATTR:host"), &names),
     ))
+}
+
+/// The instances on `host`, of every project (*Evacuate Host*, *Migrate Host*). Admins only.
+pub async fn host_instances(os: &AsyncOpenStack, host: &str) -> R<Vec<Choice>> {
+    let raw = list_where!(
+        os,
+        openstack_sdk::api::compute::v2::server::list_detailed_21,
+        "servers on a host",
+        |b| b.all_tenants("true").host(host)
+    )
+    .await?;
+    Ok(mapping::host_instance_choices(&raw, host))
 }
 
 /// Nova's `changes-since` for *Show deleted* (`paging::deleted_since`), decided by the
@@ -3891,9 +3963,7 @@ pub async fn admin_networks(os: &AsyncOpenStack, dhcp: bool) -> R<Timed<Vec<Owne
 
 /// Networks per DHCP agent, counted by network ID (see [`admin_networks`]).
 async fn dhcp_agent_counts(os: &AsyncOpenStack) -> R<Option<std::collections::HashMap<String, usize>>> {
-    let raw = list_where!(os, openstack_sdk::api::network::v2::agent::list, "DHCP agents", |b| b
-        .agent_type("DHCP agent"))
-    .await?;
+    let raw = dhcp_agents_raw(os).await?;
     // OVN serves DHCP itself and has no DHCP agent, yet may still advertise
     // `dhcp_agent_scheduler`: no counts then, and the page drops the column
     // rather than show 0 on every network.
@@ -4746,6 +4816,8 @@ pub async fn choices(os: &AsyncOpenStack, project_id: &str, set: ChoiceSet) -> R
             .await?,
             "network",
         ),
+        // Needs the host: answered by `api::get_choices` ([`host_instances`]).
+        ChoiceSet::HostInstances => Vec::new(),
         ChoiceSet::ComputeHosts | ChoiceSet::AllComputeHosts => mapping::compute_host_choices(
             &get_list!(
                 os,
