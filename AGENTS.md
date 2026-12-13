@@ -446,8 +446,10 @@ SSH tunnel instead.
 - A source file over ~1500 lines gets split along its section banners into a directory module
   whose `mod.rs` re-exports the parts (`pub use x::*`), so callers' paths do not change.
 - Display `-` for empty values, fall back to IDs for unnamed resources (like Horizon).
-- Every table row that has actions gets an `actions` column (split button: first item as
-  button, rest in a menu, delete last, destructive items red with confirmation).
+- Every table row that has actions gets an `actions` column (`RowActions`: icon buttons for the
+  first item and for *Edit*, then a ⋮ menu listing every item, delete last, destructive items red
+  with confirmation). A new action that can come first needs its icon in
+  `components/row_icons.rs`. Page headers and bulk toolbars use the split button, `SplitActions`.
 - Every destructive dialog (`Dialog.danger`: deletes, rebuild, detach, release…) lists the
   affected resources as bullets (`Dialog.selection`) and submits only after the user ticks
   "Yes, I understand"; the dialog engine enforces it. Use `Dialog::confirm` or `ops::bulk`

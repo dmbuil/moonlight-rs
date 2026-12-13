@@ -605,6 +605,17 @@ td.drawer-toggle, th.drawer-toggle { width: 1%; padding-right: 0; }
 .row-menu > summary.btn-caret { list-style: none; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1.5px; padding: 0 9px 0 7px; }
 .row-menu > summary::-webkit-details-marker { display: none; }
 .row-menu { position: relative; }
+/* A table row's actions (Mística): bare round icon buttons, then the More menu. */
+.row-icons { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.icon-act { position: relative; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.icon-act:hover, .row-menu[open] > summary.icon-act { background: var(--hover); color: var(--accent-hover); }
+.icon-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.icon-act.danger:hover { color: var(--danger-ink); }
+.icon-act:disabled { opacity: .45; cursor: not-allowed; }
+summary.icon-act { list-style: none; }
+/* Right-aligned: a centred tooltip on the last column would make the table scroll sideways. */
+.icon-act[data-tip]:hover::after, .icon-act[data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; right: 0; bottom: calc(100% + 6px); padding: 4px 10px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12.5px; white-space: nowrap; pointer-events: none; z-index: 40; }
+@media (max-width: 760px) { .icon-act { width: 40px; height: 40px; } }
 /* Fixed: positioned by place_menu() so scrolling tables cannot clip it. */
 .row-menu .menu-list { position: fixed; right: auto; min-width: 220px; z-index: 45; text-align: left; }
 .menu-list button.danger { color: var(--danger-ink); }

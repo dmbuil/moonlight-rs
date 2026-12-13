@@ -6,6 +6,13 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.36] - 2026-12-13
+
+### Changed
+
+- Table rows: icon buttons for the main action and *Edit*, and a menu that lists every action,
+  instead of the split button [166].
+
 ## [1.0.35] - 2026-12-13
 
 ### Changed

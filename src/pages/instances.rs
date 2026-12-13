@@ -7,7 +7,7 @@ use std::sync::Arc;
 use leptos::prelude::*;
 use leptos_router::components::A;
 
-use crate::components::dialog::{BulkButton, CreateButton, RowActions, data_version};
+use crate::components::dialog::{BulkButton, CreateButton, RowActions, SplitActions, data_version};
 use crate::components::ops;
 
 use std::collections::HashMap;
@@ -254,7 +254,7 @@ pub fn InstancesPage() -> impl IntoView {
             {move || polling.get().then(|| view! { <span class="updating">{i18n.t(K::Updating)}</span> })}
             {move || {
                 let picked = select.picked.get();
-                (!picked.is_empty()).then(|| view! { <RowActions items=ops::bulk_instance_items(i18n.lang(), picked)/> })
+                (!picked.is_empty()).then(|| view! { <SplitActions items=ops::bulk_instance_items(i18n.lang(), picked)/> })
             }}
             <BulkButton label=K::DeleteInstances picked=select.picked
                 open=Arc::new(|l, items| ops::bulk_delete(l, K::DeleteInstances, items, |id| OsAction::ServerDelete { id }))/>

@@ -9,7 +9,7 @@ use leptos_router::hooks::use_params_map;
 use super::instances::IpList;
 use super::lists::{admin_state, link, power_state_pill};
 use crate::api::{get_instance, run_instance_console, run_instance_log};
-use crate::components::dialog::{RequestList, RowActions, data_version, prefs};
+use crate::components::dialog::{RequestList, RowActions, SplitActions, data_version, prefs};
 use crate::components::ops;
 use crate::components::table::TimingChip;
 use crate::components::widgets::{
@@ -108,7 +108,7 @@ pub fn InstanceDetailPage() -> impl IntoView {
                             <TimingChip millis=td.millis calls=td.calls/>
                             {
                                 let inst = Instance { locked: d.locked, ..d.base.clone() };
-                                move || view! { <RowActions items=ops::instance_items(i18n.lang(), &inst)/> }
+                                move || view! { <SplitActions items=ops::instance_items(i18n.lang(), &inst)/> }
                             }
                         </div>
                     </div>
@@ -402,7 +402,7 @@ fn overview(d: InstanceDetail) -> impl IntoView {
                                             <span class="mono">{dv}</span>
                                         })}
                                         {v.size_gb.map(|s| view! { <span class="muted">" · "{s}" GB"</span> })}
-                                        <RowActions items=vec![detach]/>
+                                        <SplitActions items=vec![detach]/>
                                     </li>
                                 }
                             }).collect_view()}

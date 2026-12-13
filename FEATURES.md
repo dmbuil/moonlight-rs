@@ -20,7 +20,7 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 
 ## Score
 
-**93.2% parity, 24 quality-of-life improvements and 6 panels or views of its own.**
+**93.2% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
 
 | Area | Items | Covered | Partial | Missing | Score |
 |---|--:|--:|--:|--:|--:|
@@ -499,34 +499,35 @@ Same admin_managed rule as Trunks.
 #### Tables and navigation
 
 5. Power state and network and router admin state as coloured pills
-6. Project switcher with a search box
-7. Instant multi-term filter and column sort on every list
-8. Refresh button per table
-9. Backend cost chip (API calls and seconds)
-10. Copy-to-clipboard on detail values
-11. Friendly error pages with technical details and a way back
-12. Availability-zone pills and lock icon
-13. Image metadata pills (list and Launch)
+6. Each row's main action and Edit as one-click icons, with every action in a menu
+7. Project switcher with a search box
+8. Instant multi-term filter and column sort on every list
+9. Refresh button per table
+10. Backend cost chip (API calls and seconds)
+11. Copy-to-clipboard on detail values
+12. Friendly error pages with technical details and a way back
+13. Availability-zone pills and lock icon
+14. Image metadata pills (list and Launch)
 
 #### Console
 
-14. Fit / 1:1 toggle, remembered in the browser
-15. Console frame sized to the window and resizable
+15. Fit / 1:1 toggle, remembered in the browser
+16. Console frame sized to the window and resizable
 
 #### Dialogs and writes
 
-16. Flavor family and vCPU filters, too-small flavors marked
-17. openstack CLI equivalent in the result dialog (some actions; roadmap 129)
-18. API requests shown in the result dialog
-19. Server-enforced off / dry-run / on write modes
-20. Long bulk actions run in the background with a progress card
+17. Flavor family and vCPU filters, too-small flavors marked
+18. openstack CLI equivalent in the result dialog (some actions; roadmap 129)
+19. API requests shown in the result dialog
+20. Server-enforced off / dry-run / on write modes
+21. Long bulk actions run in the background with a progress card
 
 #### Extra abilities inside Horizon panels
 
-21. Add router interface by existing port
-22. List and cancel pending volume transfers
-23. Admin: force delete and reset state for stuck resources
-24. Network Topology: list view and centre button
+22. Add router interface by existing port
+23. List and cancel pending volume transfers
+24. Admin: force delete and reset state for stuck resources
+25. Network Topology: list view and centre button
 
 ### Panels and views of its own
 

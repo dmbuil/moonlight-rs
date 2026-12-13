@@ -14,7 +14,9 @@ use crate::api::{get_choices, list_metadata_options, run_action};
 use crate::components::controls::{Counter, RadioStyle, Radios};
 use crate::components::flow::{FirewallFlow, Flow, FlowArrow};
 use crate::components::leave::Removal;
+use crate::components::mistica_icons::{KEBAB_MENU, MisticaIcon};
 use crate::components::pick::{PickList, PickTable};
+use crate::components::row_icons;
 use crate::components::select::Combo;
 use crate::components::upload::{self, Picked};
 use crate::components::widgets::{Copyable, InfoTip, data_url};
@@ -2452,9 +2454,66 @@ fn preselects(f: &Field) -> bool {
     f.required && f.empty_label.is_none() && matches!(f.kind, Kind::Select(_))
 }
 
-/// Horizon-style split button: the first item as a button, the rest in a menu.
+/// A table row's actions, as Mística's table actions: an icon button for the main one and for
+/// *Edit* ([`row_icons::quick`]), then a *More* menu that lists every action, those two included.
 #[component]
 pub fn RowActions(items: Vec<MenuItem>) -> impl IntoView {
+    let i18n = use_i18n();
+    let dialogs = use_dialogs();
+    if items.is_empty() {
+        return ().into_any();
+    }
+    // The table draws the row again, with new labels, when the language changes.
+    let lang = i18n.lang_untracked();
+    let quick = row_icons::quick(&items, lang)
+        .into_iter()
+        .map(|i| icon_action(items[i].clone(), row_icons::icon(&items[i], lang)))
+        .collect_view();
+    let more = action_menu(
+        items,
+        dialogs,
+        "icon-act",
+        view! { <MisticaIcon paths=KEBAB_MENU/> }.into_any(),
+    );
+    view! { <div class="row-icons">{quick}{more}</div> }.into_any()
+}
+
+/// One icon button of [`RowActions`]. Its name is the tooltip and the accessible label; with
+/// writes off the tooltip also says why it is disabled.
+fn icon_action(item: MenuItem, icon: &'static [&'static str]) -> AnyView {
+    let i18n = use_i18n();
+    let dialogs = use_dialogs();
+    let (label, danger) = (item.label.clone(), item.danger);
+    let art = view! { <MisticaIcon paths=icon/> };
+    match item.kind.clone() {
+        ItemKind::Link(href) => {
+            view! { <a class="icon-act" href=href aria-label=label.clone() data-tip=label.clone()>{art}</a> }.into_any()
+        }
+        ItemKind::Run(f) => view! {
+            <button type="button" class="icon-act" aria-label=label.clone() data-tip=label.clone()
+                on:click=move |_| f()>{art}</button>
+        }
+        .into_any(),
+        ItemKind::Dialog(f) => {
+            let name = label.clone();
+            let tip = move || match disabled_reason(dialogs.mode.get(), i18n.lang()) {
+                Some(why) => format!("{name}: {why}"),
+                None => name.clone(),
+            };
+            view! {
+                <button type="button" class="icon-act" class:danger=danger aria-label=label data-tip=tip
+                    disabled=move || dialogs.mode.get() == WriteMode::Off
+                    on:click=move |_| dialogs.open(f())>{art}</button>
+            }
+            .into_any()
+        }
+    }
+}
+
+/// Horizon-style split button, for page headers and bulk toolbars: the first item as a button,
+/// the rest in a menu.
+#[component]
+pub fn SplitActions(items: Vec<MenuItem>) -> impl IntoView {
     let i18n = use_i18n();
     let dialogs = use_dialogs();
     let mut items = items.into_iter();
@@ -2487,81 +2546,95 @@ pub fn RowActions(items: Vec<MenuItem>) -> impl IntoView {
             .into_any()
         }
     };
-    // The menu's items are built the first time it opens: a table builds one
-    // `RowActions` per row, and most menus are never opened.
     let menu = (!rest.is_empty()).then(|| {
-        let details = NodeRef::<leptos::html::Details>::new();
-        let opened = RwSignal::new(false);
-        let rest = StoredValue::new(rest);
-        let items = move || {
-            opened.get().then(|| {
-                rest.with_value(|rest| {
-                    rest.iter()
-                        .cloned()
-                        .map(|it| {
-                            let label = it.label.clone();
-                            let danger = it.danger;
-                            match it.kind.clone() {
-                                ItemKind::Link(href) => {
-                                    view! { <li><a class="menu-item" href=href>{label}</a></li> }.into_any()
-                                }
-                                ItemKind::Run(_) => view! {
-                                    <li>
-                                        <button type="button" role="menuitem" on:click=move |_| {
-                                            if let Some(d) = details.get_untracked() { d.set_open(false); }
-                                            run(&it)
-                                        }>{label}</button>
-                                    </li>
-                                }
-                                .into_any(),
-                                ItemKind::Dialog(_) => view! {
-                                    <li>
-                                        <button type="button" role="menuitem" class:danger=danger
-                                            disabled=move || dialogs.mode.get() == WriteMode::Off
-                                            on:click=move |_| {
-                                                if let Some(d) = details.get_untracked() { d.set_open(false); }
-                                                run(&it)
-                                            }>
-                                            {label}
-                                        </button>
-                                    </li>
-                                }
-                                .into_any(),
-                            }
-                        })
-                        .collect_view()
-                })
-            })
+        let caret = view! {
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"></path></svg>
         };
-        view! {
-            <details class="row-menu" node_ref=details
-                on:toggle=move |_| {
-                    if opened.get_untracked() {
-                        place_menu(details);
-                    } else {
-                        // Render the items, then measure them for placement.
-                        opened.set(true);
-                        request_animation_frame(move || place_menu(details));
-                    }
-                }
-                on:keydown=move |ev| {
-                    if ev.key() == "Escape"
-                        && let Some(d) = details.get_untracked()
-                    {
-                        d.set_open(false);
-                        focus_summary(&d);
-                    }
-                }>
-                <summary class="btn btn-sm btn-caret" aria-label=move || i18n.t(K::More)>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"></path></svg>
-                </summary>
-                <ul class="menu-list" role="menu">{items}</ul>
-            </details>
-        }
+        action_menu(rest, dialogs, "btn btn-sm btn-caret", caret.into_any())
     });
     // A destructive first action with a menu beside it: the whole split button is red, caret included.
     let danger_split = first.danger && menu.is_some();
     view! { <div class="row-actions" class:danger-split=danger_split>{primary}{menu}</div> }.into_any()
+}
+
+/// The `<details>` menu of [`RowActions`] and [`SplitActions`], opened by a `summary` of class
+/// `trigger` showing `art`.
+fn action_menu(rest: Vec<MenuItem>, dialogs: Dialogs, trigger: &'static str, art: AnyView) -> AnyView {
+    let i18n = use_i18n();
+    let run = move |it: &MenuItem| match &it.kind {
+        ItemKind::Dialog(f) => dialogs.open(f()),
+        ItemKind::Run(f) => f(),
+        ItemKind::Link(_) => {}
+    };
+    // The items are built the first time the menu opens: a table builds one per row, and most
+    // menus are never opened.
+    let details = NodeRef::<leptos::html::Details>::new();
+    let opened = RwSignal::new(false);
+    let rest = StoredValue::new(rest);
+    let items = move || {
+        opened.get().then(|| {
+            rest.with_value(|rest| {
+                rest.iter()
+                    .cloned()
+                    .map(|it| {
+                        let label = it.label.clone();
+                        let danger = it.danger;
+                        match it.kind.clone() {
+                            ItemKind::Link(href) => {
+                                view! { <li><a class="menu-item" href=href>{label}</a></li> }.into_any()
+                            }
+                            ItemKind::Run(_) => view! {
+                                <li>
+                                    <button type="button" role="menuitem" on:click=move |_| {
+                                        if let Some(d) = details.get_untracked() { d.set_open(false); }
+                                        run(&it)
+                                    }>{label}</button>
+                                </li>
+                            }
+                            .into_any(),
+                            ItemKind::Dialog(_) => view! {
+                                <li>
+                                    <button type="button" role="menuitem" class:danger=danger
+                                        disabled=move || dialogs.mode.get() == WriteMode::Off
+                                        on:click=move |_| {
+                                            if let Some(d) = details.get_untracked() { d.set_open(false); }
+                                            run(&it)
+                                        }>
+                                        {label}
+                                    </button>
+                                </li>
+                            }
+                            .into_any(),
+                        }
+                    })
+                    .collect_view()
+            })
+        })
+    };
+    view! {
+        <details class="row-menu" node_ref=details
+            on:toggle=move |_| {
+                if opened.get_untracked() {
+                    place_menu(details);
+                } else {
+                    // Render the items, then measure them for placement.
+                    opened.set(true);
+                    request_animation_frame(move || place_menu(details));
+                }
+            }
+            on:keydown=move |ev| {
+                if ev.key() == "Escape"
+                    && let Some(d) = details.get_untracked()
+                {
+                    d.set_open(false);
+                    focus_summary(&d);
+                }
+            }>
+            <summary class=trigger aria-label=move || i18n.t(K::More)>{art}</summary>
+            <ul class="menu-list" role="menu">{items}</ul>
+        </details>
+    }
+    .into_any()
 }
 
 /// Where a `position: fixed` row menu opens, in viewport pixels: `(left, top,

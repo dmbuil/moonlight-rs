@@ -2580,6 +2580,12 @@ impl I18n {
         self.0.get()
     }
 
+    /// The current language without subscribing to it: for code a caller already re-runs when
+    /// the language changes.
+    pub fn lang_untracked(&self) -> Lang {
+        self.0.get_untracked()
+    }
+
     /// Switches language instantly (no reload) and remembers it in a cookie.
     pub fn set(&self, lang: Lang) {
         self.0.set(lang);

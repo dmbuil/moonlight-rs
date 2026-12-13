@@ -13,7 +13,7 @@ use super::details::{Card, DetailHeader, Kv, Tabs, mono, param};
 use super::lists::link;
 use super::topology::clip;
 use crate::api::*;
-use crate::components::dialog::{BulkButton, RowActions, data_version};
+use crate::components::dialog::{BulkButton, RowActions, SplitActions, data_version};
 use crate::components::heat_icons::BOX;
 use crate::components::ops;
 use crate::components::stack_graph::{self, Edge};
@@ -100,7 +100,7 @@ pub fn StacksPage() -> impl IntoView {
             {move || polling.get().then(|| view! { <span class="updating">{i18n.t(K::Updating)}</span> })}
             {move || {
                 let picked = select.picked.get();
-                (!picked.is_empty()).then(|| view! { <RowActions items=ops::bulk_stack_items(i18n.lang(), picked)/> })
+                (!picked.is_empty()).then(|| view! { <SplitActions items=ops::bulk_stack_items(i18n.lang(), picked)/> })
             }}
             <A href="/project/stacks/launch" attr:class="btn btn-primary">
                 <span aria-hidden="true">"+ "</span>{move || i18n.t(K::LaunchStack)}

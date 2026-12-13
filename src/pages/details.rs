@@ -11,7 +11,7 @@ use leptos_router::hooks::use_params_map;
 use super::admin::{age_or_dash, enabled, up_pill};
 use super::lists::{admin_state, admin_state_pill, attachments, link, moving_status, status_pill};
 use crate::api::*;
-use crate::components::dialog::{BulkButton, CreateButton, MenuItem, RowActions, caps, data_version};
+use crate::components::dialog::{BulkButton, CreateButton, MenuItem, RowActions, SplitActions, caps, data_version};
 use crate::components::ops;
 use crate::components::table::{DataTable, Select, TimingChip, col};
 use crate::components::widgets::{
@@ -78,7 +78,7 @@ pub(crate) fn DetailHeader(
             </h1>
             <div class="page-actions">
                 <TimingChip millis=timing.0 calls=timing.1/>
-                {move || view! { <RowActions items=items.get()/> }}
+                {move || view! { <SplitActions items=items.get()/> }}
             </div>
         </div>
     }

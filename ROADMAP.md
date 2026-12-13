@@ -178,6 +178,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 163 | ✅ *Launch Instance*: create or import a key pair inside the wizard | — | M | 7, 51 |
 | 164 | Small fields Horizon has and Moonlight lacks (description, bootable, MTU, DNS, disk) | P2 | M | — |
 | 165 | ✅ Pills for *Power State* (instances) and *Admin State* (networks, routers) | — | XS | — |
+| 166 | ✅ Row actions as Mística icon buttons and a ⋮ menu, instead of the split button | — | M | — |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -216,7 +217,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
 150, 151, 155, 79, 158, 159, 157, 156, 160, 161, 162,
-163, 154, 165**.
+163, 154, 165, 166**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10837,6 +10838,48 @@ instance or a disabled network stands out. Horizon shows plain text.
 **Open question.** "Admin statuses" is read here as these state columns, in both the Project and the
 Admin lists. Ports, trunks, load balancers and firewall groups also have *Admin State* and are left
 as text unless the user asks.
+
+## 166. ✅ Row actions as Mística icon buttons
+
+> ✅ **Done** (2026-12-13). The user chose layout *A* of the mockup
+> (`new-branding/mockup/row-actions.html`, git-ignored), with ⋮ listing **every** action, those
+> shown as icons too. Every table changed; page headers, bulk toolbars and the instance page's
+> volume lines keep the split button, now `SplitActions`. `RowActions` (`components/dialog.rs`)
+> draws an icon for the first item and one for *Edit* (`row_icons::quick`), then the menu, also
+> on rows with one action. Icons come from the label (`components/row_icons.rs`), with a bin for
+> an unlisted destructive entry and a cog for any other; tests cover the choice of icons, every
+> main instance action and one icon per label in both languages. Both clippy and doc runs clean,
+> 759 tests pass. **Browser** (test cloud): Instances shows camera and pencil with 20 entries in
+> ⋮, Volumes rocket and pencil, or pencil alone; *Edit Volume* opened from its icon and was
+> cancelled; no console warnings. Admin › Instances showed camera and pencil on its 50 rows.
+> **Not seen:** Admin's other tables, a 390px phone, writes off and the hover tooltips.
+
+**Goal.** A row's actions are a split button: the first action written out in a pill, the rest
+behind a caret. On Instances, Volumes and other lists with long menus the pill is wide and its
+text changes from row to row. Replace it with Mística's table actions: two or three bare icon
+buttons (32 px, 20 px icon), the last one a ⋮ menu with everything else.
+
+**Implementation.** Mockup first, build once the user picks a layout.
+
+- One component draws every row's actions: `RowActions` (`components/dialog.rs`), used by the
+  lists' `actions_col`, by the tables of the detail pages and by `DetailHeader`
+  (`pages/details.rs`), so it needs a table variant. `MenuItem` gains an optional icon
+  (paths in `components/mistica_icons.rs`, from `Telefonica/mistica-icons`, light variant).
+- Proposed layout (*A* in the mockup): the main action (today's first item), *Edit*, then ⋮ with
+  the rest in today's order. Alternatives: *B*, the main action, *Delete* and ⋮; *C*, the main
+  action and ⋮. A row with two actions or fewer shows both as icons and no menu.
+- The main action changes with the row's state (*Create Snapshot* or *Start Instance*, `allowed()`
+  in `components/ops/mod.rs`), so each action that can come first needs its own icon. Keep a
+  unit test that fails when one of them has none.
+- Each icon has the action's name as `aria-label` and as a tooltip that also shows on keyboard
+  focus. With `[writes] mode = off` the buttons stay disabled and say why, as now. Destructive
+  icons turn red on hover and keep their confirmation.
+- 40 px targets below 760px. `place_menu` positions the ⋮ menu as it does today.
+- Update the actions-column rule in `AGENTS.md` §7, which describes the split button.
+
+**Open questions.** Which layout. Whether every table changes (recommended: they share the
+component, and two styles of actions would be confusing) or only those with long menus. Whether
+the detail pages' header buttons change too (proposed: no, there is room for words there).
 
 ## Also pending (from the PoC)
 
