@@ -129,32 +129,40 @@ fn subnet_check(
     }
 }
 
-/// The subnet of [`subnet_fields`] (*Create Network*, Admin *Create Network* and *Create
-/// Subnet*): allocation pools and host routes one per line, `a,b`; a line that does not parse
-/// names its field.
-fn subnet_spec(v: &Values, lang: Lang) -> Result<SubnetSpec, String> {
-    let pools = v
-        .lines("pools")
+/// The *Allocation Pools* box: one `start,end` per line.
+fn pool_lines(v: &Values, lang: Lang) -> Result<Vec<(String, String)>, String> {
+    v.lines("pools")
         .into_iter()
         .map(|l| match l.split_once(',') {
             Some((a, z)) => Ok((a.trim().to_string(), z.trim().to_string())),
             None => Err(format!("{}: \"{l}\"", t(lang, K::AllocationPools))),
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect()
+}
+
+/// The *Host Routes* box: one `destination,next hop` per line.
+fn route_lines(v: &Values, lang: Lang) -> Result<Vec<(String, String)>, String> {
+    v.lines("host_routes")
+        .into_iter()
+        .map(|l| match l.split_once(',') {
+            Some((dest, hop)) => validate_route(dest, hop).map_err(|e| format!("{}: {e}", t(lang, K::HostRoutes))),
+            None => Err(format!("{}: \"{l}\"", t(lang, K::HostRoutes))),
+        })
+        .collect()
+}
+
+/// The subnet of [`subnet_fields`] (*Create Network*, Admin *Create Network* and *Create
+/// Subnet*): allocation pools and host routes one per line, `a,b`; a line that does not parse
+/// names its field.
+fn subnet_spec(v: &Values, lang: Lang) -> Result<SubnetSpec, String> {
+    let pools = pool_lines(v, lang)?;
     let ip_version = if v.get("ip_version") == "6" { 6 } else { 4 };
     let (ipv6_ra_mode, ipv6_address_mode) = if ip_version == 6 {
         ipv6_modes(&v.opt("ipv6_modes").unwrap_or_else(|| IPV6_MODES[0].into()))?
     } else {
         (None, None)
     };
-    let host_routes = v
-        .lines("host_routes")
-        .into_iter()
-        .map(|l| match l.split_once(',') {
-            Some((dest, hop)) => validate_route(dest, hop).map_err(|e| format!("{}: {e}", t(lang, K::HostRoutes))),
-            None => Err(format!("{}: \"{l}\"", t(lang, K::HostRoutes))),
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let host_routes = route_lines(v, lang)?;
     Ok(SubnetSpec {
         name: v.get("subnet_name"),
         cidr: req(v, "cidr", K::NetworkAddress, lang)?,
@@ -568,35 +576,69 @@ fn network_page(id: &str) -> String {
     format!("/project/networks/{id}")
 }
 
+/// *Edit Subnet*, filled with the subnet's values. The network address and IP version can't
+/// change in Neutron. Gateway, pools and routes are sent only when edited.
+fn edit_subnet_dialog(lang: Lang, s: &SubnetRow) -> Dialog {
+    let tr = |k| t(lang, k).to_string();
+    let lines = |pairs: &[(String, String)]| {
+        pairs
+            .iter()
+            .map(|(a, b)| format!("{a},{b}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let row = s.clone();
+    Dialog::form(
+        tr(K::EditSubnet),
+        tr(K::Save),
+        vec![
+            Field::text("name", tr(K::SubnetName)).value(s.name.clone()),
+            Field::text("gateway", tr(K::GatewayIp))
+                .value(s.gateway_ip.clone().unwrap_or_default())
+                .required()
+                .tip(tr(K::TipGatewayIp))
+                .show_if(|v| v.get("no_gateway").map(String::as_str) != Some("true")),
+            Field::check("no_gateway", tr(K::DisableGateway), s.gateway_ip.is_none()),
+            Field::check("dhcp", tr(K::EnableDhcp), s.enable_dhcp).tip(tr(K::TipEnableDhcp)),
+            Field::area("pools", tr(K::AllocationPools))
+                .value(lines(&s.allocation_pools))
+                .help(tr(K::PoolsHelp))
+                .tip(tr(K::TipAllocationPools)),
+            Field::area("dns", tr(K::DnsNameServers))
+                .value(s.dns_nameservers.join("\n"))
+                .help(tr(K::OnePerLine))
+                .tip(tr(K::TipDnsServers)),
+            Field::area("host_routes", tr(K::HostRoutes))
+                .value(lines(&s.host_routes))
+                .help(tr(K::HostRoutesHelp))
+                .tip(tr(K::TipHostRoutes)),
+        ],
+        move |v| {
+            let gateway = if v.flag("no_gateway") {
+                String::new()
+            } else {
+                req(v, "gateway", K::GatewayIp, lang)?
+            };
+            let pools = pool_lines(v, lang)?;
+            let routes = route_lines(v, lang)?;
+            Ok(OsAction::SubnetUpdate {
+                id: row.id.clone(),
+                name: v.get("name"),
+                enable_dhcp: v.flag("dhcp"),
+                dns_nameservers: v.lines("dns"),
+                gateway_ip: (gateway != row.gateway_ip.as_deref().unwrap_or_default()).then_some(gateway),
+                allocation_pools: (pools != row.allocation_pools).then_some(pools),
+                host_routes: (routes != row.host_routes).then_some(routes),
+            })
+        },
+    )
+}
+
 /// `back`: where a delete goes from the subnet's own page, `None` on a row.
 fn subnet_menu(lang: Lang, s: &SubnetRow, back: Option<String>) -> Vec<MenuItem> {
-    let (i, n, dhcp, dns) = (
-        s.id.clone(),
-        s.name.clone(),
-        s.enable_dhcp,
-        s.dns_nameservers.join("\n"),
-    );
+    let row = s.clone();
     let mut items = vec![MenuItem::dialog(t(lang, K::EditSubnet), move || {
-        let i = i.clone();
-        Dialog::form(
-            t(lang, K::EditSubnet),
-            t(lang, K::Save),
-            vec![
-                Field::text("name", t(lang, K::SubnetName)).value(n.clone()),
-                Field::check("dhcp", t(lang, K::EnableDhcp), dhcp),
-                Field::area("dns", t(lang, K::DnsNameServers))
-                    .value(dns.clone())
-                    .help(t(lang, K::OnePerLine)),
-            ],
-            move |v| {
-                Ok(OsAction::SubnetUpdate {
-                    id: i.clone(),
-                    name: v.get("name"),
-                    enable_dhcp: v.flag("dhcp"),
-                    dns_nameservers: v.lines("dns"),
-                })
-            },
-        )
+        edit_subnet_dialog(lang, &row)
     })];
     let (i, n) = (s.id.clone(), s.name.clone());
     items.push(MenuItem::danger(t(lang, K::DeleteSubnet), move || {
@@ -784,6 +826,58 @@ mod tests {
         // Only the delete goes anywhere.
         let edit = dialog_of(&subnet_detail_items(Lang::EnUs, &s), t(Lang::EnUs, K::EditSubnet));
         assert_eq!(edit.then_go, None);
+    }
+
+    #[test]
+    fn edit_subnet_is_filled_and_sends_only_what_changed() {
+        let s = SubnetRow {
+            id: "s1".into(),
+            name: "sub".into(),
+            network_id: "n1".into(),
+            network_name: None,
+            cidr: "10.0.0.0/24".into(),
+            ip_version: 4,
+            gateway_ip: Some("10.0.0.1".into()),
+            enable_dhcp: true,
+            allocation_pools: vec![("10.0.0.2".into(), "10.0.0.254".into())],
+            dns_nameservers: vec![],
+            host_routes: vec![("10.9.0.0/16".into(), "10.0.0.1".into())],
+            description: None,
+        };
+        let d = edit_subnet_dialog(Lang::EnUs, &s);
+        let untouched: Vec<(&str, &str)> = d.fields.iter().map(|f| (f.name, f.default.as_str())).collect();
+        let sent = |changes: &[(&str, &str)]| {
+            let mut all = untouched.clone();
+            all.retain(|(k, _)| !changes.iter().any(|(c, _)| c == k));
+            all.extend_from_slice(changes);
+            (d.build)(&vals(&all))
+        };
+        let Ok(OsAction::SubnetUpdate {
+            gateway_ip,
+            allocation_pools,
+            host_routes,
+            ..
+        }) = sent(&[("name", "renamed")])
+        else {
+            panic!()
+        };
+        assert_eq!((gateway_ip, allocation_pools, host_routes), (None, None, None));
+        let Ok(OsAction::SubnetUpdate {
+            gateway_ip,
+            allocation_pools,
+            host_routes,
+            ..
+        }) = sent(&[("no_gateway", "true"), ("pools", ""), ("host_routes", "")])
+        else {
+            panic!()
+        };
+        assert_eq!(
+            (gateway_ip, allocation_pools, host_routes),
+            (Some(String::new()), Some(vec![]), Some(vec![]))
+        );
+        assert!(sent(&[("gateway", "")]).is_err(), "a gateway left on needs an address");
+        assert!(sent(&[("pools", "10.0.0.2")]).is_err());
+        assert!(sent(&[("host_routes", "10.9.0.0/16")]).is_err());
     }
 
     #[test]

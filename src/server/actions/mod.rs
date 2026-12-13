@@ -787,7 +787,17 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
             name,
             enable_dhcp,
             dns_nameservers,
-        } => network::subnet_update(x, id, name, enable_dhcp, dns_nameservers).await?,
+            gateway_ip,
+            allocation_pools,
+            host_routes,
+        } => {
+            let changes = network::SubnetChanges {
+                gateway_ip: gateway_ip.as_deref(),
+                allocation_pools: allocation_pools.as_deref(),
+                host_routes: host_routes.as_deref(),
+            };
+            network::subnet_update(x, id, name, enable_dhcp, dns_nameservers, changes).await?
+        }
         SubnetDelete { id } => network::subnet_delete(x, id).await?,
         PortCreate { .. } => network::port_create(x, action).await?,
         PortUpdate {

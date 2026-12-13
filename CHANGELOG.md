@@ -6,6 +6,18 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.32] - 2026-12-13
+
+### Added
+
+- *Edit Subnet* changes the gateway (or disables it), the allocation pools and the host routes
+  [161].
+- *Add Rule*: Horizon's rule templates (SSH, HTTP, All TCP and so on) and any other IP protocol by
+  number or name [162].
+- *Launch Instance*: *Create Key Pair* and *Import Public Key* inside the *Key Pair* step; the new
+  key comes back selected [163].
+- `FEATURES.md`: parity with Horizon, control by control.
+
 ## [1.0.26] - 2026-12-09
 
 ### Changed

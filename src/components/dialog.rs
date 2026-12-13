@@ -172,6 +172,9 @@ pub type Vals = HashMap<String, String>;
 /// Choice lists loaded so far, by set (for `on_change`, `check` and `block`).
 pub type Sets = HashMap<ChoiceSet, Vec<Choice>>;
 
+/// Opens a [`Field::creator`]'s dialog for the named field.
+type CreateFn = Callback<(&'static str, fn(Lang) -> Dialog)>;
+
 /// One form field: a name (the key in [`Values`]), a label and how it is edited,
 /// plus the rules for when it shows and what it starts with.
 #[derive(Clone, Debug)]
@@ -248,6 +251,18 @@ pub struct Field {
     pub summary: Option<Box<[Summary; 2]>>,
     /// A [`Look::List`] also lists picked values its choices lack ([`Field::keep_unknown`]).
     pub keep_unknown: bool,
+    /// Buttons over the control that create a choice without leaving the form
+    /// ([`Field::creator`]).
+    pub creators: Vec<Creator>,
+}
+
+/// A button of a picking field that opens another dialog over this one; what it creates comes
+/// back picked (see [`OsAction::created_choice`]).
+#[derive(Clone, Debug)]
+pub struct Creator {
+    pub label: String,
+    /// Builds the dialog to open, in the current language.
+    pub dialog: fn(Lang) -> Dialog,
 }
 
 /// A [`Field::summary`] line: a short tag and what it means.
@@ -293,6 +308,7 @@ impl Field {
             lead: None,
             summary: None,
             keep_unknown: false,
+            creators: vec![],
         }
     }
     /// One-line text.
@@ -454,6 +470,14 @@ impl Field {
     /// project's flavor access), so it shows and can be unpicked.
     pub fn keep_unknown(mut self) -> Self {
         self.keep_unknown = true;
+        self
+    }
+    /// Adds a button that opens `dialog` over this form to create what the field picks.
+    pub fn creator(mut self, label: impl Into<String>, dialog: fn(Lang) -> Dialog) -> Self {
+        self.creators.push(Creator {
+            label: label.into(),
+            dialog,
+        });
         self
     }
     /// Shows `unit` at the end of a floating box.
@@ -883,6 +907,8 @@ impl Dialog {
 #[derive(Clone, Copy)]
 pub struct Dialogs {
     current: RwSignal<Option<Arc<Dialog>>>,
+    /// A dialog opened from a field of `current`, shown over it so the form keeps its values.
+    over: RwSignal<Option<Over>>,
     /// Bumped after every action that really ran (and each bulk chunk sent): pages read it through
     /// [`data_version`] to refetch.
     pub version: RwSignal<u64>,
@@ -902,6 +928,7 @@ impl Dialogs {
     pub fn provide() -> Self {
         let d = Dialogs {
             current: RwSignal::new(None),
+            over: RwSignal::new(None),
             version: RwSignal::new(0),
             mode: RwSignal::new(WriteMode::DryRun),
             caps: RwSignal::new(Capabilities::default()),
@@ -913,9 +940,21 @@ impl Dialogs {
     }
     /// Opens `d`, replacing any dialog already open.
     pub fn open(&self, d: Dialog) {
+        self.over.set(None);
         self.current.set(Some(Arc::new(d)));
     }
 }
+
+/// The dialog on top of the open one (see [`Field::creator`]).
+#[derive(Clone)]
+struct Over {
+    dialog: Arc<Dialog>,
+    done: DoneFn,
+}
+
+/// Runs with the action of a dialog opened over another once it really ran, never in dry-run.
+/// An `Arc`, not a `Callback`: one made in a click handler would belong to that handler's owner.
+type DoneFn = Arc<dyn Fn(OsAction) + Send + Sync>;
 
 /// The dialog state provided by [`Dialogs::provide`].
 pub fn use_dialogs() -> Dialogs {
@@ -1082,11 +1121,14 @@ fn problems(d: &Dialog, steps: &[Step], v: &Vals, sets: &Sets, lang: Lang) -> Ha
     out
 }
 
-/// Renders the open dialog, if any (once, in the layout).
+/// Renders the open dialog, if any, and the one opened over it (once, in the layout).
 #[component]
 pub fn DialogHost() -> impl IntoView {
     let dialogs = use_dialogs();
-    move || dialogs.current.get().map(|d| view! { <DialogView dialog=d/> })
+    view! {
+        {move || dialogs.current.get().map(|d| view! { <DialogView dialog=d/> })}
+        {move || dialogs.over.get().map(|o| view! { <DialogView dialog=o.dialog done=o.done/> })}
+    }
 }
 
 /// The open modal: loads the sets its fields need, keeps the values and problems, runs
@@ -1094,9 +1136,26 @@ pub fn DialogHost() -> impl IntoView {
 /// (or hands a bulk one to [`Jobs`](crate::components::jobs::Jobs); an image file is then
 /// uploaded there in the background and the dialog closes), and shows the [`Outcome`].
 #[component]
-fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
+fn DialogView(
+    dialog: Arc<Dialog>,
+    /// Set on a dialog opened over another one: it closes alone and reports what it did.
+    #[prop(optional)]
+    done: Option<DoneFn>,
+) -> impl IntoView {
     let i18n = use_i18n();
     let dialogs = use_dialogs();
+    let on_top = done.is_some();
+    // Closes this dialog only; the one under it, if any, stays as it was.
+    let dismiss = Callback::new(move |()| {
+        if on_top {
+            dialogs.over.set(None);
+        } else {
+            dialogs.over.set(None);
+            dialogs.current.set(None);
+        }
+    });
+    // Both forms can have a field of the same name (`name`): their element IDs must differ.
+    let id_prefix = if on_top { "over-" } else { "" };
     let jobs = use_context::<crate::components::jobs::Jobs>();
     let initial: Vals = dialog
         .fields
@@ -1213,9 +1272,31 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
         if phase.get_untracked() == Phase::Expired {
             crate::components::layout::hard_reload(Some("/login"));
         } else {
-            dialogs.current.set(None);
+            dismiss.run(());
         }
     };
+    // A field's *Create …* button: the new dialog opens over this one, and what it creates is
+    // picked here once the list that holds it has been read again.
+    let create = Callback::new(move |(name, make): (&'static str, fn(Lang) -> Dialog)| {
+        let done: DoneFn = Arc::new(move |action: OsAction| {
+            let Some((set, value)) = action.created_choice() else {
+                return;
+            };
+            spawn_local(async move {
+                if let Ok(list) = get_choices(set).await {
+                    choices.try_update(|m| m.insert(set, list));
+                }
+                // Both are no-ops once this dialog has closed.
+                if choices.try_get_untracked().is_some() {
+                    set_value.run((name, value));
+                }
+            });
+        });
+        dialogs.over.set(Some(Over {
+            dialog: Arc::new(make(i18n.0.get_untracked())),
+            done,
+        }));
+    });
     let go = move |forward: bool| {
         let i = step.get_untracked();
         attempted.update(|a| {
@@ -1261,6 +1342,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                 };
                 phase.set(Phase::Running);
                 let removal = Removal::of(&action);
+                let done = done.clone().map(|done| (done, action.clone()));
                 let (navigate, then_go, forbidden) = (navigate.clone(), then_go.clone(), d.forbidden.clone());
                 // *Create Image* › *File*: the image's name and the picked file, taken now so a
                 // dialog opened while this one sends can pick another.
@@ -1271,6 +1353,12 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                 spawn_local(async move {
                     match run_action(action).await {
                         Ok(out) => {
+                            if let Some((done, action)) = done
+                                && out.mode == WriteMode::On
+                                && out.results.iter().all(|r| r.error.is_none())
+                            {
+                                done(action);
+                            }
                             if out.mode == WriteMode::On {
                                 // Leave first, so the deleted resource's page isn't refetched.
                                 // Read the URL now: the user may have moved on meanwhile.
@@ -1299,7 +1387,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                             match (out.mode, out.created.clone(), upload, jobs) {
                                 (WriteMode::On, Some(id), Some((size, name, file)), Some(jobs)) => {
                                     jobs.upload(id, name, file, size, upload_mode, dialogs.version);
-                                    dialogs.current.set(None);
+                                    dismiss.run(());
                                 }
                                 _ => phase.set(Phase::Done(out)),
                             }
@@ -1329,6 +1417,17 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
     // Steps, shown fields and the result change the box's height: ease it rather than jump.
     let modal_ref = NodeRef::<leptos::html::Div>::new();
     crate::components::resize::ease_height(modal_ref);
+    // A dialog opened over another takes the focus, and gives it back when it closes.
+    Effect::new(move |was_covered: Option<bool>| {
+        let covered = !on_top && dialogs.over.with(Option::is_some);
+        let modal = modal_ref.get();
+        if let Some(m) = modal
+            && (on_top && was_covered.is_none() || was_covered == Some(true) && !covered)
+        {
+            let _ = m.focus();
+        }
+        covered
+    });
     // A new step starts at its top (its title and help), not where the last one was scrolled.
     let pane_ref = NodeRef::<leptos::html::Div>::new();
     Effect::new(move |_| {
@@ -1339,10 +1438,12 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
     });
 
     view! {
-        <div class="modal-backdrop" on:click=move |_| close()>
+        <div class="modal-backdrop" class:over=on_top on:click=move |_| close()
+            // The form behind a dialog opened over it takes no focus or clicks.
+            inert=move || (!on_top && dialogs.over.with(Option::is_some)).then_some("")>
             // The request preview needs room, so results open at least medium.
             <div node_ref=modal_ref class=move || if matches!(phase.get(), Phase::Done(_)) { size.max(DialogSize::Medium) } else { size }.class()
-                role="dialog" aria-modal="true" aria-label=title.clone()
+                role="dialog" aria-modal="true" aria-label=title.clone() tabindex="-1"
                 on:click=|ev| ev.stop_propagation()
                 on:keydown=move |ev| if ev.key() == "Escape" { close() }>
                 <header class="modal-head">
@@ -1350,7 +1451,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                     <button class="btn-close" type="button" aria-label=move || i18n.t(K::Close) on:click=move |_| close()>"×"</button>
                 </header>
                 {move || match phase.get() {
-                    Phase::Done(out) => view! { <Outcome out=out/> }.into_any(),
+                    Phase::Done(out) => view! { <Outcome out=out close=dismiss picks=on_top/> }.into_any(),
                     Phase::Expired => view! {
                         <div class="modal-body">
                             <div class="alert alert-error" role="alert">
@@ -1372,7 +1473,7 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                             // Back to the form with what was typed, to fix it (the values live outside the phase).
                             <footer class="modal-foot">
                                 <button type="button" class="btn" on:click=move |_| phase.set(Phase::Editing)>{move || i18n.t(K::Back)}</button>
-                                <button type="button" class="btn btn-primary" on:click=move |_| dialogs.current.set(None)>{move || i18n.t(K::Close)}</button>
+                                <button type="button" class="btn btn-primary" on:click=move |_| dismiss.run(())>{move || i18n.t(K::Close)}</button>
                             </footer>
                         </div>
                     }.into_any(),
@@ -1479,7 +1580,8 @@ fn DialogView(dialog: Arc<Dialog>) -> impl IntoView {
                                         let in_step = Signal::derive(move || !wizard || step_of(name) == Some(step.get()));
                                         view! {
                                             <FieldView field=f all=fields.clone() values=values choices=choices
-                                                set=set_value error=field_error(name) in_step=in_step block=block.clone()/>
+                                                set=set_value error=field_error(name) in_step=in_step block=block.clone()
+                                                create=create id_prefix=id_prefix/>
                                         }
                                     }).collect_view()}
                                     {move || errors.get().map(|e| view! { <div class="alert alert-error" role="alert">{e}</div> })}
@@ -1576,9 +1678,13 @@ fn CliEquivalent(commands: Vec<String>) -> impl IntoView {
 /// The result page of a dialog: *Dry-run* with the requests that would be sent, *Done*, or the
 /// items that failed with OpenStack's message; *Close* dismisses it.
 #[component]
-fn Outcome(out: ActionOutcome) -> impl IntoView {
+fn Outcome(
+    out: ActionOutcome,
+    close: Callback<()>,
+    /// The dialog was opened from a field that picks what it creates.
+    picks: bool,
+) -> impl IntoView {
     let i18n = use_i18n();
-    let dialogs = use_dialogs();
     let dry = out.mode == WriteMode::DryRun;
     let failed: Vec<_> = out
         .results
@@ -1630,6 +1736,7 @@ fn Outcome(out: ActionOutcome) -> impl IntoView {
                     <div class="alert alert-warn">
                         <strong>{move || i18n.t(K::DryRunTitle)}</strong>
                         <span>{move || i18n.t(K::DryRunExplain)}</span>
+                        {picks.then(|| view! { <span>{move || i18n.t(K::NothingCreatedToPick)}</span> })}
                     </div>
                 }.into_any()
             } else if all_failed {
@@ -1641,7 +1748,7 @@ fn Outcome(out: ActionOutcome) -> impl IntoView {
             <RequestList requests=out.requests/>
             <CliEquivalent commands=out.cli/>
             <footer class="modal-foot">
-                <button type="button" class="btn btn-primary" on:click=move |_| dialogs.current.set(None)>{move || i18n.t(K::Close)}</button>
+                <button type="button" class="btn btn-primary" on:click=move |_| close.run(())>{move || i18n.t(K::Close)}</button>
             </footer>
         </div>
     }
@@ -1660,10 +1767,13 @@ fn FieldView(
     /// False when the field belongs to another wizard step.
     in_step: Signal<bool>,
     block: Option<BlockFn>,
+    create: CreateFn,
+    /// Keeps the element IDs of a dialog opened over another apart from its.
+    id_prefix: &'static str,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let name = field.name;
-    let id = format!("f-{name}");
+    let id = format!("{id_prefix}f-{name}");
     let label_id = format!("{id}-label");
     let err_id = format!("{id}-error");
     let get = move || values.with(|v| v.get(name).cloned().unwrap_or_default());
@@ -1972,6 +2082,7 @@ fn FieldView(
         class.push_str(" promql-field");
     }
     let led = field.lead.is_some();
+    let creators = field.creators;
     let summary = field.summary.map(|lines| {
         let [none, some] = *lines;
         let (none, some) = (StoredValue::new(none), StoredValue::new(some));
@@ -1984,6 +2095,16 @@ fn FieldView(
         <div class=class class:led=led class:short=short class:half=half class:quarter=quarter class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
             {label_view}
             {summary}
+            {(!creators.is_empty()).then(|| view! {
+                <div class="field-creators">
+                    {creators.into_iter().map(|c| {
+                        let make = c.dialog;
+                        view! {
+                            <button type="button" class="btn btn-sm" on:click=move |_| create.run((name, make))>{c.label}</button>
+                        }
+                    }).collect_view()}
+                </div>
+            })}
             {control}
             {help.map(|h| view! { <small class="muted" style:display=move || if help_for.is_none_or(|v| get() == v) { "" } else { "none" }>{h}</small> })}
             {error_view}

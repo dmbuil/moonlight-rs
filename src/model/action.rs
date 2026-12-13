@@ -339,12 +339,22 @@ pub enum OsAction {
     /// *Create Subnet*: `POST /v2.0/subnets` on `network_id`.
     SubnetCreate { network_id: String, spec: SubnetSpec },
     /// *Edit Subnet*: `PUT /v2.0/subnets/{id}`; the DNS servers are always sent, so an empty list
-    /// clears them.
+    /// clears them. The gateway, pools and routes are sent only when `Some` (the dialog changed
+    /// them): Neutron refuses to change a gateway whose address a port is using.
     SubnetUpdate {
         id: String,
         name: String,
         enable_dhcp: bool,
         dns_nameservers: Vec<String>,
+        /// `None` = unchanged; `Some("")` = no gateway.
+        #[serde(default)]
+        gateway_ip: Option<String>,
+        /// `(start, end)` per pool; `None` = unchanged, an empty list removes every pool.
+        #[serde(default)]
+        allocation_pools: Option<Vec<(String, String)>>,
+        /// `(destination CIDR, next hop)`; `None` = unchanged, an empty list removes every route.
+        #[serde(default)]
+        host_routes: Option<Vec<(String, String)>>,
     },
     /// *Delete Subnet*: `DELETE /v2.0/subnets/{id}`.
     SubnetDelete { id: String },
@@ -1092,6 +1102,17 @@ pub enum OsAction {
 }
 
 impl OsAction {
+    /// The choice this action adds, as the set that lists it and its value there: what a dialog
+    /// opened from a form's field selects once it has run.
+    pub fn created_choice(&self) -> Option<(ChoiceSet, String)> {
+        match self {
+            OsAction::KeyPairGenerate { name } | OsAction::KeyPairImport { name, .. } => {
+                Some((ChoiceSet::KeyPairs, name.trim().to_string()))
+            }
+            _ => None,
+        }
+    }
+
     /// Variant name for logs (no IDs, names or keys).
     /// The custom image property keys an action writes or removes (checked against
     /// `[images] reserved_properties` on the server).

@@ -188,7 +188,9 @@ call `plugin_enabled(p)?` in each of its server functions and list its actions i
 `.help()`, `.when(field, value)`. Dynamic options come from `Source::Set(ChoiceSet::…)`
 (add the set in `model/choice.rs` and `fetch::choices`); options that depend on another field use
 `Source::Switch`, and the choices of one resource (e.g. one instance's ports) use
-`Source::Of(set, id)`, which keeps those whose first cell is `id`. A value that is preselected
+`Source::Of(set, id)`, which keeps those whose first cell is `id`. `.creator(label, dialog)` adds a
+button that opens `dialog` over the form and picks what it creates (name the choice in
+`OsAction::created_choice`). A value that is preselected
 or preset by the caller runs `Dialog::on_change` once its set loads, as a user pick would.
 Visibility is transitive: hiding a field hides fields that depend on it.
 
@@ -485,6 +487,10 @@ until it is. In English, short, and kept true when the code changes.
 - Markdown docs (`README.md`, `CONFIGURATION.md`, `SECURITY.md`) change with the behaviour: a new
   setting is documented in `CONFIGURATION.md` and `moonlight.conf.example` in the same change;
   a change to a guard, a gate or a secret's handling updates `SECURITY.md`.
+- `FEATURES.md` (parity with Horizon, control by control): read the matching rows before adding
+  a `ROADMAP.md` item or building a feature, and take a 🟡 or ❌ row's gap into the goal. A change
+  that ships updates its rows and the score tables in the same commit; an ability Horizon lacks
+  goes under *Beyond Horizon*. No cloud, project or user names in it.
 - `CHANGELOG.md`: every commit that bumps the version adds that version's entry, in the same
   commit: what changes for whoever runs or uses Moonlight, under *Added*, *Changed*, *Fixed* or
   *Security*, with the `ROADMAP.md` item in brackets.

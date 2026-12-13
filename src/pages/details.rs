@@ -428,9 +428,9 @@ pub fn SubnetDetailPage() -> impl IntoView {
                             <Kv label=K::IpVersion>{format!("IPv{}", s.ip_version)}</Kv>
                             <Kv label=K::GatewayIp>{mono(dash(s.gateway_ip.clone()))}</Kv>
                             <Kv label=K::EnableDhcp>{move || yes_no(i18n.lang(), s.enable_dhcp)}</Kv>
-                            <Kv label=K::AllocationPools>{lines(s.allocation_pools.clone())}</Kv>
+                            <Kv label=K::AllocationPools>{lines(s.allocation_pools.iter().map(|(a, z)| format!("{a} – {z}")).collect())}</Kv>
                             <Kv label=K::DnsNameServers>{lines(s.dns_nameservers.clone())}</Kv>
-                            <Kv label=K::HostRoutes>{lines(s.host_routes.clone())}</Kv>
+                            <Kv label=K::HostRoutes>{lines(s.host_routes.iter().map(|(dest, hop)| format!("{dest} → {hop}")).collect())}</Kv>
                         </Card>
                     </div>
                 }

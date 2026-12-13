@@ -17,9 +17,11 @@ pub struct SubnetRow {
     pub ip_version: i64,
     pub gateway_ip: Option<String>,
     pub enable_dhcp: bool,
-    pub allocation_pools: Vec<String>,
+    /// `(start, end)` per pool.
+    pub allocation_pools: Vec<(String, String)>,
     pub dns_nameservers: Vec<String>,
-    pub host_routes: Vec<String>,
+    /// `(destination CIDR, next hop)` per route.
+    pub host_routes: Vec<(String, String)>,
     pub description: Option<String>,
 }
 

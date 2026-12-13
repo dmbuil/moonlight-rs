@@ -687,7 +687,7 @@ translations! {
     NetworksHelp => "Networks the instance connects to, in this order. You can use ports instead, or both.", "Redes a las que se conecta la instancia, en este orden. Puede usar puertos en su lugar, o ambos.";
     PortsHelp => "Existing ports to attach, after the networks.", "Puertos existentes que se conectan, después de las redes.";
     SecurityGroupsHelp => "Security groups filter the instance's traffic: without a rule that allows it, you reach the instance only from its console.", "Los grupos de seguridad filtran el tráfico de la instancia: sin una regla que lo permita, solo se llega a ella desde su consola.";
-    KeyPairHelp => "The key pair lets you log in over SSH. Create or import one in Key Pairs.", "El par de claves permite entrar por SSH. Cree o importe uno en Pares de claves.";
+    KeyPairHelp => "The key pair lets you log in over SSH. Pick one, or create or import one here.", "El par de claves permite entrar por SSH. Elija uno, o créelo o impórtelo aquí.";
     ConfigurationHelp => "Customise the instance once it boots: the customization script is passed as user data (cloud-init).", "Personalice la instancia al arrancar: el script de personalización se pasa como user data (cloud-init).";
     BootImageNote => "A fresh operating system", "Un sistema operativo limpio";
     BootInstanceSnapshotNote => "A saved instance", "Una instancia guardada";
@@ -797,6 +797,7 @@ translations! {
     NothingChanged => "Nothing changed.", "No ha cambiado nada.";
     DeleteImage => "Delete Image", "Eliminar imagen";
     ImportPublicKey => "Import Public Key", "Importar clave pública";
+    NothingCreatedToPick => "Nothing was created, so there is nothing new to select in the form behind.", "No se ha creado nada, así que no hay nada nuevo que seleccionar en el formulario de detrás.";
     CreateKeyPair => "Create Key Pair", "Crear par de claves";
     GeneratedKeyHelp => "An Ed25519 SSH key is generated on the Moonlight server; only the public key is sent to OpenStack. You download the private key once. For an X509 certificate, use Import Public Key.", "Se genera una clave SSH Ed25519 en el servidor de Moonlight; solo la clave pública se envía a OpenStack. La clave privada se descarga una única vez. Para un certificado X509, usa Importar clave pública.";
     KeyType => "Key Type", "Tipo de clave";
@@ -1557,7 +1558,17 @@ translations! {
     // *Add Rule* help under each field.
     DirectionHelp => "Ingress: traffic arriving at the instances. Egress: traffic leaving them.", "Entrada: tráfico que llega a las instancias. Salida: tráfico que sale de ellas.";
     EtherTypeHelp => "IPv4 or IPv6; it must match the family of the remote CIDR.", "IPv4 o IPv6; debe coincidir con la familia del CIDR remoto.";
-    IpProtocolHelp => "Empty: any protocol (then ports don't apply). Otherwise TCP, UDP or ICMP.", "Vacío: cualquier protocolo (los puertos no se aplican). Si no, TCP, UDP o ICMP.";
+    IpProtocolHelp => "Empty: any protocol (then ports don't apply).", "Vacío: cualquier protocolo (los puertos no se aplican).";
+    RuleTemplateHelp => "A template fills in the protocol and ports.", "Una plantilla rellena el protocolo y los puertos.";
+    RuleCustom => "Custom", "Personalizada";
+    RuleAllIcmp => "All ICMP", "Todo ICMP";
+    RuleAllTcp => "All TCP", "Todo TCP";
+    RuleAllUdp => "All UDP", "Todo UDP";
+    OtherProtocol => "Other", "Otro";
+    ProtocolNumber => "Protocol Number or Name", "Número o nombre del protocolo";
+    ProtocolNumberHelp => "0-255 or a name, e.g. 112 or vrrp, esp, gre.", "0-255 o un nombre, p. ej. 112 o vrrp, esp, gre.";
+    ProtocolUnknown => "Not an IP protocol number (0-255) or a name Neutron knows.", "No es un número de protocolo IP (0-255) ni un nombre que Neutron conozca.";
+    ProtocolWithoutPorts => "This protocol has no ports: leave it empty.", "Este protocolo no tiene puertos: déjelo vacío.";
     PortFromHelp => "A port (1-65535) or the first of a range; empty: every port. ICMP: the type.", "Un puerto (1-65535) o el primero de un rango; vacío: todos. En ICMP, el tipo.";
     TipPortFrom => "Depends on the protocol:\n- **TCP, UDP**: the port, or the first of a range ending at *To Port*; e.g. `22` for SSH, `443` for HTTPS. Empty: every port.\n- **ICMP**: the ICMP type, e.g. `8` echo request (ping), `0` echo reply, `3` destination unreachable. Empty: every type.\n- **No protocol** (any): no port.", "Depende del protocolo:\n- **TCP, UDP**: el puerto, o el primero de un rango que acaba en *Puerto final*; p. ej. `22` para SSH, `443` para HTTPS. Vacío: todos los puertos.\n- **ICMP**: el tipo ICMP, p. ej. `8` solicitud de eco (ping), `0` respuesta de eco, `3` destino inalcanzable. Vacío: todos los tipos.\n- **Sin protocolo** (cualquiera): sin puerto.";
     PortToHelp => "The last port of the range. Empty: the same as From Port. For ICMP, the ICMP code.", "El último puerto del rango. Vacío: el mismo que el puerto inicial. En ICMP, el código ICMP.";

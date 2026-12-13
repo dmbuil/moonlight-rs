@@ -113,7 +113,9 @@ fn launch_with(lang: Lang, p: &crate::prefs::LaunchPrefs, preset: Option<&str>) 
     let key_pair = Field::pick("key_name", tr(K::KeyPair), Source::Set(ChoiceSet::KeyPairs))
         .tip(tr(K::TipLaunchKeyPair))
         .empty_label(tr(K::NoKeyPair))
-        .look(list());
+        .look(list())
+        .creator(tr(K::CreateKeyPair), super::images::generate_keypair_dialog)
+        .creator(tr(K::ImportPublicKey), super::images::import_keypair_dialog);
     let mut fields = vec![
         // Details
         Field::text("name", tr(K::InstanceName))

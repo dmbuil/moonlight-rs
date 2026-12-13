@@ -469,22 +469,15 @@ pub fn subnet(sn: &Value, net_names: &HashMap<String, String>) -> SubnetRow {
         enable_dhcp: b(sn, "enable_dhcp"),
         allocation_pools: arr(sn, "allocation_pools")
             .iter()
-            .map(|p| {
-                format!(
-                    "{} – {}",
-                    s(p, "start").unwrap_or_default(),
-                    s(p, "end").unwrap_or_default()
-                )
-            })
+            .map(|p| (s(p, "start").unwrap_or_default(), s(p, "end").unwrap_or_default()))
             .collect(),
         dns_nameservers: strs(sn, "dns_nameservers"),
         host_routes: arr(sn, "host_routes")
             .iter()
             .map(|r| {
-                format!(
-                    "{} → {}",
+                (
                     s(r, "destination").unwrap_or_default(),
-                    s(r, "nexthop").unwrap_or_default()
+                    s(r, "nexthop").unwrap_or_default(),
                 )
             })
             .collect(),
@@ -1208,7 +1201,10 @@ mod tests {
         ];
         let d = network_detail(&net, &subs, vec![], "p1");
         assert_eq!(d.subnets.len(), 1);
-        assert_eq!(d.subnets[0].allocation_pools, vec!["10.0.0.2 – 10.0.0.254"]);
+        assert_eq!(
+            d.subnets[0].allocation_pools,
+            vec![("10.0.0.2".to_string(), "10.0.0.254".to_string())]
+        );
         assert_eq!(d.subnets[0].network_name.as_deref(), Some("net"));
         assert_eq!(d.mtu, Some(1450));
     }
