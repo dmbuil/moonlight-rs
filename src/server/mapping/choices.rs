@@ -61,6 +61,7 @@ pub fn image_choices(raw: &[Value], snapshots: bool, pills: &[String]) -> Vec<Ch
                         Some(v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()))
                     }),
                     refs: Vec::new(),
+                    details: Vec::new(),
                 })
             })
             .collect(),
@@ -99,6 +100,7 @@ pub fn flavor_choices(raw: &[Value], sort: crate::prefs::FlavorSort, reverse: bo
                 hint: None,
                 tags: Vec::new(),
                 refs: Vec::new(),
+                details: Vec::new(),
             })
         })
         .collect();
@@ -143,6 +145,7 @@ pub fn volume_choices(raw: &[Value]) -> Vec<Choice> {
                     hint: None,
                     tags: Vec::new(),
                     refs: Vec::new(),
+                    details: Vec::new(),
                 })
             })
             .collect(),
@@ -171,6 +174,7 @@ pub fn snapshot_choices(raw: &[Value]) -> Vec<Choice> {
                     hint: None,
                     tags: Vec::new(),
                     refs: Vec::new(),
+                    details: Vec::new(),
                 })
             })
             .collect(),
@@ -633,8 +637,10 @@ pub fn router_interface_choices(ports: &[Value]) -> Vec<Choice> {
         .collect()
 }
 
-/// Security groups (Name, Description); `value_key` is `name` for Nova launch.
+/// Security groups (Name, Description); `value_key` is `name` for Nova launch. Each keeps
+/// its rules as lines, remote groups named when they are in `raw`.
 pub fn security_group_choices(raw: &[Value], value_key: &str) -> Vec<Choice> {
+    let names = names_by_id(raw);
     sorted(
         raw.iter()
             .filter_map(|g| {
@@ -642,6 +648,10 @@ pub fn security_group_choices(raw: &[Value], value_key: &str) -> Vec<Choice> {
                     value: s(g, value_key)?,
                     label: name_or_id(g),
                     cells: vec![name_or_id(g), s_ne(g, "description").unwrap_or_else(|| "-".into())],
+                    details: arr(g, "security_group_rules")
+                        .iter()
+                        .map(|r| describe_rule_with(r, &names))
+                        .collect(),
                     ..Default::default()
                 })
             })
@@ -1150,5 +1160,21 @@ mod tests {
             got.contains(&("pa".into(), "p1 public".into())) && got.contains(&("pb".into(), "p2 public".into())),
             "older Neutron says tenant_id: {got:?}"
         );
+    }
+
+    #[test]
+    fn security_group_choices_keep_each_groups_rules() {
+        let groups = [
+            json!({"id": "a", "name": "web", "security_group_rules": [
+                {"direction": "ingress", "ethertype": "IPv4", "protocol": "tcp",
+                 "port_range_min": 22, "port_range_max": 22, "remote_group_id": "b"}
+            ]}),
+            json!({"id": "b", "name": "bastion", "security_group_rules": []}),
+        ];
+        let got = security_group_choices(&groups, "id");
+        let of = |id: &str| got.iter().find(|c| c.value == id).unwrap().details.clone();
+        assert_eq!(of("a"), ["ingress IPv4 tcp 22 ← group bastion"], "remote group by name");
+        assert!(of("b").is_empty());
+        assert!(server_group_choices(&groups).iter().all(|c| c.details.is_empty()));
     }
 }

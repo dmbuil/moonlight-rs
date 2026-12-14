@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::components::controls::RadioStyle;
+use crate::components::dialog::prefs;
 use crate::components::dialog::{FieldWidth, Look};
 
 // Launch wizard rules, following Horizon's *Launch Instance*.
@@ -362,14 +363,46 @@ fn launch_with(lang: Lang, p: &crate::prefs::LaunchPrefs, preset: Option<&str>) 
 pub fn instance_items(lang: Lang, inst: &Instance) -> Vec<MenuItem> {
     let busy = crate::components::widgets::is_busy(inst.task_state.as_deref(), &inst.status);
     let c = caps();
-    allowed(&inst.status, Some(inst.locked), busy)
+    let ops: Vec<Op> = allowed(&inst.status, Some(inst.locked), busy)
         .into_iter()
         // Version-dependent actions hide on clouds that are too old.
         .filter(|op| *op != Op::Rebuild || needs::REBUILD.met(&c))
         // Without ports Nova has nowhere to put a group and answers 400.
         .filter(|op| *op != Op::EditSecurityGroups || !inst.addresses.is_empty())
-        .map(|op| instance_item(lang, inst, op))
-        .collect()
+        .collect();
+    let mut items: Vec<MenuItem> = ops.iter().map(|op| instance_item(lang, inst, *op)).collect();
+    insert_view_links(&mut items, &ops, lang, inst, prefs().console.enabled);
+    items
+}
+
+/// Puts Horizon's *Console* and *View Log* shortcuts into a row menu, after *Edit Port
+/// Security Groups*, or after *Edit* where that is not offered (Admin, or a task running).
+/// `ops` are the entries `items` was built from. The links open the instance's page on that
+/// tab, so they follow what the tabs accept: `console` is `[console] enabled`, the console
+/// needs an `ACTIVE` instance, and a deleted one has neither. Returns how many it added.
+pub(super) fn insert_view_links(
+    items: &mut Vec<MenuItem>,
+    ops: &[Op],
+    lang: Lang,
+    inst: &Instance,
+    console: bool,
+) -> usize {
+    if !console || matches!(inst.status.as_str(), "DELETED" | "SOFT_DELETED") {
+        return 0;
+    }
+    let after = |op| ops.iter().position(|o| *o == op).map(|i| i + 1);
+    let Some(at) = after(Op::EditPortSecurityGroups).or_else(|| after(Op::Edit)) else {
+        return 0;
+    };
+    let link = |label, tab: &str| MenuItem::link(t(lang, label), format!("/project/instances/{}?tab={tab}", inst.id));
+    let mut links = Vec::new();
+    if inst.status == "ACTIVE" {
+        links.push(link(K::ConsoleTab, "console"));
+    }
+    links.push(link(K::ViewLog, "log"));
+    let added = links.len();
+    items.splice(at..at, links);
+    added
 }
 
 /// *Disk Partition* (`OS-DCF:diskConfig`) of *Launch*, *Resize* and *Rebuild Instance*,
@@ -1416,6 +1449,39 @@ mod tests {
         assert!(s.create_volume);
         // missing flavor is reported
         assert!((d.build)(&vals(&[("name", "x"), ("source_id", "i")])).is_err());
+    }
+
+    #[test]
+    fn console_and_log_shortcuts_follow_what_the_tabs_accept() {
+        let menu = |status: &str, console: bool| {
+            let ops = allowed(status, Some(false), false);
+            let inst = instance(status, false);
+            let mut items: Vec<MenuItem> = ops.iter().map(|op| instance_item(Lang::EnUs, &inst, *op)).collect();
+            insert_view_links(&mut items, &ops, Lang::EnUs, &inst, console);
+            items
+        };
+        let links = |items: &[MenuItem]| {
+            items
+                .iter()
+                .filter_map(|m| match &m.kind {
+                    crate::components::dialog::ItemKind::Link(href) => Some((m.label.clone(), href.clone())),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let active = menu("ACTIVE", true);
+        assert_eq!(
+            links(&active),
+            [
+                ("Console".to_string(), "/project/instances/i?tab=console".to_string()),
+                ("View Log".to_string(), "/project/instances/i?tab=log".to_string()),
+            ]
+        );
+        let at = active.iter().position(|m| m.label == "Console").unwrap();
+        assert_eq!(active[at - 1].label, "Edit Port Security Groups", "Horizon's place");
+        assert_eq!(links(&menu("SHUTOFF", true)).len(), 1, "no console unless ACTIVE");
+        assert!(links(&menu("ACTIVE", false)).is_empty(), "[console] off");
+        assert!(links(&menu("SOFT_DELETED", true)).is_empty());
     }
 
     #[test]

@@ -180,6 +180,10 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 165 | ✅ Pills for *Power State* (instances) and *Admin State* (networks, routers) | — | XS | — |
 | 166 | ✅ Row actions as Mística icon buttons and a ⋮ menu, instead of the split button | — | M | — |
 | 167 | ✅ Volume snapshot detail: metadata and Cinder's messages | — | XS | — |
+| 168 | ✅ Overview hour totals above 99,999,999 in powers of ten (Project and Admin) | — | XS | 86 |
+| 169 | ✅ *Console* and *View Log* shortcuts in the instance actions menu | — | XS | — |
+| 170 | ✅ Instance *Log* tab: Mística's *Counter* for the number of lines | — | XS | — |
+| 171 | ✅ *Launch Instance*: see each security group's rules in the *Security Groups* step | — | S | — |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -218,7 +222,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
 150, 151, 155, 79, 158, 159, 157, 156, 160, 161, 162,
-163, 154, 165, 166, 164**.
+163, 154, 165, 166, 164, 168, 169, 170, 171**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10929,6 +10933,154 @@ the detail pages' header buttons change too (proposed: no, there is room for wor
 
 **Goal.** Horizon's snapshot detail shows the snapshot's metadata and a *Messages* tab; ours
 showed neither.
+
+## 168. Overview hour totals above 99,999,999 in powers of ten
+
+> ✅ **Done.** `i18n::power_of_ten` (`None` up to 99,999,999) is used by `UsageTotals`, with the
+> full grouped figure in a `title`, and by the three hour columns of Admin's table (`hours_cell`).
+> The requested `x.xxxx × 10^n` form was kept (scientific notation, not engineering). The CSVs
+> and Project's per-instance table don't change. Test
+> `power_of_ten_starts_above_eight_digits`. Checked on the test cloud: Admin's totals in both
+> languages and, over a year, its table cells.
+
+**Goal.** On the Overview pages of Project and Admin, the hour-based figures (*VCPU-Hours*,
+*GB-Hours*, *RAM-Hours*) grow long enough to be hard to read, RAM-Hours first since it counts
+MB. Above 99,999,999, show them as `x.xxxx × 10^n`, with a superscript exponent: `123456789.12`
+reads `1.2346 × 10⁸` in English and `1,2346 × 10⁸` in Spanish. Up to that value they stay as
+today (grouped by thousands, two decimals, roadmap 86). Horizon prints the plain number.
+
+**Implementation.**
+
+- `i18n.rs`: a pure function beside `grouped` (e.g. `hours(lang, v)`) that returns `grouped(lang,
+  v, 2)` up to `99_999_999.0` and the power-of-ten form above it, with four decimals in the
+  mantissa and the language's decimal separator. Take mantissa and exponent from one rounding
+  (Rust's `format!("{v:.4e}")` does), so `999_999_999.0` gives `1.0000 × 10⁹`, never
+  `10.0000 × 10⁸`. Return the exponent as Unicode superscripts, so it also works where a cell is
+  a plain `String`.
+- `pages/overview.rs::UsageTotals`, shared by both Overviews: the three entries of `hours` use
+  it, inside their reactive closures. *Active Instances* and *Active RAM* don't change.
+- `pages/admin.rs::usage_columns`: *VCPU Hours*, *Disk GB Hours* and *Memory MB Hours* use it
+  too. `sort_num` keeps sorting by the raw value.
+- Consider a `title` with the full grouped value on the totals, since four decimals drop digits.
+- The CSVs (`model/usage.rs`) stay plain.
+- Tests next to `grouped_splits_thousands_by_language`: `99_999_999.0` (still plain),
+  `100_000_000.0`, `123_456_789.12` in both languages, and `999_999_999.0`.
+
+**Open questions.**
+
+- The requested format, `x.xxxx × 10^n`, is *scientific* notation. Strict *engineering* notation
+  keeps the exponent a multiple of 3 (`123.4568 × 10⁶`). This item follows the format; confirm
+  before building.
+- The per-instance table of Project's *Usage Summary* is left alone: one instance's hours do not
+  reach the threshold in a month.
+
+## 169. *Console* and *View Log* shortcuts in the instance actions menu
+
+> ✅ **Done.** `components/ops/instances.rs::insert_view_links` adds the two links after *Edit
+> Port Security Groups* (Admin and busy instances: after *Edit Instance*), with `[console]
+> enabled`, *Console* only when `ACTIVE`, neither when (soft-)deleted. The instance page takes its
+> tab from `?tab=` (`log`, `console`, `interfaces`, `actions`), and picking a tab replaces the
+> URL; a menu link now closes its menu. Two fixes came with it: the layout sets `dialogs.prefs`
+> before the outlet renders (as capabilities), so the server render knows `[console]`, and *Log*
+> and *Console* render only in the browser, because a direct `?tab=log` panicked on hydration.
+> Tests `console_and_log_shortcuts_follow_what_the_tabs_accept` and `the_query_names_the_tab`.
+> Checked on the test cloud: Project and Admin menus, links from the list and from the page
+> already open, and direct URLs.
+
+**Goal.** Reaching an instance's console or log takes two steps today: open the instance, then
+its tab. Add *Console* and *View Log* to the actions menu of *Instances*, as Horizon has them
+in the row's dropdown; each opens the instance's page on that tab. After *Edit Port Security
+Groups*, in Horizon's order, in Project and in Admin.
+
+**Implementation.** Links only: no new request, no `OsAction`, no write.
+
+- `components/ops/instances.rs::instance_items`: two `MenuItem::link`s to
+  `/project/instances/{id}?tab=console` and `?tab=log`. Admin's menu is built apart
+  (`components/ops/admin_compute.rs`, the `instance_item` loop) and needs them too; its rows
+  already open the same detail page (`pages/admin.rs`).
+- Gating, matching what the tabs themselves accept (`DetailBody`, `pages/instance_detail.rs`):
+  both only with `prefs().console.enabled`; *Console* only for an `ACTIVE` instance; neither for
+  a deleted one. A link stays enabled with writes off or in dry-run, where the tab explains why
+  it has nothing to show.
+- `pages/instance_detail.rs`: the page does not read `?tab=` yet. Take the tab from the query, as
+  `pages/floating_ip.rs` does with `?tab=forwarding`, but keep following it: the detail header
+  uses the same menu, so the link may point at the page already open, which does not mount it
+  again. Choosing a tab should update the query too, or following *View Log* a second time
+  after switching tabs would change nothing.
+- Neither entry is ever first, so `components/row_icons.rs` needs no icon. Check that the menu
+  closes after following a link to the page already open.
+- Tests in `components/ops/instances.rs`: the entries and their `href`s for an `ACTIVE`
+  instance, no *Console* for a `SHUTOFF` one, neither with the console off.
+- `FEATURES.md`: *Console shortcut* and *View Log shortcut* become ✅.
+
+## 170. Instance *Log* tab: Mística's *Counter* for the number of lines
+
+> ✅ **Done.** `LogTab` uses `controls::Counter` (min 1, max `u32::MAX`); only *Go* and Enter in
+> the number ask for the log. An emptied field means 1 line, no longer `[console] log_length`.
+> Checked on the test cloud: stepping, holding and Enter on a button send nothing; Enter in the
+> number sends one request; 390px without sideways overflow.
+
+**Goal.** The *Log Length* of an instance's *Log* tab is the browser's plain number input. Use
+Mística's *Counter* instead, as the dialogs do: a number that can be typed, with − and + buttons
+on its sides. Horizon has a plain input too.
+
+**Implementation.** One control; no new request, no write.
+
+- `pages/instance_detail.rs::LogTab`: replace `<input id="log-length" type="number">` with
+  `components::controls::Counter` (`id="log-length"`, so the label stays tied to it), `min` 1,
+  fed by the `input` signal. It already repeats while a button is held, speeding up and then
+  moving in tens. `invalid` and `described` are `None`.
+- The buttons change the number only; the log is still asked for by *Go* or Enter. Each request
+  is a `POST` to the instance's console output (`server/console.rs`), so it must not be sent on
+  every step, least of all while a button is held.
+- `Counter`'s input has no Enter handler: keep the tab's `keydown` on an element around it, and
+  check that Enter on a − or + button still only steps.
+- `max`: the component needs one. Nova sets no limit on `length`, so `u32::MAX`.
+- An emptied field becomes 1 when it loses focus (`Counter`), where today it means `[console]
+  log_length`. Accept that, or keep the default in the caller.
+- `style/main.css`: the counter's input is styled under `.field` only; make the same rules apply
+  in `.log-bar`, and check that the bar stays on one line, or wraps cleanly on a 390px phone.
+- Browser: both languages, light and dark, mouse, keyboard and a held button.
+
+**Open question.** "Log lines" is read here as the *Log Length* field, not as the log's text.
+
+## 171. *Launch Instance*: see each security group's rules in the *Security Groups* step
+
+> ✅ **Done.** `Choice::details` holds one line per rule (`security_group_choices`, remote groups
+> by name), and both pickers (`PickList` and `PickTable`, `components/pick.rs`) add an expand
+> button to security group rows; the rules don't pick the row, and filtering keeps them open.
+> So the wizard, the port dialogs, *Edit Security Groups* and *Edit Port Security Groups* have
+> it (the last two draw `PickTable`, not the wizard's list). Lines, not a table; they read as on
+> the instance page, untranslated. Test `security_group_choices_keep_each_groups_rules`. Checked
+> on the test cloud: the wizard (mouse, keyboard, filter) and *Edit Security Groups* in Spanish,
+> nothing submitted. Not seen in a browser: a group with no rules.
+
+**Goal.** The *Security Groups* step of *Launch Instance* lists each group by name and
+description, so choosing one means knowing its rules beforehand or leaving the wizard. Let each
+row expand to show its rules, as Horizon's step does: direction, ether type, protocol, port
+range and remote (an address range, or another group by name).
+
+**Implementation.** The rules already come with the group list (`security_groups_raw`,
+`server/fetch.rs`), so no new request; no write.
+
+- `server/mapping/choices.rs::security_group_choices`: keep each group's rules on the choice.
+  `Choice` (`model/choice.rs`) has no field for them: add one (e.g. `details: Vec<String>`,
+  `#[serde(default)]`), rather than reusing `refs`, which holds IDs. `describe_rule_with`
+  (`server/mapping/network.rs`) already writes a one-line rule with remote groups by name, as
+  the instance's *Overview* shows them through `group_rules`; reuse it.
+- `components/pick.rs::PickList`: a row with details gets an expand button beside its name, and
+  the rules in a row below it. The button must not pick the row (a click anywhere on the row
+  does today) and needs `aria-expanded`, keyboard use and a translated label. A group with no
+  rules says so. Expanding one row leaves the others, the filter and the picks as they are.
+- `ChoiceSet::SecurityGroups` and `SecurityGroupIds` also feed *Edit Security Groups* and *Edit
+  Port Security Groups*, which draw the same list, so they gain the expander too. Check the
+  other users of `SecurityGroupIds` (`components/ops/security_groups.rs`, the port dialogs).
+- Tests: the mapper keeps the rules, naming a remote group; a group without rules; the other
+  choice sets have none.
+- `FEATURES.md`: *Security Groups step* becomes ✅.
+
+**Open question.** One line per rule, as on the instance page, or Horizon's small table with a
+column per attribute. Start with the lines unless the user prefers the table.
 
 ## Also pending (from the PoC)
 

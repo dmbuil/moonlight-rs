@@ -20,27 +20,26 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 
 ## Score
 
-**95.6% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
+**96.8% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
 
 | Area | Items | Covered | Partial | Missing | Score |
 |---|--:|--:|--:|--:|--:|
 | Shell & settings | 10 | 10 | 0 | 0 | 100.0% |
 | Project | 8 | 8 | 0 | 0 | 100.0% |
-| Compute | 73 | 67 | 6 | 0 | 95.9% |
+| Compute | 72 | 70 | 2 | 0 | 98.6% |
 | Volumes | 38 | 36 | 2 | 0 | 97.4% |
 | Network | 68 | 64 | 4 | 0 | 97.1% |
 | Orchestration | 19 | 18 | 1 | 0 | 97.4% |
-| Admin | 74 | 67 | 2 | 5 | 91.9% |
-| Identity | 25 | 23 | 1 | 1 | 94.0% |
-| **Total** | **315** | **293** | **16** | **6** | **95.6%** |
+| Admin | 72 | 67 | 0 | 5 | 93.1% |
+| Identity | 24 | 23 | 1 | 0 | 97.9% |
+| **Total** | **311** | **296** | **10** | **5** | **96.8%** |
 
 ## Gaps worth fixing first
 
 Ordered by how often a user would hit them (judgement, not measured).
 
 1. Quota usage in *Create Volume* and *Allocate IP*.
-2. Key type on *Create Key Pair* (SSH only by choice, roadmap 51).
-3. Admin: hypervisor detail.
+2. Admin: hypervisor detail.
 
 ## Inventory
 
@@ -106,8 +105,8 @@ Ordered by how often a user would hit them (judgement, not measured).
 - ✅ Update Metadata
 - ✅ Edit Security Groups
 - ✅ Edit Port Security Groups
-- 🟡 Console shortcut: Console tab only, no menu entry
-- 🟡 View Log shortcut: Log tab only, no menu entry
+- ✅ Console shortcut (menu entry, opens the Console tab)
+- ✅ View Log shortcut (menu entry, opens the Log tab)
 - 🟡 Rescue Instance: no admin password field
 - ✅ Unrescue *
 - ✅ Pause / Resume *
@@ -139,7 +138,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 - ✅ Flavor step
 - ✅ Networks step (ordered)
 - ✅ Network Ports step
-- 🟡 Security Groups step: rules of each group can't be expanded
+- ✅ Security Groups step, each group's rules expandable
 - ✅ Key Pair step, with Create Key Pair and Import Public Key *: creation not tried for real
 - ✅ Configuration step (script, file, disk partition, config drive)
 - ✅ Server Groups step *: roadmap 135: launch fix not yet tried for real
@@ -165,7 +164,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 #### Compute: Key Pairs
 
 - ✅ Table and details (fingerprint, public key)
-- 🟡 Create Key Pair: name only, no Key Type (SSH / X509); SSH only by choice (roadmap 51)
+- ⏸️ Create Key Pair: name only, no Key Type (SSH / X509); SSH only by choice (roadmap 51)
 - ✅ Import Public Key (type, file)
 - ✅ Delete
 - ✅ Bulk Delete
@@ -427,8 +426,8 @@ Same admin_managed rule as Trunks.
 - ✅ Edit Network (shared, external)
 - ✅ Delete Network
 - ✅ Create Subnet
-- 🟡 Edit / Delete subnet of another project's network: Subnets tab has no actions there
-- 🟡 Ports on another project's network: create and edit; delete not seen
+- ⏸️ Edit / Delete subnet of another project's network: Subnets tab has no actions there
+- ⏸️ Ports on another project's network: create and edit; delete not seen
 - ✅ Subnet Used / Free IPs columns (on the network's page) *
 - ✅ DHCP Agents tab (add / remove agent; hidden when no agents) *
 - ✅ DHCP Agents count column (hidden when no agents)
@@ -462,7 +461,7 @@ Same admin_managed rule as Trunks.
 - ✅ Manage Members (from the detail page)
 - ✅ Modify Groups (from the detail page)
 - ✅ Modify Quotas
-- ❌ View Usage (one project): only the all-projects table in Admin > Overview
+- ⏸️ View Usage (one project): only the all-projects table in Admin > Overview
 - ✅ Detail: Overview, Users, Groups
 
 #### Identity: Users, Groups, Roles, Application Credentials

@@ -3,6 +3,8 @@
 //! picked ones as chips in their order. Options that cannot be used (e.g. a flavor too small
 //! for the image) stay visible, greyed out, with the reason. Both submit the same value.
 
+use std::collections::HashSet;
+
 use leptos::prelude::*;
 
 use crate::components::controls::{RadioStyle, Radios};
@@ -261,6 +263,69 @@ fn matches(c: &Choice, query: &str) -> bool {
     query.split_whitespace().all(|t| hay.contains(&t.to_lowercase()))
 }
 
+/// Whether a set's rows expand to show their [`Choice::details`], a security group's rules.
+fn expands(set: Option<ChoiceSet>) -> bool {
+    matches!(set, Some(ChoiceSet::SecurityGroups | ChoiceSet::SecurityGroupIds))
+}
+
+/// The element ID of the rules row of the choice `value` in the pick `list` (no spaces, as
+/// `aria-controls` takes a list of IDs).
+fn rules_id(list: &str, value: &str) -> String {
+    format!("{list}-rules-{}", value.replace(char::is_whitespace, "-"))
+}
+
+/// The button beside a row's name that shows or hides its rules; `open` holds the values of
+/// the expanded rows. It never picks the row.
+fn expander(open: RwSignal<HashSet<String>>, list: &str, value: String, name: String) -> AnyView {
+    let i18n = use_i18n();
+    let controls = rules_id(list, &value);
+    let value = StoredValue::new(value);
+    let expanded = move || open.with(|o| value.with_value(|v| o.contains(v)));
+    view! {
+        <button type="button" class="pick-expand" aria-expanded=move || expanded().to_string() aria-controls=controls
+            aria-label=move || format!("{}: {name}", i18n.t(K::ShowRules)) title=move || i18n.t(K::ShowRules)
+            on:click=move |ev| {
+                ev.stop_propagation();
+                open.update(|o| {
+                    let v = value.get_value();
+                    if !o.remove(&v) {
+                        o.insert(v);
+                    }
+                });
+            }>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+    }
+    .into_any()
+}
+
+/// The row under a choice with its rules, hidden until [`expander`] opens it. `lead` adds an
+/// empty cell under a mark column; `span` is the number of cells the rules take.
+fn rules_row(
+    open: RwSignal<HashSet<String>>,
+    list: &str,
+    value: String,
+    rules: Vec<String>,
+    lead: bool,
+    span: usize,
+) -> AnyView {
+    let i18n = use_i18n();
+    let id = rules_id(list, &value);
+    view! {
+        <tr class="pick-rules" id=id hidden=move || !open.with(|o| o.contains(&value))>
+            {lead.then(|| view! { <td></td> })}
+            <td colspan=span.to_string()>
+                {if rules.is_empty() {
+                    view! { <span class="muted">{move || i18n.t(K::NoRules)}</span> }.into_any()
+                } else {
+                    view! { <ul class="plain mono">{rules.into_iter().map(|r| view! { <li>{r}</li> }).collect_view()}</ul> }.into_any()
+                }}
+            </td>
+        </tr>
+    }
+    .into_any()
+}
+
 /// Horizon's *Allocated* / *Available* pair for a `Kind::Pick` field: allocated rows on top (with
 /// up/down arrows when `multi`), the filterable available rows under them, blocked rows greyed
 /// with their reason. The value is the comma-separated allocated IDs.
@@ -279,6 +344,8 @@ pub fn PickTable(
 ) -> impl IntoView {
     let i18n = use_i18n();
     let query = RwSignal::new(String::new());
+    let open = RwSignal::new(HashSet::new());
+    let list_id = StoredValue::new(id.clone());
     let cols = move || columns(set.get());
     let cells = move |c: &Choice, n: usize| -> Vec<String> {
         if c.cells.len() == n {
@@ -297,8 +364,15 @@ pub fn PickTable(
             </tr></thead>
         }
     };
+    let rules_of = move |c: &Choice| {
+        expands(set.get()).then(|| {
+            let span = cols().len() + 1;
+            list_id.with_value(|list| rules_row(open, list, c.value.clone(), c.details.clone(), false, span))
+        })
+    };
     let row_cells = move |c: &Choice| {
         let l = i18n.lang();
+        let rules = expands(set.get()).then(|| (c.value.clone(), c.label.clone()));
         let fmts: Vec<Fmt> = cols().into_iter().map(|(_, f)| f).collect();
         cells(c, fmts.len())
             .into_iter()
@@ -307,7 +381,10 @@ pub fn PickTable(
             .map(|(i, (raw, f))| {
                 let text = cell(l, f, &raw);
                 if i == 0 {
-                    view! { <td class="strong">{text}<ImagePills pills=c.tags.clone()/></td> }.into_any()
+                    let toggle = rules
+                        .clone()
+                        .map(|(v, name)| list_id.with_value(|list| expander(open, list, v, name)));
+                    view! { <td class="strong">{text}<ImagePills pills=c.tags.clone()/>{toggle}</td> }.into_any()
                 } else {
                     view! { <td>{text}</td> }.into_any()
                 }
@@ -355,6 +432,7 @@ pub fn PickTable(
                             }
                             rows.into_iter().enumerate().map(|(i, c)| {
                                 let (v1, v2, label) = (c.value.clone(), c.value.clone(), c.label.clone());
+                                let rules = rules_of(&c);
                                 view! {
                                     <tr class="pick-chosen" data-value=c.value.clone()>
                                         {row_cells(&c)}
@@ -369,6 +447,7 @@ pub fn PickTable(
                                                 on:click=move |_| on_change.run(deallocate(&value.get_untracked(), &v2))>"↓"</button>
                                         </td>
                                     </tr>
+                                    {rules}
                                 }
                             }).collect_view().into_any()
                         }}
@@ -399,6 +478,7 @@ pub fn PickTable(
                                     let why = blocked.run(c.clone());
                                     let v = c.value.clone();
                                     let label = c.label.clone();
+                                    let rules = rules_of(&c);
                                     view! {
                                         <tr class:pick-blocked=why.is_some() data-value=c.value.clone() title=why.clone()>
                                             {row_cells(&c)}
@@ -410,6 +490,7 @@ pub fn PickTable(
                                                     on:click=move |_| on_change.run(allocate(&value.get_untracked(), &v, multi))>"↑"</button>
                                             </td>
                                         </tr>
+                                        {rules}
                                     }
                                 }).collect_view().into_any()
                             }
@@ -527,6 +608,9 @@ pub fn PickList(
             </div>
         }
     });
+    // Which rows show their rules: kept here, so filtering leaves them as they are.
+    let open = RwSignal::new(HashSet::new());
+    let list_id = StoredValue::new(id.clone());
     let order = multi.then(|| view! { <OrderBar list=list value=value on_change=on_change/> });
     let radio_name = format!("{id}-pick");
     // Built when the options arrive, so kept as its texts, not as a view.
@@ -571,11 +655,19 @@ pub fn PickList(
         };
         let tags = c.tags.clone();
         let hosts = kind == Some(ChoiceSet::AllComputeHosts);
+        let span = fmts.len();
+        let rules = expands(kind)
+            .then(|| list_id.with_value(|list| rules_row(open, list, c.value.clone(), c.details.clone(), true, span)));
+        let toggle_of = expands(kind).then(|| (c.value.clone(), c.label.clone()));
         let cells = raw
             .into_iter()
             .zip(fmts)
             .enumerate()
             .map(|(i, (raw, f))| {
+                let toggle = toggle_of
+                    .clone()
+                    .filter(|_| i == 0)
+                    .map(|(v, name)| list_id.with_value(|list| expander(open, list, v, name)));
                 let text = move || cell(i18n.lang(), f, &raw);
                 if i == 0 {
                     view! {
@@ -584,6 +676,7 @@ pub fn PickList(
                             } else {
                                 view! { <ImagePills pills=tags.clone()/> }.into_any()
                             }}
+                            {toggle}
                             {move || why.get().map(|w| view! { <small class="pick-why">{w}</small> })}
                         </td>
                     }
@@ -607,6 +700,7 @@ pub fn PickList(
                 </td>
                 {cells}
             </tr>
+            {rules}
         }
     };
     let row = StoredValue::new(row);

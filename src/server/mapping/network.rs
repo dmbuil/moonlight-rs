@@ -365,7 +365,7 @@ pub fn describe_rule(r: &Value) -> String {
 }
 
 /// [`describe_rule`], naming remote groups found in `group_names` (by ID).
-fn describe_rule_with(r: &Value, group_names: &HashMap<String, String>) -> String {
+pub(super) fn describe_rule_with(r: &Value, group_names: &HashMap<String, String>) -> String {
     let dir = s(r, "direction").unwrap_or_default();
     let eth = s(r, "ethertype").unwrap_or_default();
     let proto = s(r, "protocol").unwrap_or_else(|| "any".into());

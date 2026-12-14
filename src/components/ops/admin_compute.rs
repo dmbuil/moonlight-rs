@@ -1,6 +1,7 @@
 //! Admin › Compute: flavors, aggregates, services, migration.
 
 use super::*;
+use crate::components::dialog::prefs;
 use crate::components::dialog::{FieldWidth, Look, Summary};
 
 /// A required whole number, named in the error.
@@ -703,8 +704,10 @@ pub fn admin_instance_items(lang: Lang, inst: &Instance, host: Option<&str>) -> 
             )
         })
         .collect();
-    let at = ops.iter().position(|o| matches!(o, Lock | Unlock)).unwrap_or(ops.len());
-    let mut items: Vec<MenuItem> = ops.into_iter().map(|op| instance_item(lang, inst, op)).collect();
+    let mut items: Vec<MenuItem> = ops.iter().map(|op| instance_item(lang, inst, *op)).collect();
+    // Migrations go before the lock items, which the links above them have moved down.
+    let lock = ops.iter().position(|o| matches!(o, Lock | Unlock)).unwrap_or(ops.len());
+    let at = lock + insert_view_links(&mut items, &ops, lang, inst, prefs().console.enabled);
     if !busy {
         let mut migrate = Vec::new();
         if matches!(inst.status.as_str(), "ACTIVE" | "SHUTOFF") {
