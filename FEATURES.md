@@ -20,7 +20,7 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 
 ## Score
 
-**94.8% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
+**95.1% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
 
 | Area | Items | Covered | Partial | Missing | Score |
 |---|--:|--:|--:|--:|--:|
@@ -28,11 +28,11 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 | Project | 8 | 8 | 0 | 0 | 100.0% |
 | Compute | 73 | 67 | 6 | 0 | 95.9% |
 | Volumes | 38 | 36 | 2 | 0 | 97.4% |
-| Network | 70 | 64 | 4 | 2 | 94.3% |
+| Network | 69 | 64 | 4 | 1 | 95.7% |
 | Orchestration | 19 | 18 | 1 | 0 | 97.4% |
 | Admin | 74 | 67 | 2 | 5 | 91.9% |
 | Identity | 25 | 23 | 1 | 1 | 94.0% |
-| **Total** | **318** | **293** | **17** | **8** | **94.8%** |
+| **Total** | **317** | **293** | **17** | **7** | **95.1%** |
 
 ## Gaps worth fixing first
 

@@ -6,6 +6,12 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.40] - 2026-12-14
+
+### Fixed
+
+- `FEATURES.md`: the Network and total rows of the score table counted one item too many.
+
 ## [1.0.39] - 2026-12-14
 
 ### Added
