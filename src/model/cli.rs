@@ -71,10 +71,18 @@ impl Cmd {
 pub fn cli_equivalent(action: &OsAction) -> Vec<String> {
     match action {
         OsAction::ServerLaunch(s) => vec![server_create(s).render(None)],
-        OsAction::NetworkCreate { name, admin_up, subnet } => {
+        OsAction::NetworkCreate {
+            name,
+            admin_up,
+            mtu,
+            subnet,
+        } => {
             let mut net = Cmd::new("openstack network create");
             if !admin_up {
                 net.flag("--disable");
+            }
+            if let Some(mtu) = mtu {
+                net.opt("--mtu", &mtu.to_string());
             }
             net.arg(name.trim());
             network_chain(net, subnet.as_ref())
@@ -82,6 +90,9 @@ pub fn cli_equivalent(action: &OsAction) -> Vec<String> {
         OsAction::AdminNetworkCreate(spec) => {
             let mut net = Cmd::new("openstack network create");
             net.opt("--project", &spec.project_id);
+            if let Some(mtu) = spec.mtu {
+                net.opt("--mtu", &mtu.to_string());
+            }
             if !spec.admin_up {
                 net.flag("--disable");
             }
@@ -397,9 +408,13 @@ fn simple_command(action: &OsAction) -> Option<Cmd> {
             .map(str::to_string)
     };
     Some(match action {
-        OsAction::ServerUpdate { id, name } => {
+        OsAction::ServerUpdate { id, name, description } => {
             let mut c = Cmd::new("openstack server set");
-            c.opt("--name", name.trim()).arg(id);
+            c.opt("--name", name.trim());
+            if let Some(d) = description {
+                c.opt("--description", d.trim());
+            }
+            c.arg(id);
             c
         }
         OsAction::ServerStart { id } => server_verb("start", id),
@@ -457,7 +472,7 @@ fn simple_command(action: &OsAction) -> Option<Cmd> {
             c.opt("--name", name.trim()).arg(id);
             c
         }
-        OsAction::ServerResize { id, flavor_id } => {
+        OsAction::ServerResize { id, flavor_id, .. } => {
             let mut c = Cmd::new("openstack server resize");
             c.opt("--flavor", flavor_id).arg(id);
             c
@@ -472,9 +487,18 @@ fn simple_command(action: &OsAction) -> Option<Cmd> {
             c.arg(id);
             c
         }
-        OsAction::ServerRebuild { id, image_id } => {
+        OsAction::ServerRebuild {
+            id,
+            image_id,
+            description,
+            ..
+        } => {
             let mut c = Cmd::new("openstack server rebuild");
-            c.opt("--image", image_id).arg(id);
+            c.opt("--image", image_id);
+            if let Some(d) = description {
+                c.opt("--description", d.trim());
+            }
+            c.arg(id);
             c
         }
         OsAction::ServerAttachVolume { server_id, volume_id } => {
@@ -563,8 +587,16 @@ fn simple_command(action: &OsAction) -> Option<Cmd> {
             description,
             port_id,
             qos_policy_id,
+            dns_domain,
+            dns_name,
         } => {
             let mut c = Cmd::new("openstack floating ip create");
+            if let Some(d) = non_empty(dns_domain) {
+                c.opt("--dns-domain", &d);
+            }
+            if let Some(n) = non_empty(dns_name) {
+                c.opt("--dns-name", &n);
+            }
             if let Some(p) = non_empty(port_id) {
                 c.opt("--port", &p);
             }
@@ -1476,6 +1508,7 @@ mod tests {
             name: "net".into(),
             admin_up: false,
             subnet: None,
+            mtu: None,
         };
         assert_eq!(
             cli_equivalent(&alone),
@@ -1485,6 +1518,7 @@ mod tests {
             name: "net".into(),
             admin_up: true,
             subnet: Some(subnet()),
+            mtu: None,
         });
         assert_eq!(
             chain[0],
@@ -1655,7 +1689,8 @@ mod tests {
         assert_eq!(
             c(OsAction::ServerUpdate {
                 id: id(),
-                name: " new name ".into()
+                name: " new name ".into(),
+                description: None,
             }),
             "openstack server set \\\n  --name 'new name' \\\n  's 1'"
         );
@@ -1669,7 +1704,8 @@ mod tests {
         assert_eq!(
             c(OsAction::ServerResize {
                 id: "s1".into(),
-                flavor_id: "f2".into()
+                flavor_id: "f2".into(),
+                manual_disk_partition: None,
             }),
             "openstack server resize \\\n  --flavor f2 \\\n  s1"
         );
@@ -1684,9 +1720,20 @@ mod tests {
         assert_eq!(
             c(OsAction::ServerRebuild {
                 id: "s1".into(),
-                image_id: "i1".into()
+                image_id: "i1".into(),
+                description: None,
+                manual_disk_partition: None,
             }),
             "openstack server rebuild \\\n  --image i1 \\\n  s1"
+        );
+        assert_eq!(
+            c(OsAction::ServerRebuild {
+                id: "s1".into(),
+                image_id: "i1".into(),
+                description: Some("front".into()),
+                manual_disk_partition: None,
+            }),
+            "openstack server rebuild \\\n  --image i1 \\\n  --description front \\\n  s1"
         );
         assert_eq!(
             c(OsAction::ServerUnshelve {
@@ -1753,7 +1800,9 @@ mod tests {
                 network_id: "ext".into(),
                 description: Some("web".into()),
                 port_id: Some("p1".into()),
-                qos_policy_id: None
+                qos_policy_id: None,
+                dns_domain: None,
+                dns_name: None,
             }),
             "openstack floating ip create \\\n  --port p1 \\\n  --description web \\\n  ext"
         );

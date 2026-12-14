@@ -167,18 +167,40 @@ const LEADS: [K; 11] = [
     K::LeadIdentity,
 ];
 
-/// A panel's row count, once it arrives; nothing when the panel has none or it failed.
+/// Whether the panel at `href` lists rows to count (`fetch::panel_count` has an arm for it).
+/// The others show no placeholder, which would only flash and vanish.
+fn has_count(href: &str) -> bool {
+    !(href.starts_with("/identity/")
+        || matches!(
+            href,
+            "/project/network_topology"
+                | "/project/api_access"
+                | "/project/quotas"
+                | "/project/resource_types"
+                | "/project/template_versions"
+                | "/project/template_generator"
+                | "/admin/defaults"
+                | "/admin/info"
+        ))
+}
+
+/// A panel's row count: a placeholder until it arrives; nothing when it failed.
 #[component]
 fn CountChip(href: &'static str) -> impl IntoView {
     let i18n = use_i18n();
     let count = LocalResource::new(move || panel_count(href.to_string()));
+    let placeholder = || view! { <span class="skeleton-chip" aria-hidden="true"></span> };
     view! {
         <span class="card-count">
-            {move || match count.get() {
-                None => view! { <span class="skeleton-chip" aria-hidden="true"></span> }.into_any(),
-                Some(Ok(Some(c))) => view! { <span class="pill ok"><span class="pill-dot" aria-hidden="true"></span>{items_count(i18n.lang(), c.count, c.more)}</span> }.into_any(),
-                Some(_) => ().into_any(),
-            }}
+            // Its own boundary: read under the page's, a full load shows no card until every count
+            // has arrived.
+            <Suspense fallback=placeholder>
+                {move || match count.get() {
+                    None => placeholder().into_any(),
+                    Some(Ok(Some(c))) => view! { <span class="pill ok"><span class="pill-dot" aria-hidden="true"></span>{items_count(i18n.lang(), c.count, c.more)}</span> }.into_any(),
+                    Some(_) => ().into_any(),
+                }}
+            </Suspense>
         </span>
     }
 }
@@ -229,7 +251,12 @@ pub fn SectionPage() -> impl IntoView {
                                 </span>
                                 <p>{move || blurb(href).map(|k| i18n.t(k))}</p>
                                 <span class="section-card-foot">
-                                    <CountChip href=href/>
+                                    {if has_count(href) {
+                                        view! { <CountChip href=href/> }.into_any()
+                                    } else {
+                                        // Keeps *Open* at the right.
+                                        view! { <span></span> }.into_any()
+                                    }}
                                     <span class="section-card-go">
                                         {move || i18n.t(K::OpenPanel)}
                                         <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none"
@@ -248,6 +275,14 @@ pub fn SectionPage() -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_panels_with_rows_get_a_count_placeholder() {
+        assert!(has_count("/project/instances"));
+        assert!(has_count("/admin/networks"));
+        assert!(!has_count("/project/network_topology"));
+        assert!(!has_count("/identity/users"));
+    }
 
     /// Every panel a section lists has a description, so no card is left bare.
     #[test]

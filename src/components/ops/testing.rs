@@ -42,6 +42,8 @@ pub(crate) fn instance(status: &str, locked: bool) -> Instance {
         image_from_volume: false,
         locked,
         key_name: None,
+        description: None,
+        manual_disk_partition: None,
         status: status.into(),
         availability_zone: None,
         task_state: None,

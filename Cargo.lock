@@ -2522,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "moonlight"
-version = "1.0.38"
+version = "1.0.39"
 dependencies = [
  "axum",
  "base64 0.22.1",

@@ -86,7 +86,7 @@ fn overview(d: FloatingIpDetail) -> impl IntoView {
                 <Kv label=K::Description>{dash(d.row.description.clone())}</Kv>
                 <Kv label=K::Pool>{d.row.pool.clone()}</Kv>
                 <Kv label=K::Status>{move || status_pill(&status, i18n.lang())}</Kv>
-                <Kv label=K::DnsName>{dash(d.row.dns_name.clone())}</Kv>
+                {needs::DNS.met(&caps()).then(|| view! { <Kv label=K::DnsName>{dash(d.row.dns_name.clone())}</Kv> })}
                 <Kv label=K::Created>{d.created.as_deref().map(short_time).unwrap_or_else(|| "-".into())}</Kv>
             </Card>
             <Card title=K::MappedFixedIp>

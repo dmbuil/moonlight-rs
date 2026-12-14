@@ -313,7 +313,7 @@ fn overview(d: InstanceDetail) -> impl IntoView {
                 <dl class="kv">
                     <Row label=K::Name><Copyable value=d.base.name.clone()/></Row>
                     <Row label=K::Id><Copyable value=d.base.id.clone() mono=true/></Row>
-                    <Row label=K::Description>{dash(d.description.clone())}</Row>
+                    <Row label=K::Description>{dash(d.base.description.clone())}</Row>
                     <Row label=K::Project><Copyable value=d.project_id.clone() mono=true/></Row>
                     <Row label=K::Status>{move || server_status(i18n.lang(), &status)}</Row>
                     <Row label=K::PowerState>{move || power_state_pill(i18n.lang(), power)}</Row>

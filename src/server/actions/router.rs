@@ -541,6 +541,8 @@ mod tests {
             description: None,
             port_id: None,
             qos_policy_id: Some(id("q1")),
+            dns_domain: None,
+            dns_name: None,
         })
         .await;
         assert_eq!(
@@ -552,6 +554,8 @@ mod tests {
             description: None,
             port_id: None,
             qos_policy_id: None,
+            dns_domain: None,
+            dns_name: None,
         })
         .await;
         assert!(

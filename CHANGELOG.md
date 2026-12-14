@@ -6,6 +6,24 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.39] - 2026-12-14
+
+### Added
+
+- *Description* in *Edit Instance* and *Rebuild Instance*, *Disk Partition* in *Resize* and
+  *Rebuild Instance*, *Bootable* in *Edit Volume* and *MTU* (admins only) in *Create Network* [164].
+- *DNS Domain* and *DNS Name* in *Allocate IP To Project*, with the new `dns` plugin [164].
+
+### Changed
+
+- The DNS names and domains of floating IPs show only with `dns` in `[plugins] enabled`, Designate
+  in the catalog and Neutron's `dns-integration`. Add `dns` to keep seeing them [164].
+
+### Fixed
+
+- Section pages: cards show at once with a placeholder for each count, instead of waiting for
+  every count, and no longer move when a count arrives.
+
 ## [1.0.38] - 2026-12-13
 
 ### Added

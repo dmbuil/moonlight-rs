@@ -280,8 +280,9 @@ clouds_yaml_profile = ""
 # (Octavia), orchestration (Heat), qos (Network QoS; QoS policy of router gateways and floating
 # IPs), trunk (Trunks), key-manager (Barbican: Secrets, Containers, Orders), alarming (Aodh: Monitoring ›
 # Alarms), backup (Cinder backups: Volumes › Backups; enable it only where cinder-backup runs, the
-# catalog can't tell), firewall (FWaaS v2: Network › Firewall, where Neutron has fwaas_v2).
-# Env: MOONLIGHT_PLUGINS="load-balancer,orchestration,qos,trunk,key-manager,alarming,backup,firewall"
+# catalog can't tell), firewall (FWaaS v2: Network › Firewall, where Neutron has fwaas_v2), dns
+# (Designate: DNS Domain and DNS Name of floating IPs, where Neutron has dns-integration).
+# Env: MOONLIGHT_PLUGINS="load-balancer,orchestration,qos,trunk,key-manager,alarming,backup,firewall,dns"
 enabled = ["load-balancer", "orchestration", "qos", "trunk"]
 # Enabled plugins that only the admin role manages: everyone else gets no panel and no create,
 # edit or delete, but still uses what they offer (a QoS policy on a router or floating IP).

@@ -68,8 +68,14 @@ pub(super) async fn volume_create(
 }
 
 /// `VolumeUpdate`: `PUT /volumes/{id}` with the name and description; an empty description is
-/// sent as `""`, which clears it.
-pub(super) async fn volume_update(x: &mut Exec<'_>, id: &str, name: &str, description: &Option<String>) -> R<()> {
+/// sent as `""`, which clears it. Then `os-set_bootable` when `bootable` is given.
+pub(super) async fn volume_update(
+    x: &mut Exec<'_>,
+    id: &str,
+    name: &str,
+    description: &Option<String>,
+    bootable: Option<bool>,
+) -> R<()> {
     use openstack_sdk::api::block_storage::v3::volume::set_30 as m;
     let body = m::VolumeBuilder::default()
         .name(Some(Cow::from(name.trim().to_string())))
@@ -78,6 +84,21 @@ pub(super) async fn volume_update(x: &mut Exec<'_>, id: &str, name: &str, descri
         .map_err(build_err)?;
     x.send(m::Request::builder().id(id).volume(body).build().map_err(build_err)?)
         .await?;
+    if let Some(bootable) = bootable {
+        use openstack_sdk::api::block_storage::v3::volume::os_set_bootable as b;
+        let body = b::OsSetBootableBuilder::default()
+            .bootable(bootable)
+            .build()
+            .map_err(build_err)?;
+        x.send(
+            b::Request::builder()
+                .id(id)
+                .os_set_bootable(body)
+                .build()
+                .map_err(build_err)?,
+        )
+        .await?;
+    }
     Ok(())
 }
 

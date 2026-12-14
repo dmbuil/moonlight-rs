@@ -20,28 +20,26 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 
 ## Score
 
-**94.0% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
+**94.8% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
 
 | Area | Items | Covered | Partial | Missing | Score |
 |---|--:|--:|--:|--:|--:|
 | Shell & settings | 11 | 10 | 1 | 0 | 95.5% |
 | Project | 8 | 8 | 0 | 0 | 100.0% |
-| Compute | 73 | 64 | 9 | 0 | 93.8% |
-| Volumes | 38 | 35 | 3 | 0 | 96.1% |
-| Network | 70 | 63 | 5 | 2 | 93.6% |
+| Compute | 73 | 67 | 6 | 0 | 95.9% |
+| Volumes | 38 | 36 | 2 | 0 | 97.4% |
+| Network | 70 | 64 | 4 | 2 | 94.3% |
 | Orchestration | 19 | 18 | 1 | 0 | 97.4% |
 | Admin | 74 | 67 | 2 | 5 | 91.9% |
 | Identity | 25 | 23 | 1 | 1 | 94.0% |
-| **Total** | **318** | **288** | **22** | **8** | **94.0%** |
+| **Total** | **318** | **293** | **17** | **8** | **94.8%** |
 
 ## Gaps worth fixing first
 
 Ordered by how often a user would hit them (judgement, not measured).
 
 1. Quota usage in *Create Volume* and *Allocate IP*.
-2. Small fields: instance description on edit, volume *Bootable*, network MTU, floating IP DNS
-   name and domain, *Disk Partition* on resize and rebuild (roadmap 164); key type (SSH only by
-   choice, roadmap 51).
+2. Key type on *Create Key Pair* (SSH only by choice, roadmap 51).
 3. Admin: hypervisor detail.
 
 ## Inventory
@@ -102,7 +100,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 - ✅ Disassociate Floating IP *
 - ✅ Attach Interface
 - ✅ Detach Interface
-- 🟡 Edit Instance: no Description field (name only) (roadmap 164)
+- ✅ Edit Instance
 - ✅ Attach Volume
 - ✅ Detach Volume
 - ✅ Update Metadata
@@ -115,13 +113,13 @@ Ordered by how often a user would hit them (judgement, not measured).
 - ✅ Pause / Resume *
 - ✅ Suspend / Resume *
 - ✅ Shelve / Unshelve *
-- 🟡 Resize Instance: no Disk Partition choice (roadmap 164)
+- ✅ Resize Instance
 - ✅ Confirm / Revert Resize *
 - ✅ Lock / Unlock
 - ✅ Soft Reboot
 - ✅ Hard Reboot
 - ✅ Shut Off / Start
-- 🟡 Rebuild Instance: no Disk Partition and no Description (roadmap 164)
+- ✅ Rebuild Instance
 - ✅ Delete Instance
 
 #### Compute: Instances: detail
@@ -188,7 +186,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 - 🟡 Create Volume: no Group select and no quota bar
 - ✅ Accept Transfer
 - ✅ Bulk Delete
-- 🟡 Edit Volume: no Bootable checkbox (roadmap 164)
+- ✅ Edit Volume
 - 🟡 Extend Volume *: no quota bar
 - ✅ Attach (Manage Attachments)
 - ✅ Detach
@@ -243,7 +241,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 #### Network: Networks
 
 - ✅ Table and filtering
-- 🟡 Create Network (wizard with subnet): no MTU field (roadmap 164)
+- ✅ Create Network (wizard with subnet; MTU for admins only)
 - ✅ Edit Network
 - ✅ Delete
 - ✅ Bulk Delete
@@ -287,7 +285,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 #### Network: Floating IPs
 
 - ✅ Table and filtering
-- 🟡 Allocate IP To Project: no DNS Domain / DNS Name, no quota bar (roadmap 164)
+- 🟡 Allocate IP To Project: no quota bar (DNS fields need the `dns` plugin)
 - ✅ Associate
 - ✅ Disassociate *
 - ✅ Release, bulk release

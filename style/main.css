@@ -1656,9 +1656,13 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 .section-card h3 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 400; }
 .section-card p { margin: 0; flex: 1; font-size: 16px; line-height: 24px; color: var(--ink-2); }
 .section-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; min-height: 28px; }
+/* Flex, so neither the placeholder nor the pill sits on a text baseline, which made the footer
+   taller while loading and moved the cards when the count arrived. */
+.card-count { display: flex; }
 .section-card-go { display: inline-flex; align-items: center; gap: 2px; font-weight: 500; color: var(--accent); }
-.skeleton-chip { display: inline-block; width: 84px; height: 24px; border-radius: 24px; background: var(--th-bg); }
-@media (prefers-reduced-motion: reduce) { .section-card { transition: none; } }
+/* Its own colours: the table head's is the card's surface in dark mode, so nothing would show. */
+.skeleton-chip { display: inline-block; width: 84px; height: 24px; border-radius: 24px; background: linear-gradient(90deg, var(--skeleton-b) 0%, var(--skeleton-a) 50%, var(--skeleton-b) 100%); background-size: 200% 100%; animation: shimmer 1.2s infinite linear; }
+@media (prefers-reduced-motion: reduce) { .section-card { transition: none; } .skeleton-chip { animation: none; } }
 
 /* A split button whose first action is destructive: red outline on both halves (Mística's danger tone). */
 .row-actions.danger-split > .btn, .row-actions.danger-split .row-menu > summary.btn {

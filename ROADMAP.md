@@ -176,7 +176,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 161 | ✅ *Edit Subnet*: gateway, allocation pools and host routes | — | S | — |
 | 162 | ✅ Security group rules: rule templates and other IP protocols | — | S | — |
 | 163 | ✅ *Launch Instance*: create or import a key pair inside the wizard | — | M | 7, 51 |
-| 164 | Small fields Horizon has and Moonlight lacks (description, bootable, MTU, DNS, disk) | P2 | M | — |
+| 164 | ✅ Small fields Horizon has and Moonlight lacks (description, bootable, MTU, DNS, disk) | — | M | — |
 | 165 | ✅ Pills for *Power State* (instances) and *Admin State* (networks, routers) | — | XS | — |
 | 166 | ✅ Row actions as Mística icon buttons and a ⋮ menu, instead of the split button | — | M | — |
 | 167 | ✅ Volume snapshot detail: metadata and Cinder's messages | — | XS | — |
@@ -218,7 +218,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
 150, 151, 155, 79, 158, 159, 157, 156, 160, 161, 162,
-163, 154, 165, 166**.
+163, 154, 165, 166, 164**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -10794,7 +10794,32 @@ key is shown once, with its download, before the wizard goes on.
 - Dry-run: nothing is created, so nothing new can be selected; say so instead of selecting it.
 - Tests: the step offers both, the chosen name survives, the wizard's other values are untouched.
 
-## 164. Small fields Horizon has and Moonlight lacks
+## 164. ✅ Small fields Horizon has and Moonlight lacks
+
+> ✅ **Done** (2026-12-14). All six fields, each optional in its `OsAction` with a dry-run test of
+> the body. Edit, Resize and Rebuild send *Description* and *Disk Partition* only when changed, and
+> *Edit Volume* sends `os-set_bootable` only when the switch changed, so leaving them alone changes
+> nothing. `Instance` now carries `description` (moved from `InstanceDetail`) and
+> `manual_disk_partition`, which prefill the dialogs. *Description* is gated by
+> `needs::SERVER_DESCRIPTION` (compute 2.19; a rename alone still sends the 2.1 body). At the
+> user's request, *MTU* in Project's *Create Network* is for admins only (hidden, and refused by
+> `run_action`), and DNS names and domains (the dialog, both Floating IPs tables and the detail
+> page) need the new `dns` plugin (Designate) besides `dns-integration`. The CLI equivalents gained
+> `--description`, `--mtu` (Admin's lacked it too), `--dns-domain` and `--dns-name`; `openstack`
+> has no option for *Disk Partition*. Admin's *Allocate IP* got no DNS fields: Horizon's admin
+> form was not available to check.
+> Also here, at the user's request: the section pages' cards moved when a count pill arrived,
+> because its placeholder made the footer 29.75px tall against 28px (`.card-count` is now flex).
+> That placeholder was also invisible (the card's own colour in dark mode): it now shimmers, and
+> cards with nothing to count have none (`has_count`, `pages/section.rs`). On a full load the
+> counts also held back the whole page until the last one arrived; each now has its own
+> `Suspense` (measured: cards at 0.1s, pills at 3.0s, 266px throughout).
+> Both clippy and doc runs clean, 769 tests pass. **Browser** (test cloud): the footer and card
+> heights match while loading and loaded; *Edit*, *Resize* and *Rebuild Instance*, *Edit Volume*,
+> *Create Network* and *Allocate IP* show the fields; nothing submitted. Later, as admin, without
+> the `dns` plugin: no DNS field or column, *MTU* shown. **Not seen:** *MTU* hidden for a member
+> (tests cover the server's refusal), Spanish, light mode, a phone, a cloud below compute 2.19 or
+> without `dns-integration`, and no real write.
 
 **Goal.** Add the fields that exist in Horizon's dialogs and not in Moonlight's:
 
