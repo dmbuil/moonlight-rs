@@ -1993,6 +1993,8 @@ mod tests {
                 port_id: None,
                 description: None,
                 qos_policy_id: Some("q".into()),
+                dns_domain: None,
+                dns_name: None,
             },
         ] {
             assert_eq!(a.plugins(), [Plugin::Qos], "still needs the plugin");

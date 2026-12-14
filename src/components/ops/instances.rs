@@ -220,15 +220,7 @@ fn launch_with(lang: Lang, p: &crate::prefs::LaunchPrefs, preset: Option<&str>) 
             .from_file(MAX_USER_DATA_BYTES)
             .tip(tr(K::TipCustomizationScript))
             .width(FieldWidth::Xl),
-        Field::select(
-            "disk_partition",
-            tr(K::DiskPartition),
-            options(&[("auto", K::Automatic), ("manual", K::Manual)], lang),
-        )
-        .value("auto")
-        .required()
-        .tip(tr(K::TipDiskPartition))
-        .look(Look::Radios(RadioStyle::Chips)),
+        disk_partition_field(lang),
         Field::check("config_drive", tr(K::ConfigDrive), p.config_drive)
             .tip(tr(K::TipConfigDrive))
             .look(Look::Switch),
@@ -380,6 +372,38 @@ pub fn instance_items(lang: Lang, inst: &Instance) -> Vec<MenuItem> {
         .collect()
 }
 
+/// *Disk Partition* (`OS-DCF:diskConfig`) of *Launch*, *Resize* and *Rebuild Instance*,
+/// *Automatic* unless preset.
+fn disk_partition_field(lang: Lang) -> Field {
+    Field::select(
+        "disk_partition",
+        t(lang, K::DiskPartition),
+        options(&[("auto", K::Automatic), ("manual", K::Manual)], lang),
+    )
+    .value("auto")
+    .required()
+    .tip(t(lang, K::TipDiskPartition))
+    .look(Look::Radios(RadioStyle::Chips))
+}
+
+/// The value of [`disk_partition_field`] for a server's current setting.
+fn disk_value(manual: Option<bool>) -> &'static str {
+    if manual == Some(true) { "manual" } else { "auto" }
+}
+
+/// The disk setting to send: only one that differs from the server's, so that leaving the
+/// field alone never changes it.
+fn changed_disk(v: &Values, current: Option<bool>) -> Option<bool> {
+    let manual = v.get("disk_partition") == "manual";
+    (manual != current.unwrap_or(false)).then_some(manual)
+}
+
+/// The description to send: only one that was edited, and none where the field is not shown.
+fn changed_description(v: &Values, shown: bool, current: &str) -> Option<String> {
+    let new = v.get("description");
+    (shown && new.trim() != current.trim()).then_some(new)
+}
+
 /// The menu entry of one [`Op`] for `inst`: its dialog (one-click actions still confirm, like
 /// Horizon) and the `OsAction` it builds. Also used by Admin › Instances.
 pub(super) fn instance_item(lang: Lang, inst: &Instance, op: Op) -> MenuItem {
@@ -449,24 +473,28 @@ pub(super) fn instance_item(lang: Lang, inst: &Instance, op: Op) -> MenuItem {
                 }
             })
         }
-        Op::Edit => MenuItem::dialog(tr(K::EditInstance), move || {
-            let i = i.clone();
-            Dialog::form(
-                t(lang, K::EditInstance),
-                t(lang, K::Save),
-                vec![
+        Op::Edit => {
+            let current = inst.description.clone().unwrap_or_default();
+            MenuItem::dialog(tr(K::EditInstance), move || {
+                let (i, current) = (i.clone(), current.clone());
+                let described = needs::SERVER_DESCRIPTION.met(&caps());
+                let mut fields = vec![
                     Field::text("name", t(lang, K::InstanceName))
                         .value(name.clone())
                         .required(),
-                ],
-                move |v| {
+                ];
+                if described {
+                    fields.push(Field::text("description", t(lang, K::Description)).value(current.clone()));
+                }
+                Dialog::form(t(lang, K::EditInstance), t(lang, K::Save), fields, move |v| {
                     Ok(OsAction::ServerUpdate {
                         id: i.clone(),
                         name: req(v, "name", K::InstanceName, lang)?,
+                        description: changed_description(v, described, &current),
                     })
-                },
-            )
-        }),
+                })
+            })
+        }
         Op::AttachVolume => MenuItem::dialog(tr(K::AttachVolume), move || {
             let i = i.clone();
             Dialog::form(
@@ -546,12 +574,16 @@ pub(super) fn instance_item(lang: Lang, inst: &Instance, op: Op) -> MenuItem {
         }
         Op::Resize => {
             let current = inst.flavor.id.clone();
+            let disk = inst.manual_disk_partition;
             MenuItem::dialog(tr(K::ResizeInstance), move || {
                 let (i, current) = (i.clone(), current.clone());
                 Dialog::form(
                     t(lang, K::ResizeInstance),
                     t(lang, K::ResizeInstance),
-                    vec![Field::select("flavor", t(lang, K::NewFlavor), Source::Set(ChoiceSet::Flavors)).required()],
+                    vec![
+                        Field::select("flavor", t(lang, K::NewFlavor), Source::Set(ChoiceSet::Flavors)).required(),
+                        disk_partition_field(lang).value(disk_value(disk)),
+                    ],
                     move |v| {
                         let flavor_id = req(v, "flavor", K::NewFlavor, lang)?;
                         if flavor_id == current {
@@ -560,6 +592,7 @@ pub(super) fn instance_item(lang: Lang, inst: &Instance, op: Op) -> MenuItem {
                         Ok(OsAction::ServerResize {
                             id: i.clone(),
                             flavor_id,
+                            manual_disk_partition: changed_disk(v, disk),
                         })
                     },
                 )
@@ -583,26 +616,38 @@ pub(super) fn instance_item(lang: Lang, inst: &Instance, op: Op) -> MenuItem {
         ),
         Op::ShutOff => simple(K::ShutOff, OsAction::ServerStop { id }),
         Op::Start => simple(K::StartInstance, OsAction::ServerStart { id }),
-        Op::Rebuild => MenuItem::danger(tr(K::RebuildInstance), move || {
-            let i = i.clone();
-            let mut d = Dialog::form(
-                t(lang, K::RebuildInstance),
-                t(lang, K::RebuildInstance),
-                vec![
+        Op::Rebuild => {
+            let current = inst.description.clone().unwrap_or_default();
+            let disk = inst.manual_disk_partition;
+            MenuItem::danger(tr(K::RebuildInstance), move || {
+                let (i, current) = (i.clone(), current.clone());
+                let described = needs::SERVER_DESCRIPTION.met(&caps());
+                let mut fields = vec![
                     Field::select("image", t(lang, K::BootImage), Source::Set(ChoiceSet::Images))
                         .required()
                         .help(t(lang, K::RebuildHelp)),
-                ],
-                move |v| {
-                    Ok(OsAction::ServerRebuild {
-                        id: i.clone(),
-                        image_id: req(v, "image", K::BootImage, lang)?,
-                    })
-                },
-            );
-            d.danger = true;
-            d
-        }),
+                ];
+                if described {
+                    fields.push(Field::text("description", t(lang, K::Description)).value(current.clone()));
+                }
+                fields.push(disk_partition_field(lang).value(disk_value(disk)));
+                let mut d = Dialog::form(
+                    t(lang, K::RebuildInstance),
+                    t(lang, K::RebuildInstance),
+                    fields,
+                    move |v| {
+                        Ok(OsAction::ServerRebuild {
+                            id: i.clone(),
+                            image_id: req(v, "image", K::BootImage, lang)?,
+                            description: changed_description(v, described, &current),
+                            manual_disk_partition: changed_disk(v, disk),
+                        })
+                    },
+                );
+                d.danger = true;
+                d
+            })
+        }
         Op::Delete => MenuItem::danger(tr(K::DeleteInstance), move || {
             Dialog::confirm(
                 lang,
@@ -672,6 +717,8 @@ fn associate_ip_action(v: &Values, lang: Lang, port_id: String) -> Result<OsActi
             description: None,
             port_id: Some(port_id),
             qos_policy_id: None,
+            dns_domain: None,
+            dns_name: None,
         }
     } else {
         OsAction::FloatingIpAssociate {
@@ -1449,6 +1496,55 @@ mod tests {
     }
 
     #[test]
+    fn edit_resize_and_rebuild_send_only_what_changed() {
+        let mut inst = instance("ACTIVE", false);
+        inst.description = Some("old".into());
+        inst.manual_disk_partition = Some(true);
+        let built = |label: &str, values: &[(&str, &str)]| {
+            let items = instance_items(Lang::EnUs, &inst);
+            let item = items.iter().find(|m| m.label == label).unwrap();
+            let crate::components::dialog::ItemKind::Dialog(open) = &item.kind else {
+                panic!()
+            };
+            (open().build)(&vals(values)).unwrap()
+        };
+        let rename = |description| built("Edit Instance", &[("name", "n"), ("description", description)]);
+        assert!(matches!(
+            rename("old"),
+            OsAction::ServerUpdate { description: None, .. }
+        ));
+        assert!(matches!(rename(""), OsAction::ServerUpdate { description: Some(d), .. } if d.is_empty()));
+        let resize = |disk| built("Resize Instance", &[("flavor", "f2"), ("disk_partition", disk)]);
+        assert!(matches!(
+            resize("manual"),
+            OsAction::ServerResize {
+                manual_disk_partition: None,
+                ..
+            }
+        ));
+        assert!(matches!(
+            resize("auto"),
+            OsAction::ServerResize {
+                manual_disk_partition: Some(false),
+                ..
+            }
+        ));
+        let rebuild = built(
+            "Rebuild Instance",
+            &[("image", "i1"), ("description", "new"), ("disk_partition", "manual")],
+        );
+        assert_eq!(
+            rebuild,
+            OsAction::ServerRebuild {
+                id: "i".into(),
+                image_id: "i1".into(),
+                description: Some("new".into()),
+                manual_disk_partition: None,
+            }
+        );
+    }
+
+    #[test]
     fn associate_ip_to_a_known_port_has_no_port_field() {
         let d = associate_ip_to_port_dialog(Lang::EnUs, "vip");
         assert!(d.fields.iter().all(|f| f.name != "port"), "the port is fixed");
@@ -1465,7 +1561,9 @@ mod tests {
                 network_id: "ext".into(),
                 description: None,
                 port_id: Some("vip".into()),
-                qos_policy_id: None
+                qos_policy_id: None,
+                dns_domain: None,
+                dns_name: None
             }
         );
         assert!((d.build)(&vals(&[("allocate", "true")])).is_err(), "a pool is needed");
@@ -1491,7 +1589,9 @@ mod tests {
                 network_id: "ext".into(),
                 description: None,
                 port_id: Some("p1".into()),
-                qos_policy_id: None
+                qos_policy_id: None,
+                dns_domain: None,
+                dns_name: None
             }
         );
     }

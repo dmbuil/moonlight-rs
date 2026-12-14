@@ -1,6 +1,7 @@
 //! Volumes, snapshots, backups, transfers and volume groups.
 
 use super::*;
+use crate::components::dialog::Look;
 
 /// *Create Volume*; `preset` = `(source, source ID, minimum size in GiB)` when
 /// opened from an image, snapshot or volume row.
@@ -111,6 +112,7 @@ pub fn volume_items(lang: Lang, v: &Volume) -> Vec<MenuItem> {
         }));
     }
     let (i, n, d) = (v.id.clone(), v.name.clone(), v.description.clone().unwrap_or_default());
+    let bootable = v.bootable;
     items.push(MenuItem::dialog(tr(K::EditVolume), move || {
         let i = i.clone();
         Dialog::form(
@@ -119,12 +121,15 @@ pub fn volume_items(lang: Lang, v: &Volume) -> Vec<MenuItem> {
             vec![
                 Field::text("name", t(lang, K::VolumeName)).value(n.clone()),
                 Field::area("description", t(lang, K::Description)).value(d.clone()),
+                Field::check("bootable", t(lang, K::Bootable), bootable).look(Look::Switch),
             ],
             move |v| {
+                let checked = v.flag("bootable");
                 Ok(OsAction::VolumeUpdate {
                     id: i.clone(),
                     name: v.get("name"),
                     description: v.opt("description"),
+                    bootable: (checked != bootable).then_some(checked),
                 })
             },
         )
@@ -736,6 +741,25 @@ mod tests {
         let (offered, selected) = upload_visibilities(true, "public");
         assert!(offered.contains(&"public"));
         assert_eq!(selected, "public");
+    }
+
+    #[test]
+    fn edit_volume_sends_bootable_only_when_the_switch_changed() {
+        let volume = Volume {
+            bootable: true,
+            ..volume("available")
+        };
+        let items = volume_items(Lang::EnUs, &volume);
+        let item = items.iter().find(|m| m.label == "Edit Volume").unwrap();
+        let crate::components::dialog::ItemKind::Dialog(open) = &item.kind else {
+            panic!()
+        };
+        let sent = |checked| match (open().build)(&vals(&[("bootable", checked)])) {
+            Ok(OsAction::VolumeUpdate { bootable, .. }) => bootable,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(sent("true"), None);
+        assert_eq!(sent("false"), Some(false));
     }
 
     fn volume_group_row() -> VolumeGroupRow {

@@ -181,6 +181,16 @@ fn subnet_spec(v: &Values, lang: Lang) -> Result<SubnetSpec, String> {
     })
 }
 
+/// The *MTU* of both *Create Network* dialogs.
+fn mtu_field(lang: Lang) -> Field {
+    Field::number("mtu", t(lang, K::Mtu), 68)
+        .help(t(lang, K::MtuHelp))
+        .tip(t(lang, K::TipMtu))
+        .floating()
+        .width(FieldWidth::Xs)
+        .new_line()
+}
+
 /// *Create Network*: the network, then an optional subnet (wizard).
 pub fn create_network_dialog(lang: Lang) -> Dialog {
     let tr = |k| t(lang, k).to_string();
@@ -189,6 +199,10 @@ pub fn create_network_dialog(lang: Lang) -> Dialog {
         Field::text("name", tr(K::NetworkName)).floating().width(FieldWidth::L),
         Field::check("with_subnet", tr(K::WithSubnet), true).look(Look::Switch),
     ];
+    // Admins only, as `run_action` enforces.
+    if needs::ADMIN.met(&crate::components::dialog::caps()) {
+        fields.push(mtu_field(lang));
+    }
     let net = crate::components::dialog::prefs().network;
     fields.extend(subnet_fields(lang, Some(("with_subnet", "true")), &net));
     let with_subnet: fn(&Vals) -> bool = |v| v.get("with_subnet").map(String::as_str) == Some("true");
@@ -196,6 +210,7 @@ pub fn create_network_dialog(lang: Lang) -> Dialog {
         Ok(OsAction::NetworkCreate {
             name: v.get("name"),
             admin_up: v.flag("admin_up"),
+            mtu: num_of::<u32>(v, "mtu", K::Mtu, lang)?,
             subnet: if v.flag("with_subnet") {
                 Some(subnet_spec(v, lang)?)
             } else {
@@ -206,7 +221,7 @@ pub fn create_network_dialog(lang: Lang) -> Dialog {
     // Horizon's three steps; the subnet ones switch off without a subnet.
     .wizard(
         [
-            vec![Step::new(tr(K::Network), &["name", "admin_up", "with_subnet"]).help(tr(K::NetworkStepHelp))],
+            vec![Step::new(tr(K::Network), &["name", "admin_up", "with_subnet", "mtu"]).help(tr(K::NetworkStepHelp))],
             subnet_steps(lang, Some(with_subnet)),
         ]
         .concat(),
@@ -261,12 +276,7 @@ pub fn admin_create_network_dialog(lang: Lang) -> Dialog {
             .show_if(segmented)
             .floating()
             .half(),
-        Field::number("mtu", tr(K::Mtu), 68)
-            .help(tr(K::MtuHelp))
-            .tip(tr(K::TipMtu))
-            .floating()
-            .width(FieldWidth::Xs)
-            .new_line(),
+        mtu_field(lang),
     ];
     // Horizon's *Availability Zone Hints*, only where Neutron schedules by zone.
     let zones = needs::NETWORK_AZ.met(&crate::components::dialog::caps());
@@ -1289,7 +1299,16 @@ mod tests {
     fn network_form_with_and_without_subnet() {
         let d = create_network_dialog(Lang::EnUs);
         let a = (d.build)(&vals(&[("name", "n"), ("admin_up", "true"), ("with_subnet", "false")])).unwrap();
-        assert!(matches!(a, OsAction::NetworkCreate { subnet: None, .. }));
+        assert!(matches!(
+            a,
+            OsAction::NetworkCreate {
+                subnet: None,
+                mtu: None,
+                ..
+            }
+        ));
+        let a = (d.build)(&vals(&[("name", "n"), ("mtu", "1400")])).unwrap();
+        assert!(matches!(a, OsAction::NetworkCreate { mtu: Some(1400), .. }));
         let a = (d.build)(&vals(&[
             ("with_subnet", "true"),
             ("cidr", "10.0.0.0/24"),

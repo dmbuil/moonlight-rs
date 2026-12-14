@@ -56,8 +56,14 @@ pub enum OsAction {
     /// *Launch Instance*: `POST /servers` (compute 2.19), the boot source as `imageRef` or a
     /// `block_device_mapping_v2` entry, `count` instances in one request.
     ServerLaunch(LaunchSpec),
-    /// *Edit Instance*: renames it, `PUT /servers/{id}`.
-    ServerUpdate { id: String, name: String },
+    /// *Edit Instance*: `PUT /servers/{id}`. A `None` description is not sent (it needs
+    /// compute 2.19); `Some("")` clears it.
+    ServerUpdate {
+        id: String,
+        name: String,
+        #[serde(default)]
+        description: Option<String>,
+    },
     /// *Start Instance*: `os-start` action.
     ServerStart { id: String },
     /// *Shut Off Instance*: `os-stop` action.
@@ -99,13 +105,28 @@ pub enum OsAction {
     ServerDetachVolume { server_id: String, volume_id: String },
     /// *Resize Instance*: `resize` action to `flavor_id`; the instance then waits in
     /// `VERIFY_RESIZE` for [`OsAction::ServerConfirmResize`] or [`OsAction::ServerRevertResize`].
-    ServerResize { id: String, flavor_id: String },
+    /// `manual_disk_partition` is `OS-DCF:diskConfig` (`true` = `MANUAL`); `None` keeps the
+    /// server's.
+    ServerResize {
+        id: String,
+        flavor_id: String,
+        #[serde(default)]
+        manual_disk_partition: Option<bool>,
+    },
     /// *Confirm Resize/Migration*: `confirmResize` action.
     ServerConfirmResize { id: String },
     /// *Revert Resize/Migration*: `revertResize` action.
     ServerRevertResize { id: String },
     /// Nova >= 2.94 (sent by the SDK), which also rebuilds volume-backed servers (>= 2.93).
-    ServerRebuild { id: String, image_id: String },
+    /// `None` fields are not sent, so the server keeps its own.
+    ServerRebuild {
+        id: String,
+        image_id: String,
+        #[serde(default)]
+        description: Option<String>,
+        #[serde(default)]
+        manual_disk_partition: Option<bool>,
+    },
     /// *Shelve Instance*: `shelve` action.
     ServerShelve { id: String },
     /// With an availability zone, Nova >= 2.77.
@@ -169,10 +190,13 @@ pub enum OsAction {
         source_id: Option<String>,
     },
     /// *Edit Volume*: `PUT /volumes/{id}`; a `None` description is sent as `""`, which clears it.
+    /// `bootable`, when the flag changed, is a second request (`os-set_bootable` action).
     VolumeUpdate {
         id: String,
         name: String,
         description: Option<String>,
+        #[serde(default)]
+        bootable: Option<bool>,
     },
     /// *Extend Volume*: `os-extend` action to `new_size_gb` (GiB; Cinder only grows a volume).
     VolumeExtend { id: String, new_size_gb: u32 },
@@ -303,6 +327,9 @@ pub enum OsAction {
     NetworkCreate {
         name: String,
         admin_up: bool,
+        /// Bytes; `None` lets Neutron derive it.
+        #[serde(default)]
+        mtu: Option<u32>,
         subnet: Option<SubnetSpec>,
     },
     /// Admin › Networks' *Create Network*: for any project, with
@@ -502,6 +529,12 @@ pub enum OsAction {
         /// `qos-fip`; needs the `qos` plugin.
         #[serde(default)]
         qos_policy_id: Option<String>,
+        /// `dns-integration`.
+        #[serde(default)]
+        dns_domain: Option<String>,
+        /// `dns-integration`.
+        #[serde(default)]
+        dns_name: Option<String>,
     },
     /// Admin › Floating IPs' *Allocate IP To Project*: for any
     /// project, optionally a given address of the pool. Admins only.
@@ -1345,10 +1378,22 @@ impl OsAction {
             } => vec![Plugin::KeyManager],
             OsAction::RouterCreate {
                 qos_policy_id: Some(_), ..
-            }
-            | OsAction::FloatingIpAllocate {
-                qos_policy_id: Some(_), ..
             } => vec![Plugin::Qos],
+            OsAction::FloatingIpAllocate {
+                qos_policy_id,
+                dns_domain,
+                dns_name,
+                ..
+            } => {
+                let dns = dns_domain.is_some() || dns_name.is_some();
+                [
+                    qos_policy_id.is_some().then_some(Plugin::Qos),
+                    dns.then_some(Plugin::Dns),
+                ]
+                .into_iter()
+                .flatten()
+                .collect()
+            }
             OsAction::Batch(items) => items.iter().flat_map(|(_, a)| a.plugins()).collect(),
             _ => vec![],
         }
@@ -1387,11 +1432,12 @@ impl OsAction {
         }
     }
 
-    /// Writes of the Admin dashboard: `run_action` refuses them
-    /// without the `admin` role on the token, before any request.
+    /// Writes of the Admin dashboard, and a new project network with a chosen MTU:
+    /// `run_action` refuses them without the `admin` role on the token, before any request.
     pub fn admin_only(&self) -> bool {
         match self {
-            OsAction::AdminNetworkCreate(_)
+            OsAction::NetworkCreate { mtu: Some(_), .. }
+            | OsAction::AdminNetworkCreate(_)
             | OsAction::AdminNetworkUpdate { .. }
             | OsAction::RbacPolicyCreate { .. }
             | OsAction::RbacPolicyUpdate { .. }

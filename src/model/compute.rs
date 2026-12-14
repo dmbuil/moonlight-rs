@@ -45,6 +45,12 @@ pub struct Instance {
     /// is known or the server has no volume.
     #[serde(default)]
     pub boot_volume_ids: Vec<String>,
+    /// Compute 2.19; `None` when empty.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// `OS-DCF:diskConfig` is `MANUAL`; `None` when Nova does not report it.
+    #[serde(default)]
+    pub manual_disk_partition: Option<bool>,
 }
 
 impl Instance {
@@ -106,7 +112,6 @@ pub struct Fault {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct InstanceDetail {
     pub base: Instance,
-    pub description: Option<String>,
     pub project_id: String,
     pub host: Option<String>,
     pub locked: bool,

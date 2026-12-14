@@ -155,8 +155,20 @@ fn group_hint_as_string(body: &mut Value) {
     }
 }
 
-/// `ServerUpdate`: renames the instance, `PUT /servers/{id}`.
-pub(super) async fn server_update(x: &mut Exec<'_>, id: &str, name: &str) -> R<()> {
+/// `ServerUpdate`: renames the instance and sets its description, `PUT /servers/{id}`.
+pub(super) async fn server_update(x: &mut Exec<'_>, id: &str, name: &str, description: &Option<String>) -> R<()> {
+    // The 2.19 body only when there is a description, so a rename works on older clouds.
+    if let Some(description) = description {
+        use openstack_sdk::api::compute::v2::server::set_219 as m;
+        let body = m::ServerBuilder::default()
+            .name(non_empty(name, "name")?)
+            .description(Some(Cow::from(description.trim().to_string())))
+            .build()
+            .map_err(build_err)?;
+        x.send(m::Request::builder().id(id).server(body).build().map_err(build_err)?)
+            .await?;
+        return Ok(());
+    }
     use openstack_sdk::api::compute::v2::server::set_21 as m;
     let body = m::ServerBuilder::default()
         .name(non_empty(name, "name")?)
@@ -419,12 +431,18 @@ pub(super) async fn server_detach_volume(x: &mut Exec<'_>, server_id: &str, volu
 
 /// `ServerResize`: `POST /servers/{id}/action` with `resize`; the instance then waits in
 /// `VERIFY_RESIZE` for [`server_confirm_resize`] or [`server_revert_resize`].
-pub(super) async fn server_resize(x: &mut Exec<'_>, id: &str, flavor_id: &str) -> R<()> {
+pub(super) async fn server_resize(x: &mut Exec<'_>, id: &str, flavor_id: &str, manual: Option<bool>) -> R<()> {
     use openstack_sdk::api::compute::v2::server::resize as m;
-    let body = m::ResizeBuilder::default()
-        .flavor_ref(non_empty(flavor_id, "flavor")?)
-        .build()
-        .map_err(build_err)?;
+    let mut b = m::ResizeBuilder::default();
+    b.flavor_ref(non_empty(flavor_id, "flavor")?);
+    if let Some(manual) = manual {
+        b.os_dcf_disk_config(if manual {
+            m::OsDcfDiskConfig::Manual
+        } else {
+            m::OsDcfDiskConfig::Auto
+        });
+    }
+    let body = b.build().map_err(build_err)?;
     x.send(m::Request::builder().id(id).resize(body).build().map_err(build_err)?)
         .await?;
     Ok(())
@@ -460,12 +478,27 @@ pub(super) async fn server_revert_resize(x: &mut Exec<'_>, id: &str) -> R<()> {
 
 /// `ServerRebuild`: `POST /servers/{id}/action` with `rebuild` (2.94; from 2.93 Nova also rebuilds a
 /// volume-backed instance) from `image_id`. Destroys the root disk's data.
-pub(super) async fn server_rebuild(x: &mut Exec<'_>, id: &str, image_id: &str) -> R<()> {
+pub(super) async fn server_rebuild(
+    x: &mut Exec<'_>,
+    id: &str,
+    image_id: &str,
+    description: &Option<String>,
+    manual: Option<bool>,
+) -> R<()> {
     use openstack_sdk::api::compute::v2::server::rebuild_294 as m;
-    let body = m::RebuildBuilder::default()
-        .image_ref(non_empty(image_id, "image")?)
-        .build()
-        .map_err(build_err)?;
+    let mut b = m::RebuildBuilder::default();
+    b.image_ref(non_empty(image_id, "image")?);
+    if let Some(d) = description {
+        b.description(Some(Cow::from(d.trim().to_string())));
+    }
+    if let Some(manual) = manual {
+        b.os_dcf_disk_config(if manual {
+            m::OsDcfDiskConfig::Manual
+        } else {
+            m::OsDcfDiskConfig::Auto
+        });
+    }
+    let body = b.build().map_err(build_err)?;
     x.send(m::Request::builder().id(id).rebuild(body).build().map_err(build_err)?)
         .await?;
     Ok(())
@@ -722,12 +755,29 @@ mod tests {
         let r = dry(OsAction::ServerUpdate {
             id: id("s"),
             name: id(" web "),
+            description: None,
         })
         .await;
         assert_eq!(
             (r[0].method.as_str(), body(&r[0])),
             ("PUT", json!({"server": {"name": "web"}}))
         );
+        for (given, sent) in [(" front ", "front"), ("", "")] {
+            let r = dry(OsAction::ServerUpdate {
+                id: id("s"),
+                name: id("web"),
+                description: Some(id(given)),
+            })
+            .await;
+            assert_eq!(
+                (r[0].method.as_str(), r[0].path.as_str(), body(&r[0])),
+                (
+                    "PUT",
+                    "/servers/s",
+                    json!({"server": {"name": "web", "description": sent}})
+                )
+            );
+        }
         let r = dry(OsAction::ServerSnapshot {
             id: id("s"),
             name: id("snap"),
@@ -963,6 +1013,7 @@ mod tests {
                 OsAction::ServerUpdate {
                     id: id("s1"),
                     name: "  ".into(),
+                    description: None,
                 },
             ),
             ("good".into(), OsAction::ServerDelete { id: id("s2") }),
@@ -987,10 +1038,20 @@ mod tests {
         assert_eq!(
             one(OsAction::ServerResize {
                 id: id("s"),
-                flavor_id: id("f2")
+                flavor_id: id("f2"),
+                manual_disk_partition: None,
             })
             .await,
             json!({"resize": {"flavorRef": "f2"}})
+        );
+        assert_eq!(
+            one(OsAction::ServerResize {
+                id: id("s"),
+                flavor_id: id("f2"),
+                manual_disk_partition: Some(true),
+            })
+            .await,
+            json!({"resize": {"flavorRef": "f2", "OS-DCF:diskConfig": "MANUAL"}})
         );
         assert_eq!(
             one(OsAction::ServerConfirmResize { id: id("s") }).await,
@@ -1003,10 +1064,22 @@ mod tests {
         assert_eq!(
             one(OsAction::ServerRebuild {
                 id: id("s"),
-                image_id: id("img")
+                image_id: id("img"),
+                description: None,
+                manual_disk_partition: None,
             })
             .await,
             json!({"rebuild": {"imageRef": "img"}})
+        );
+        assert_eq!(
+            one(OsAction::ServerRebuild {
+                id: id("s"),
+                image_id: id("img"),
+                description: Some(id("front")),
+                manual_disk_partition: Some(false),
+            })
+            .await,
+            json!({"rebuild": {"imageRef": "img", "description": "front", "OS-DCF:diskConfig": "AUTO"}})
         );
         assert_eq!(
             one(OsAction::ServerShelve { id: id("s") }).await,
@@ -1051,14 +1124,17 @@ mod tests {
         assert!(
             dry_err(OsAction::ServerResize {
                 id: id("s"),
-                flavor_id: id(" ")
+                flavor_id: id(" "),
+                manual_disk_partition: None,
             })
             .await
         );
         assert!(
             dry_err(OsAction::ServerRebuild {
                 id: id("s"),
-                image_id: id("")
+                image_id: id(""),
+                description: None,
+                manual_disk_partition: None,
             })
             .await
         );

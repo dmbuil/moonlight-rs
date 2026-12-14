@@ -166,14 +166,16 @@ pub(super) async fn network_create(
     x: &mut Exec<'_>,
     name: &str,
     admin_up: &bool,
+    mtu: Option<u32>,
     subnet: &Option<SubnetSpec>,
 ) -> R<()> {
     use openstack_sdk::api::network::v2::network::create as m;
-    let body = m::NetworkBuilder::default()
-        .name(name.trim())
-        .admin_state_up(*admin_up)
-        .build()
-        .map_err(build_err)?;
+    let mut b = m::NetworkBuilder::default();
+    b.name(name.trim()).admin_state_up(*admin_up);
+    if let Some(mtu) = mtu {
+        b.mtu(mtu);
+    }
+    let body = b.build().map_err(build_err)?;
     let net_id = x
         .create(
             m::Request::builder().network(body).build().map_err(build_err)?,
@@ -807,6 +809,8 @@ pub(super) async fn floating_ip_allocate(
     description: &Option<String>,
     port_id: &Option<String>,
     qos_policy_id: &Option<String>,
+    dns_domain: &Option<String>,
+    dns_name: &Option<String>,
 ) -> R<()> {
     use openstack_sdk::api::network::v2::floatingip::create as m;
     let mut b = m::FloatingipBuilder::default();
@@ -819,6 +823,12 @@ pub(super) async fn floating_ip_allocate(
     }
     if let Some(p) = opt(port_id) {
         b.port_id(Some(Cow::from(p.to_string())));
+    }
+    if let Some(d) = opt(dns_domain) {
+        b.dns_domain(d.to_string());
+    }
+    if let Some(n) = opt(dns_name) {
+        b.dns_name(n.to_string());
     }
     let body = b.build().map_err(build_err)?;
     x.create(
@@ -927,10 +937,22 @@ mod tests {
             name: id("net"),
             admin_up: true,
             subnet: Some(spec),
+            mtu: None,
         })
         .await;
         assert_eq!(r.len(), 2);
         assert_eq!(body(&r[0]), json!({"network": {"name": "net", "admin_state_up": true}}));
+        let jumbo = dry(OsAction::NetworkCreate {
+            name: id("net"),
+            admin_up: true,
+            mtu: Some(1400),
+            subnet: None,
+        })
+        .await;
+        assert_eq!(
+            body(&jumbo[0]),
+            json!({"network": {"name": "net", "admin_state_up": true, "mtu": 1400}})
+        );
         let s = &body(&r[1])["subnet"];
         assert_eq!(s["network_id"], "<new network id>");
         assert_eq!(s["gateway_ip"], Value::Null, "empty gateway disables it");
@@ -1116,6 +1138,7 @@ mod tests {
             id: id("v1"),
             name: id(" data "),
             description: None,
+            bootable: None,
         })
         .await;
         assert_eq!(
@@ -1126,6 +1149,24 @@ mod tests {
                 json!({"volume": {"name": "data", "description": ""}})
             )
         );
+        for flag in [true, false] {
+            let r = dry(OsAction::VolumeUpdate {
+                id: id("v1"),
+                name: id("data"),
+                description: None,
+                bootable: Some(flag),
+            })
+            .await;
+            assert_eq!(r.len(), 2);
+            assert_eq!(
+                (r[1].method.as_str(), r[1].path.as_str(), body(&r[1])),
+                (
+                    "POST",
+                    "/volumes/v1/action",
+                    json!({"os-set_bootable": {"bootable": flag}})
+                )
+            );
+        }
         let r = dry(OsAction::SnapshotUpdate {
             id: id("s1"),
             name: id("snap"),
@@ -1323,6 +1364,51 @@ mod tests {
         assert!(apply(&mut x, &OsAction::RuleCreate(bad)).await.is_err());
     }
 
+    #[test]
+    fn dns_records_need_the_dns_plugin_and_a_chosen_mtu_the_admin_role() {
+        let ip = |dns_name: Option<&str>, qos: Option<&str>| OsAction::FloatingIpAllocate {
+            network_id: id("ext"),
+            description: None,
+            port_id: None,
+            qos_policy_id: qos.map(id),
+            dns_domain: None,
+            dns_name: dns_name.map(id),
+        };
+        assert!(ip(None, None).plugins().is_empty());
+        assert_eq!(ip(Some("web"), None).plugins(), [Plugin::Dns]);
+        assert_eq!(ip(Some("web"), Some("q")).plugins(), [Plugin::Qos, Plugin::Dns]);
+        assert!(ip(Some("web"), None).managed_plugins().is_empty(), "a member may");
+        let network = |mtu| OsAction::NetworkCreate {
+            name: id("net"),
+            admin_up: true,
+            mtu,
+            subnet: None,
+        };
+        assert!(!network(None).admin_only());
+        assert!(network(Some(1400)).admin_only());
+    }
+
+    #[tokio::test]
+    async fn floating_ip_with_a_dns_record() {
+        let r = dry(OsAction::FloatingIpAllocate {
+            network_id: id("ext"),
+            description: None,
+            port_id: None,
+            qos_policy_id: None,
+            dns_domain: Some(id("example.org.")),
+            dns_name: Some(id("web")),
+        })
+        .await;
+        assert_eq!(
+            (r[0].method.as_str(), r[0].path.as_str(), body(&r[0])),
+            (
+                "POST",
+                "/floatingips",
+                json!({"floatingip": {"floating_network_id": "ext", "dns_domain": "example.org.", "dns_name": "web"}})
+            )
+        );
+    }
+
     #[tokio::test]
     async fn floating_ips() {
         let r = dry(OsAction::FloatingIpAllocate {
@@ -1330,6 +1416,8 @@ mod tests {
             description: None,
             port_id: None,
             qos_policy_id: None,
+            dns_domain: None,
+            dns_name: None,
         })
         .await;
         assert_eq!(body(&r[0]), json!({"floatingip": {"floating_network_id": "ext"}}));
@@ -1562,6 +1650,8 @@ mod tests {
             description: None,
             port_id: Some(id("p")),
             qos_policy_id: None,
+            dns_domain: None,
+            dns_name: None,
         })
         .await;
         assert_eq!(

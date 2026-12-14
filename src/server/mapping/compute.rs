@@ -154,6 +154,8 @@ pub(super) fn instance(
         metadata: kv_pairs(server.get("metadata")),
         security_groups: server_security_groups(server),
         boot_volume_ids: Vec::new(),
+        description: s_ne(server, "description"),
+        manual_disk_partition: s_ne(server, "OS-DCF:diskConfig").map(|c| c == "MANUAL"),
     }
 }
 
@@ -358,7 +360,6 @@ pub fn instance_detail(d: DetailInputs<'_>) -> InstanceDetail {
 
     InstanceDetail {
         base: instance(sv, &flavors, &images, &volumes),
-        description: s_ne(sv, "description"),
         project_id: s(sv, "tenant_id").unwrap_or_default(),
         host: s_ne(sv, "OS-EXT-SRV-ATTR:host"),
         locked: b(sv, "locked"),

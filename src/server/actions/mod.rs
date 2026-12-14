@@ -532,7 +532,7 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
             prefixes,
         } => admin::metadef_namespace_set_types(x, id, add_type_ids, remove_type_ids, prefixes).await?,
         ServerLaunch(spec) => launch(x, spec).await?,
-        ServerUpdate { id, name } => compute::server_update(x, id, name).await?,
+        ServerUpdate { id, name, description } => compute::server_update(x, id, name, description).await?,
         ServerStart { id } => compute::server_start(x, id).await?,
         ServerStop { id } => compute::server_stop(x, id).await?,
         ServerReboot { id, kind } => compute::server_reboot(x, id, kind).await?,
@@ -548,10 +548,19 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
         ServerSetSecurityGroups { id, add, remove } => compute::server_set_security_groups(x, id, add, remove).await?,
         ServerAttachVolume { server_id, volume_id } => compute::server_attach_volume(x, server_id, volume_id).await?,
         ServerDetachVolume { server_id, volume_id } => compute::server_detach_volume(x, server_id, volume_id).await?,
-        ServerResize { id, flavor_id } => compute::server_resize(x, id, flavor_id).await?,
+        ServerResize {
+            id,
+            flavor_id,
+            manual_disk_partition,
+        } => compute::server_resize(x, id, flavor_id, *manual_disk_partition).await?,
         ServerConfirmResize { id } => compute::server_confirm_resize(x, id).await?,
         ServerRevertResize { id } => compute::server_revert_resize(x, id).await?,
-        ServerRebuild { id, image_id } => compute::server_rebuild(x, id, image_id).await?,
+        ServerRebuild {
+            id,
+            image_id,
+            description,
+            manual_disk_partition,
+        } => compute::server_rebuild(x, id, image_id, description, *manual_disk_partition).await?,
         ServerShelve { id } => compute::server_shelve(x, id).await?,
         ServerUnshelve { id, availability_zone } => match opt(availability_zone) {
             Some(az) => {
@@ -624,7 +633,12 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
             )
             .await?
         }
-        VolumeUpdate { id, name, description } => block_storage::volume_update(x, id, name, description).await?,
+        VolumeUpdate {
+            id,
+            name,
+            description,
+            bootable,
+        } => block_storage::volume_update(x, id, name, description, *bootable).await?,
         VolumeExtend { id, new_size_gb } => block_storage::volume_extend(x, id, new_size_gb).await?,
         VolumeDelete { id } => block_storage::volume_delete(x, id).await?,
         VolumeSetMetadata { id, metadata } => block_storage::volume_set_metadata(x, id, metadata).await?,
@@ -692,7 +706,12 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
         BackupUpdate { id, name, description } => block_storage::backup_update(x, id, name, description).await?,
         BackupRestore { id, volume_id, name } => block_storage::backup_restore(x, id, volume_id, name).await?,
         BackupDelete { id } => block_storage::backup_delete(x, id).await?,
-        NetworkCreate { name, admin_up, subnet } => network::network_create(x, name, admin_up, subnet).await?,
+        NetworkCreate {
+            name,
+            admin_up,
+            mtu,
+            subnet,
+        } => network::network_create(x, name, admin_up, *mtu, subnet).await?,
         AdminNetworkCreate(spec) => network::admin_network_create(x, spec).await?,
         AdminNetworkUpdate {
             id,
@@ -1152,7 +1171,12 @@ pub async fn apply(x: &mut Exec<'_>, action: &OsAction) -> R<()> {
             description,
             port_id,
             qos_policy_id,
-        } => network::floating_ip_allocate(x, network_id, description, port_id, qos_policy_id).await?,
+            dns_domain,
+            dns_name,
+        } => {
+            network::floating_ip_allocate(x, network_id, description, port_id, qos_policy_id, dns_domain, dns_name)
+                .await?
+        }
         AdminFloatingIpAllocate {
             network_id,
             project_id,

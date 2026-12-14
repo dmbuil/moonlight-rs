@@ -12,6 +12,10 @@ pub fn allocate_ip_dialog(lang: Lang) -> Dialog {
                 Field::select("pool", t(lang, K::Pool), Source::Set(ChoiceSet::ExternalNetworks)).required(),
                 Field::text("description", t(lang, K::Description)),
             ];
+            if needs::DNS.met(&caps()) {
+                f.push(Field::text("dns_domain", t(lang, K::DnsDomain)).help("example.org."));
+                f.push(Field::text("dns_name", t(lang, K::DnsName)));
+            }
             // `qos` plugin and `qos-fip`.
             if needs::QOS_FIP.met(&caps()) {
                 f.push(qos_field(lang));
@@ -24,6 +28,8 @@ pub fn allocate_ip_dialog(lang: Lang) -> Dialog {
                 description: v.opt("description"),
                 port_id: None,
                 qos_policy_id: v.opt("qos"),
+                dns_domain: v.opt("dns_domain"),
+                dns_name: v.opt("dns_name"),
             })
         },
     )

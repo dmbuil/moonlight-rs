@@ -108,11 +108,13 @@ pub enum Plugin {
     Backup,
     /// Neutron's `fwaas_v2` extension (Network › Firewall; neutron-fwaas-dashboard).
     Firewall,
+    /// Designate: the *DNS Domain* and *DNS Name* of floating IPs.
+    Dns,
 }
 
 impl Plugin {
     /// Every plugin, in menu order; `[plugins] enabled` names are checked against it.
-    pub const ALL: [Plugin; 8] = [
+    pub const ALL: [Plugin; 9] = [
         Plugin::LoadBalancer,
         Plugin::Orchestration,
         Plugin::Qos,
@@ -121,6 +123,7 @@ impl Plugin {
         Plugin::Alarming,
         Plugin::Backup,
         Plugin::Firewall,
+        Plugin::Dns,
     ];
 
     /// The plugins `[plugins] admin_managed` may name. Others would first need their
@@ -139,6 +142,7 @@ impl Plugin {
             Plugin::Alarming => "alarming",
             Plugin::Backup => "backup",
             Plugin::Firewall => "firewall",
+            Plugin::Dns => "dns",
         }
     }
 
@@ -299,6 +303,8 @@ pub fn parse_microversion(s: &str) -> Option<(u16, u16)> {
 /// Requirements of version-dependent actions, in one place.
 pub mod needs {
     use super::Requires;
+    /// A server's `description`, at launch or later.
+    pub const SERVER_DESCRIPTION: Requires = Requires::ComputeMv(2, 19);
     /// `rebuild_294`: also rebuilds volume-backed servers (>= 2.93).
     pub const REBUILD: Requires = Requires::ComputeMv(2, 94);
     /// Unshelve into a chosen availability zone.
@@ -370,8 +376,13 @@ pub mod needs {
     /// Network › Firewall (FWaaS v2).
     pub const FIREWALL: Requires =
         Requires::All(&[Requires::Plugin(super::Plugin::Firewall), Requires::NetExt("fwaas_v2")]);
-    /// `dns_name` / `dns_domain` on floating IPs and ports.
-    pub const DNS: Requires = Requires::NetExt("dns-integration");
+    /// `dns_name` / `dns_domain` on floating IPs: Neutron's `dns-integration` keeps them, but
+    /// only Designate publishes the record, so the `dns` plugin and service are needed too.
+    pub const DNS: Requires = Requires::All(&[
+        Requires::Plugin(super::Plugin::Dns),
+        Requires::Service("dns"),
+        Requires::NetExt("dns-integration"),
+    ]);
     /// Making an image `public`: Glance's default policy `publicize_image` is admin only.
     pub const PUBLICIZE_IMAGE: Requires = Requires::AnyRole(&["admin"]);
     /// *Create Image* › *URL*: without `web-download` Glance rejects the import.
