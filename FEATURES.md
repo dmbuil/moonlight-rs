@@ -20,19 +20,19 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 
 ## Score
 
-**95.1% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
+**95.6% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
 
 | Area | Items | Covered | Partial | Missing | Score |
 |---|--:|--:|--:|--:|--:|
-| Shell & settings | 11 | 10 | 1 | 0 | 95.5% |
+| Shell & settings | 10 | 10 | 0 | 0 | 100.0% |
 | Project | 8 | 8 | 0 | 0 | 100.0% |
 | Compute | 73 | 67 | 6 | 0 | 95.9% |
 | Volumes | 38 | 36 | 2 | 0 | 97.4% |
-| Network | 69 | 64 | 4 | 1 | 95.7% |
+| Network | 68 | 64 | 4 | 0 | 97.1% |
 | Orchestration | 19 | 18 | 1 | 0 | 97.4% |
 | Admin | 74 | 67 | 2 | 5 | 91.9% |
 | Identity | 25 | 23 | 1 | 1 | 94.0% |
-| **Total** | **317** | **293** | **17** | **7** | **95.1%** |
+| **Total** | **315** | **293** | **16** | **6** | **95.6%** |
 
 ## Gaps worth fixing first
 
@@ -64,7 +64,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 - ⏸️ Language: English and Spanish only; Horizon offers 19
 - ⏸️ Time zone: no setting; dates are cut from the API's UTC timestamp
 - ⏸️ Items per page: set by the operator ([ui] page_size), not per user
-- 🟡 Log lines per instance: typed per view in the Log tab, not saved per user
+- ⏸️ Log lines per instance: typed per view in the Log tab, not saved per user
 - ⏸️ Change password panel (in the app): only an external link; Horizon has /settings/password/
 
 ### Project
@@ -235,7 +235,7 @@ Ordered by how often a user would hit them (judgement, not measured).
 - ✅ Graph view
 - ✅ Launch Instance / Create Network / Create Router
 - ✅ Node popover with View details
-- ❌ Popover: Open Console: not offered
+- ⏸️ Popover: Open Console: not offered
 - ⏸️ Popover: Delete resource: not offered
 
 #### Network: Networks

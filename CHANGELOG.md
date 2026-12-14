@@ -6,6 +6,13 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.41] - 2026-12-14
+
+### Changed
+
+- `FEATURES.md`: *Log lines per instance* and the topology popover's *Open Console* are left out by
+  design, no longer counted as gaps.
+
 ## [1.0.40] - 2026-12-14
 
 ### Fixed
