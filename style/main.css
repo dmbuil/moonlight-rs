@@ -738,6 +738,12 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .pick-list .pick-mark { width: 1%; padding-right: 0; }
 .pick-mark input { display: block; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .pick-mark input:disabled { cursor: not-allowed; }
+.pick-expand { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 6px; vertical-align: middle; border: 0; border-radius: 50%; background: none; color: var(--accent); cursor: pointer; }
+.pick-expand:hover { background: var(--hover); }
+.pick-expand[aria-expanded=true] svg { transform: rotate(180deg); }
+/* The rules under an expanded row are not a row to pick: no pointer or hover. */
+.pick-table tr.pick-rules td, .pick-table tbody tr.pick-rules:hover td { padding-top: 0; border-top: 0; background: none; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+.pick-list .pick-table tbody tr.pick-rules, .pick-list .pick-table tbody tr.pick-rules:hover { cursor: default; background: none; }
 .pick-why { display: block; margin-top: 2px; font-weight: 400; color: var(--danger-ink); }
 .facets { display: flex; flex-wrap: wrap; gap: 10px 28px; }
 .facets:empty { display: none; }
@@ -786,8 +792,9 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .counter-btn { width: 40px; height: 40px; flex: none; border: 1.5px solid var(--accent); border-radius: 50%; background: none; color: var(--accent); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
 .counter-btn:hover:not(:disabled) { background: var(--hover); }
 .counter-btn:disabled { opacity: .4; cursor: default; }
-.field .counter > input[type=number] { width: 72px; height: 40px; padding: 0 4px; border-color: transparent; background: transparent; text-align: center; font-size: 18px; appearance: textfield; }
-.field .counter > input[type=number]:focus { border-color: var(--accent); }
+.log-bar .counter > input[type=number] { border: 1.5px solid; border-radius: var(--r-input); color: var(--ink); font-family: inherit; }
+.field .counter > input[type=number], .log-bar .counter > input[type=number] { width: 72px; height: 40px; padding: 0 4px; border-color: transparent; background: transparent; text-align: center; font-size: 18px; appearance: textfield; }
+.field .counter > input[type=number]:focus, .log-bar .counter > input[type=number]:focus { border-color: var(--accent); }
 .field.invalid .counter > input[type=number] { border-color: var(--danger); }
 .counter > input::-webkit-inner-spin-button { appearance: none; }
 
@@ -1009,7 +1016,6 @@ small.over { color: var(--danger-ink); }
 .console-zoom button + button { border-left: 1px solid var(--line-2); }
 .console-zoom button:hover { background: var(--bg-soft); }
 .console-zoom button.selected { background: var(--primary); color: var(--primary-ink); }
-.log-bar input { width: 90px; }
 .console-log {
   margin: 0; padding: 12px 14px; max-height: 70vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--line); border-radius: 8px; font-family: var(--mono); font-size: 12px; line-height: 1.5;

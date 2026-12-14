@@ -6,6 +6,22 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.42] - 2026-12-14
+
+### Added
+
+- *Console* and *View Log* in the instance menus, in Project and Admin, with `[console] enabled`.
+  The instance page's tab is now in the URL (`?tab=log`), so it can be linked to [169].
+- Security group rows expand to show their rules, in *Launch Instance*, the port dialogs, *Edit
+  Security Groups* and *Edit Port Security Groups* [171].
+
+### Changed
+
+- Overview hour totals above 99,999,999 read as powers of ten (`4.9594 × 10⁸`), the totals keeping
+  the full number in a tooltip [168].
+- The *Log Length* of an instance's *Log* tab is a counter with − and + buttons; an emptied field
+  now means 1 line rather than `[console] log_length` [170].
+
 ## [1.0.41] - 2026-12-14
 
 ### Changed

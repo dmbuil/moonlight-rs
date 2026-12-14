@@ -4,11 +4,13 @@
 
 use leptos::prelude::*;
 use leptos_meta::Title;
-use leptos_router::hooks::use_params_map;
+use leptos_router::NavigateOptions;
+use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query_map};
 
 use super::instances::IpList;
 use super::lists::{admin_state, link, power_state_pill};
 use crate::api::{get_instance, run_instance_console, run_instance_log};
+use crate::components::controls::Counter;
 use crate::components::dialog::{RequestList, RowActions, SplitActions, data_version, prefs};
 use crate::components::ops;
 use crate::components::table::TimingChip;
@@ -37,6 +39,27 @@ const TABS: [(Tab, K); 5] = [
     (Tab::Console, K::ConsoleTab),
     (Tab::Actions, K::ActionLog),
 ];
+
+impl Tab {
+    /// The tab's `?tab=` value; *Overview*, the default, has none.
+    fn query(self) -> Option<&'static str> {
+        match self {
+            Tab::Overview => None,
+            Tab::Interfaces => Some("interfaces"),
+            Tab::Log => Some("log"),
+            Tab::Console => Some("console"),
+            Tab::Actions => Some("actions"),
+        }
+    }
+
+    /// The tab a `?tab=` value names; *Overview* for none or an unknown one.
+    fn from_query(value: Option<&str>) -> Tab {
+        TABS.iter()
+            .map(|(t, _)| *t)
+            .find(|t| value.is_some() && t.query() == value)
+            .unwrap_or(Tab::Overview)
+    }
+}
 
 /// Groups addresses by network, keeping order.
 fn by_network(addresses: &[Address]) -> Vec<(String, Vec<Address>)> {
@@ -72,7 +95,20 @@ pub fn InstanceDetailPage() -> impl IntoView {
     let polling = poll_while_busy(data, move || {
         data.with(|r| matches!(r, Some(Ok(td)) if is_busy(td.data.base.task_state.as_deref(), &td.data.base.status)))
     });
-    let tab = RwSignal::new(Tab::Overview);
+    // The URL holds the tab, so a menu's *View Log* also works on the page already open.
+    let query = use_query_map();
+    let tab = Memo::new(move |_| Tab::from_query(query.read().get("tab").as_deref()));
+    let navigate = use_navigate();
+    let path = use_location().pathname;
+    let pick = Callback::new(move |t: Tab| {
+        let search = t.query().map(|q| format!("?tab={q}")).unwrap_or_default();
+        let options = NavigateOptions {
+            replace: true,
+            scroll: false,
+            ..Default::default()
+        };
+        navigate(&format!("{}{search}", path.get_untracked()), options);
+    });
 
     view! {
         <nav class="breadcrumb" aria-label="Breadcrumb">
@@ -117,7 +153,7 @@ pub fn InstanceDetailPage() -> impl IntoView {
                             <button type="button" role="tab"
                                 aria-selected=move || (tab.get() == t).to_string()
                                 class:active=move || tab.get() == t
-                                on:click=move |ev| { crate::pages::details::slide_tab_line(&ev); tab.set(t); }>
+                                on:click=move |ev| { crate::pages::details::slide_tab_line(&ev); pick.run(t); }>
                                 {move || i18n.t(k)}
                             </button>
                         }).collect_view()}
@@ -132,9 +168,14 @@ pub fn InstanceDetailPage() -> impl IntoView {
 /// The active tab's content. *Log* and *Console* explain themselves instead when `[console]
 /// enabled` is off, and *Console* when the instance is not `ACTIVE`.
 #[component]
-fn DetailBody(d: InstanceDetail, tab: RwSignal<Tab>) -> impl IntoView {
+fn DetailBody(d: InstanceDetail, tab: Memo<Tab>) -> impl IntoView {
     let i18n = use_i18n();
     let d = StoredValue::new(d);
+    // *Log* and *Console* call the cloud from the browser, so a `?tab=` link must not render
+    // them on the server: hydrating their `Transition` there panics. Effects run only in the
+    // browser, after hydration.
+    let mounted = RwSignal::new(false);
+    Effect::new(move |_| mounted.set(true));
     move || match tab.get() {
         Tab::Overview => d.with_value(|d| overview(d.clone())).into_any(),
         Tab::Interfaces => d.with_value(|d| interfaces(d.clone())).into_any(),
@@ -143,6 +184,7 @@ fn DetailBody(d: InstanceDetail, tab: RwSignal<Tab>) -> impl IntoView {
             <div class="alert alert-info">{move || i18n.t(K::ConsoleDisabled)}</div>
         }
         .into_any(),
+        Tab::Log | Tab::Console if !mounted.get() => view! { <Skeleton rows=6/> }.into_any(),
         Tab::Log => view! { <LogTab id=d.with_value(|d| d.base.id.clone())/> }.into_any(),
         Tab::Console if d.with_value(|d| d.base.status != "ACTIVE") => view! {
             <div class="alert alert-info">{move || i18n.t(K::ConsoleOnlyActive)}</div>
@@ -184,23 +226,25 @@ fn LogTab(id: String) -> impl IntoView {
         run_instance_log(id.get_value(), l)
     });
     let go = move || {
-        lines.set(
-            input
-                .get_untracked()
-                .trim()
-                .parse::<u32>()
-                .ok()
-                .filter(|n| *n > 0)
-                .or(Some(default)),
-        );
+        // An emptied field reads 1 once it loses focus (`Counter`): ask for that.
+        let typed = input.get_untracked().trim().parse::<u32>().unwrap_or(1);
+        lines.set(Some(typed.max(1)));
         round.update(|r| *r += 1);
     };
     view! {
         <div class="log-bar">
             <label for="log-length">{move || i18n.t(K::LogLength)}</label>
-            <input id="log-length" type="number" min="1" prop:value=move || input.get()
-                on:input=move |e| input.set(event_target_value(&e))
-                on:keydown=move |e| if e.key() == "Enter" { go() }/>
+            // Only *Go* and Enter in the number ask for the log: each request is a POST to
+            // Nova, so the − and + buttons (and Enter on them) just step.
+            <span on:keydown=move |e| {
+                if e.key() == "Enter" && event_target::<web_sys::Element>(&e).tag_name() == "INPUT" {
+                    go()
+                }
+            }>
+                <Counter id="log-length" min=1 max=i64::from(u32::MAX) value=input.into()
+                    on_change=Callback::new(move |v: String| input.set(v))
+                    invalid=Signal::stored(None) described=Signal::stored(None)/>
+            </span>
             <button type="button" class="btn" on:click=move |_| go()>{move || i18n.t(K::Go)}</button>
             <button type="button" class="btn" on:click=move |_| {
                 lines.set(None);
@@ -507,6 +551,14 @@ fn actions(d: InstanceDetail) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_query_names_the_tab() {
+        for (tab, _) in TABS {
+            assert!(Tab::from_query(tab.query()) == tab);
+        }
+        assert!(Tab::from_query(Some("nope")) == Tab::Overview);
+    }
 
     #[test]
     fn groups_addresses_by_network_in_order() {

@@ -150,13 +150,15 @@ pub fn Layout() -> impl IntoView {
                 // rebuilding it. If `info` failed (the box above says why) the page answers.
                 <Transition fallback=|| ()>
                     {move || info.get().map(|r| {
-                        let caps = r.ok().map(|s| s.capabilities);
-                        // Before the outlet renders, so pages' `caps()` (columns, tabs,
-                        // actions) see this session's on the server too; the effect
-                        // above runs only in the browser, after hydration.
-                        if let Some(c) = &caps {
-                            dialogs.caps.set(c.clone());
+                        let session = r.ok();
+                        // Before the outlet renders, so pages' `caps()` and `prefs()`
+                        // (columns, tabs, actions) see this session's on the server too;
+                        // the effect above runs only in the browser, after hydration.
+                        if let Some(s) = &session {
+                            dialogs.caps.set(s.capabilities.clone());
+                            dialogs.prefs.set(s.prefs.clone());
                         }
+                        let caps = session.map(|s| s.capabilities);
                         let gate = Memo::new(move |_| caps.as_ref().and_then(|c| nav::unavailable(&location.pathname.get(), c)));
                         move || match gate.get() {
                             None => view! { <Outlet/> }.into_any(),

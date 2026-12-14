@@ -2605,7 +2605,14 @@ fn action_menu(rest: Vec<MenuItem>, dialogs: Dialogs, trigger: &'static str, art
                         let danger = it.danger;
                         match it.kind.clone() {
                             ItemKind::Link(href) => {
-                                view! { <li><a class="menu-item" href=href>{label}</a></li> }.into_any()
+                                view! {
+                                    // The router may stay on this page (another tab of it): close
+                                    // the menu ourselves.
+                                    <li><a class="menu-item" role="menuitem" href=href on:click=move |_| {
+                                        if let Some(d) = details.get_untracked() { d.set_open(false); }
+                                    }>{label}</a></li>
+                                }
+                                .into_any()
                             }
                             ItemKind::Run(_) => view! {
                                 <li>

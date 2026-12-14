@@ -28,8 +28,8 @@ use crate::components::widgets::{
     AzPill, AzPills, ErrorBox, PageHeader, Pill, Skeleton, Tone, age_cell_since, dash, render, short_time,
 };
 use crate::components::widgets::{FlavorPopover, SpecsPopover};
-use crate::i18n::decimal;
 use crate::i18n::{K, Lang, t, use_i18n};
+use crate::i18n::{decimal, power_of_ten};
 use crate::i18n::{image_visibility, server_status};
 use crate::model::needs;
 use crate::model::*;
@@ -178,6 +178,11 @@ pub fn SystemInfoPage() -> impl IntoView {
 
 // --- Overview ---------------------------------------------------------------------
 
+/// An hour figure of [`usage_columns`]: two decimals, or a power of ten once very long.
+fn hours_cell(lang: Lang, v: f64) -> String {
+    power_of_ten(lang, v).unwrap_or_else(|| decimal(lang, v, 2))
+}
+
 /// Admin › Overview's per-project table: Horizon's usage columns (current totals, then the
 /// period's vCPU, disk and RAM hours). A project Keystone no longer has keeps Horizon's
 /// *(Deleted)* suffix.
@@ -201,13 +206,13 @@ fn usage_columns() -> Vec<Col<ProjectUsage>> {
         col(K::Ram, |p: &ProjectUsage, _| fmt_amount(p.memory_mb(), QuotaUnit::Mib))
             .sort_num(|p| p.memory_mb())
             .class("num"),
-        col(K::VcpuHoursCol, |p: &ProjectUsage, l| decimal(l, p.vcpu_hours(), 2))
+        col(K::VcpuHoursCol, |p: &ProjectUsage, l| hours_cell(l, p.vcpu_hours()))
             .sort_num(|p| p.vcpu_hours().round() as i64)
             .class("num"),
-        col(K::DiskGbHours, |p: &ProjectUsage, l| decimal(l, p.gb_hours(), 2))
+        col(K::DiskGbHours, |p: &ProjectUsage, l| hours_cell(l, p.gb_hours()))
             .sort_num(|p| p.gb_hours().round() as i64)
             .class("num"),
-        col(K::MemoryMbHours, |p: &ProjectUsage, l| decimal(l, p.ram_mb_hours(), 2))
+        col(K::MemoryMbHours, |p: &ProjectUsage, l| hours_cell(l, p.ram_mb_hours()))
             .sort_num(|p| p.ram_mb_hours().round() as i64)
             .class("num"),
     ]

@@ -163,6 +163,10 @@ pub struct Choice {
     /// [`ChoiceSet::RouterPorts`] and [`ChoiceSet::RouterInterfaces`]).
     #[serde(default)]
     pub refs: Vec<String>,
+    /// Lines a pick shows under the row when it is expanded: a security group's rules
+    /// ([`ChoiceSet::SecurityGroups`] and [`ChoiceSet::SecurityGroupIds`]); empty elsewhere.
+    #[serde(default)]
+    pub details: Vec<String>,
 }
 
 impl Choice {

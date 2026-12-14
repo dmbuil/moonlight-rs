@@ -10,7 +10,7 @@ use crate::components::dialog::data_version;
 use crate::components::mistica_icons::{self as ic, MisticaIcon};
 use crate::components::table::{DataTable, TimingChip, col};
 use crate::components::widgets::{ErrorBox, PageHeader, Skeleton, age_cell, data_url, render};
-use crate::i18n::{K, bytes, grouped, use_i18n, used_of};
+use crate::i18n::{K, bytes, grouped, power_of_ten, use_i18n, used_of};
 use crate::model::{Quota, QuotaGroup, QuotaKey, QuotaUnit, ServerUsage, UsageSummary};
 use crate::pages::details::Tabs;
 
@@ -180,7 +180,12 @@ pub fn UsageTotals(usage: UsageSummary, csv: String) -> impl IntoView {
                 <div><dt>{move || i18n.t(K::ActiveInstances)}</dt><dd>{move || grouped(i18n.lang(), instances, 0)}</dd></div>
                 <div><dt>{move || i18n.t(K::ActiveRam)}</dt><dd>{ram}</dd></div>
                 {hours.into_iter().map(|(k, v)| view! {
-                    <div><dt>{move || i18n.t(k)}</dt><dd>{move || grouped(i18n.lang(), v, 2)}</dd></div>
+                    <div><dt>{move || i18n.t(k)}</dt>
+                        // A power of ten drops digits: the tooltip keeps them all.
+                        <dd title=move || power_of_ten(i18n.lang(), v).map(|_| grouped(i18n.lang(), v, 2))>
+                            {move || power_of_ten(i18n.lang(), v).unwrap_or_else(|| grouped(i18n.lang(), v, 2))}
+                        </dd>
+                    </div>
                 }).collect_view()}
             </dl>
             <a class="btn" href=data_url(&csv) download=file>

@@ -362,6 +362,9 @@ translations! {
     Interfaces => "Interfaces", "Interfaces";
     ActionLog => "Action Log", "Registro de acciones";
     LogTab => "Log", "Registro";
+    ViewLog => "View Log", "Ver registro";
+    ShowRules => "Show rules", "Ver reglas";
+    NoRules => "No rules", "Sin reglas";
     ConsoleTab => "Console", "Consola";
     ConsoleDisabled => "The instance log and console are disabled. Enable them with [console] enabled in moonlight.conf.", "El registro y la consola de la instancia están desactivados. Actívalos con [console] enabled en moonlight.conf.";
     ConsoleDryRun => "Dry run: Moonlight sends this request only with [writes] mode = on. It does not change the instance.", "Simulación: Moonlight solo envía esta petición con [writes] mode = on. No cambia la instancia.";
@@ -2410,6 +2413,31 @@ pub fn grouped(lang: Lang, v: f64, places: usize) -> String {
     out
 }
 
+/// The largest hour total [`power_of_ten`] leaves to be written in full.
+const PLAIN_HOURS_MAX: f64 = 99_999_999.0;
+
+/// A usage figure too long to read at a glance (above 99,999,999) as `1.2346 × 10⁸`,
+/// with the language's decimal separator; `None` up to there. Mantissa and exponent come
+/// from one rounding, so it never reads `10.0000 × 10⁸`. The exponent is Unicode
+/// superscripts, so a plain `String` cell can hold it.
+pub fn power_of_ten(lang: Lang, v: f64) -> Option<String> {
+    if v <= PLAIN_HOURS_MAX {
+        return None;
+    }
+    let s = format!("{v:.4e}");
+    let (mantissa, exponent) = s.split_once('e')?;
+    let exponent: String = exponent
+        .chars()
+        .filter_map(|c| c.to_digit(10))
+        .map(|d| ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'][d as usize])
+        .collect();
+    let mantissa = match lang {
+        Lang::EnUs => mantissa.to_string(),
+        Lang::EsEs => mantissa.replace('.', ","),
+    };
+    Some(format!("{mantissa} × 10{exponent}"))
+}
+
 /// A background job's progress: `12 / 40`, grouped like [`grouped`].
 pub fn job_count(lang: Lang, done: usize, total: usize) -> String {
     format!("{} / {}", grouped(lang, done as f64, 0), grouped(lang, total as f64, 0))
@@ -2811,6 +2839,29 @@ mod tests {
         );
         assert_eq!(both(-0.0, 2), ("0.00".into(), "0,00".into()), "never -0.00");
         assert_eq!(both(100000.0, 0), ("100,000".into(), "100.000".into()));
+    }
+
+    #[test]
+    fn power_of_ten_starts_above_eight_digits() {
+        let both = |v: f64| (power_of_ten(Lang::EnUs, v), power_of_ten(Lang::EsEs, v));
+        assert_eq!(both(99_999_999.0), (None, None), "still written in full");
+        assert_eq!(
+            both(100_000_000.0),
+            (Some("1.0000 × 10⁸".into()), Some("1,0000 × 10⁸".into()))
+        );
+        assert_eq!(
+            both(123_456_789.12),
+            (Some("1.2346 × 10⁸".into()), Some("1,2346 × 10⁸".into()))
+        );
+        assert_eq!(
+            power_of_ten(Lang::EnUs, 999_999_999.0).as_deref(),
+            Some("1.0000 × 10⁹"),
+            "rounding carries into the exponent"
+        );
+        assert_eq!(
+            power_of_ten(Lang::EnUs, 12_345_678_901.0).as_deref(),
+            Some("1.2346 × 10¹⁰")
+        );
     }
 
     #[test]
