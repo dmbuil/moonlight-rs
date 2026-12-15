@@ -418,6 +418,24 @@ translations! {
     Fingerprint => "Fingerprint", "Huella";
     Policies => "Policies", "Políticas";
     Members => "Members", "Miembros";
+    Diagram => "Diagram", "Diagrama";
+    LbDiagramLabel => "Diagram of the load balancer being created", "Diagrama del balanceador de carga que se está creando";
+    Clients => "Clients", "Clientes";
+    LbDiagramChecks => "checks", "comprueba";
+    LbDiagramVip => "Load balancer (VIP)", "Balanceador de carga (VIP)";
+    Unnamed => "Unnamed", "Sin nombre";
+    ChooseSubnet => "Choose a subnet", "Elija una subred";
+    IpNextFree => "IP: next free one", "IP: la siguiente libre";
+    NotCreated => "Not created", "No se crea";
+    NothingAccepted => "Nothing is accepted yet", "Aún no acepta nada";
+    NoneYet => "None yet", "Ninguno todavía";
+    NoAddress => "no address", "sin dirección";
+    MoreCount => "+{} more", "+{} más";
+    MaxConnections => "max {} connections", "máx. {} conexiones";
+    AdvancedOptionsSet => "advanced options", "opciones avanzadas";
+    StickyBy => "sticky: {}", "persistencia: {}";
+    TlsToMembers => "TLS to members", "TLS hacia los miembros";
+    ChecksEvery => "checks every {} s", "comprueba cada {} s";
     ImageTypeImage => "Image", "Imagen";
     ImageTypeSnapshot => "Snapshot", "Instantánea";
 

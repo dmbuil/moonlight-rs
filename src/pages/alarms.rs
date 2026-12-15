@@ -14,7 +14,7 @@ use super::lists::link;
 use crate::api::*;
 use crate::components::dialog::{BulkButton, CreateButton, RowActions, data_version};
 use crate::components::ops;
-use crate::components::table::{Col, DataTable, RefreshButton, Select, col};
+use crate::components::table::{Col, DataTable, RefreshButton, Select, TableStates, col};
 use crate::components::widgets::{Copyable, PageHeader, Pill, Skeleton, Tone, dash, render, short_time};
 use crate::i18n::{K, Lang, t, use_i18n};
 use crate::model::*;
@@ -295,10 +295,14 @@ fn history_columns() -> Vec<Col<AlarmChange>> {
 fn history_tab(rows: &[AlarmChange], refresh: Callback<()>) -> AnyView {
     let i18n = use_i18n();
     if rows.is_empty() {
+        let path = leptos_router::hooks::use_location().pathname.get_untracked();
+        let spin = use_context::<TableStates>()
+            .map(|st| st.spin(&path, "alarm-history"))
+            .unwrap_or_default();
         return view! {
             <div class="empty-refresh">
                 <p class="muted">{move || i18n.t(K::NoAlarmHistory)}</p>
-                <RefreshButton on_click=refresh/>
+                <RefreshButton on_click=refresh spin=spin/>
             </div>
         }
         .into_any();

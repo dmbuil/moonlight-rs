@@ -642,6 +642,7 @@ pub fn create_load_balancer_dialog(lang: Lang) -> Dialog {
     })
     .on_change(|f, v, _| suggest_port(f, v, "listener_protocol", "listener_port"))
     .wizard(steps)
+    .with_lb_diagram()
 }
 
 /// The row menu of a load balancer; *Associate* / *Disassociate Floating IP* depend on the row's
@@ -822,6 +823,7 @@ mod tests {
     fn load_balancer_wizard_builds_one_spec_and_skips_what_is_switched_off() {
         let d = create_load_balancer_dialog(Lang::EnUs);
         assert_eq!(d.steps.len(), 5);
+        assert!(d.lb_diagram);
         let full = vals(&[
             ("name", "web-lb"),
             ("vip_subnet", "sub-1"),

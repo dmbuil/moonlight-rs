@@ -499,7 +499,7 @@ Same admin_managed rule as Trunks.
 
 7. Project switcher with a search box
 8. Instant multi-term filter and column sort on every list
-9. Refresh button per table
+9. Refresh button per table, turning once on click
 10. Backend cost chip (API calls and seconds)
 11. Copy-to-clipboard on detail values
 12. Friendly error pages with technical details and a way back
@@ -525,6 +525,7 @@ Same admin_managed rule as Trunks.
 23. List and cancel pending volume transfers
 24. Admin: force delete and reset state for stuck resources
 25. Network Topology: list view and centre button
+26. Create Load Balancer: a diagram of what is being built, each box opening its step
 
 ### Panels and views of its own
 
