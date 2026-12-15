@@ -13,6 +13,7 @@ use leptos_router::location::Url;
 use crate::api::{get_choices, list_metadata_options, run_action};
 use crate::components::controls::{Counter, RadioStyle, Radios};
 use crate::components::flow::{FirewallFlow, Flow, FlowArrow};
+use crate::components::lb_diagram::LbDiagram;
 use crate::components::leave::Removal;
 use crate::components::mistica_icons::{KEBAB_MENU, MisticaIcon};
 use crate::components::pick::{PickList, PickTable};
@@ -768,6 +769,9 @@ pub struct Dialog {
     pub fixed_size: Option<DialogSize>,
     /// The wizard step shown first (0 unless `starting_at`).
     pub first_step: usize,
+    /// *Create Load Balancer*'s diagram of what is being built, over every step
+    /// ([`LbDiagram`]).
+    pub lb_diagram: bool,
     /// Where to go once the action really ran (not in dry-run). Deleting the
     /// page's own resource needs none: it goes to the list ([`Removal`]), and
     /// this only overrides where.
@@ -800,6 +804,7 @@ impl Dialog {
             block: None,
             fixed_size: None,
             first_step: 0,
+            lb_diagram: false,
             then_go: None,
             forbidden: None,
         }
@@ -851,6 +856,11 @@ impl Dialog {
     /// Turns the form into a wizard (every field must belong to one step).
     pub fn wizard(mut self, steps: Vec<Step>) -> Self {
         self.steps = steps;
+        self
+    }
+    /// Shows the load balancer diagram between the stepper and the step (see `lb_diagram`).
+    pub fn with_lb_diagram(mut self) -> Self {
+        self.lb_diagram = true;
         self
     }
     /// Opens the wizard on step `i` instead of the first, e.g. *Edit Port* on its
@@ -1332,6 +1342,14 @@ fn DialogView(
             step.set(n);
         }
     };
+    // A box of the diagram opens its step, like the stepper.
+    let go_to = Callback::new(move |i: usize| {
+        attempted.update(|a| {
+            a.insert(step.get_untracked());
+        });
+        step.set(i);
+    });
+    let lb_diagram = dialog.lb_diagram;
     let navigate = leptos_router::hooks::use_navigate();
     let pathname = leptos_router::hooks::use_location().pathname;
     let then_go = dialog.then_go.clone();
@@ -1582,6 +1600,9 @@ fn DialogView(
                                             }
                                         })}
                                     </nav>
+                                })}
+                                {lb_diagram.then(|| view! {
+                                    <LbDiagram values=values choices=choices step=step go=go_to/>
                                 })}
                                 <div class="wizard-pane" node_ref=pane_ref>
                                     {move || warning.clone().filter(|_| !wizard || step.get() == 0).map(|w| view! {

@@ -207,6 +207,7 @@ struct TableState {
     sort: ArcRwSignal<Option<(usize, bool)>>,
     /// [`row_keys`] of the rows whose drawer is open.
     open: ArcRwSignal<Vec<String>>,
+    spin: Spin,
 }
 
 impl TableState {
@@ -217,8 +218,52 @@ impl TableState {
             filter: ArcRwSignal::new(String::new()),
             sort: ArcRwSignal::new(None),
             open: ArcRwSignal::new(Vec::new()),
+            spin: Spin::default(),
         }
     }
+}
+
+/// How long the refresh button's arrow takes to turn; the same as `.btn.turning svg` in `main.css`.
+const TURN_MS: f64 = 500.0;
+
+/// The turn a refresh button's click started: when (epoch millis), and which of the two
+/// identical animations draws it. A refetch rebuilds the view, so this is kept outside it for the
+/// rebuilt button to finish the turn. Leptos may reuse the button's element, whose animation is
+/// still running: only a new animation name restarts it at the time already gone, so each rebuild
+/// takes the other one.
+#[derive(Clone, Default)]
+pub struct Spin(Arc<std::sync::Mutex<Option<(f64, bool)>>>);
+
+impl Spin {
+    /// Records a click, unless a turn is under way: that one runs on.
+    fn click(&self) {
+        let mut turn = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if turn.is_none_or(|(at, _)| turn_elapsed(at, now_ms()).is_none()) {
+            *turn = Some((now_ms(), false));
+        }
+    }
+
+    /// For a button just built: the millis already turned and the animation to use, while a
+    /// turn is under way.
+    fn resume(&self) -> Option<(f64, bool)> {
+        let mut turn = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let (at, alternate) = turn.as_mut()?;
+        let elapsed = turn_elapsed(*at, now_ms())?;
+        *alternate = !*alternate;
+        Some((elapsed, *alternate))
+    }
+}
+
+fn turn_elapsed(clicked: f64, now: f64) -> Option<f64> {
+    Some(now - clicked).filter(|ms| (0.0..TURN_MS).contains(ms))
+}
+
+/// The browser's clock. The server never has a click to time.
+fn now_ms() -> f64 {
+    #[cfg(feature = "hydrate")]
+    return js_sys::Date::now();
+    #[cfg(not(feature = "hydrate"))]
+    0.0
 }
 
 /// The table states of the page being shown, provided once by `Layout`, keyed
@@ -241,6 +286,11 @@ impl TableStates {
         let prefix = format!("{path}#");
         map.retain(|k, _| k.starts_with(&prefix));
         map.entry(key).or_insert_with(TableState::new).clone()
+    }
+
+    /// The refresh click record of something on page `path` that is not a table (`name`).
+    pub fn spin(&self, path: &str, name: &str) -> Spin {
+        self.get(path, format!("{path}#{name}")).spin
     }
 }
 
@@ -341,6 +391,7 @@ where
             st.get(&path, table_key(&path, search as usize, &headers))
         })
         .unwrap_or_else(TableState::new);
+    let spin = state.spin.clone();
     let keys = StoredValue::new(keys);
     let rows = StoredValue::new(rows);
     let haystacks = StoredValue::new(haystacks);
@@ -617,7 +668,7 @@ where
                 />
             </label>
             })}
-            {on_refresh.map(|cb| view! { <RefreshButton on_click=cb/> })}
+            {on_refresh.map(|cb| view! { <RefreshButton on_click=cb spin=spin/> })}
         </div>
         <div class="table-wrap">
             <table class="table">
@@ -651,14 +702,28 @@ pub fn TimingChip(millis: u64, calls: u32) -> impl IntoView {
 }
 
 /// The icon button that re-reads a view's data: beside a table's filter, or beside a note that
-/// stands in for an empty table (an alarm's *History*).
+/// stands in for an empty table (an alarm's *History*). A click turns its arrow once.
 #[component]
-pub fn RefreshButton(on_click: Callback<()>) -> impl IntoView {
+pub fn RefreshButton(on_click: Callback<()>, spin: Spin) -> impl IntoView {
     let i18n = use_i18n();
+    // `Some((millis already turned, alternate animation))` while the arrow turns. Set from the
+    // start on a button that a refetch built in the clicked one's place.
+    let turn = RwSignal::new(spin.resume());
+    let click = move |_| {
+        spin.click();
+        // A turn under way runs on: its class is already there.
+        if turn.with_untracked(Option::is_none) {
+            turn.set(Some((0.0, false)));
+        }
+        on_click.run(());
+    };
     view! {
-        <button class="btn btn-icon" type="button" title=move || i18n.t(K::Refresh)
-            aria-label=move || i18n.t(K::Refresh) on:click=move |_| on_click.run(())>
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+        <button class="btn btn-icon" class:turning=move || turn.with(Option::is_some)
+            class:turn-alt=move || turn.get().is_some_and(|(_, alternate)| alternate) type="button"
+            title=move || i18n.t(K::Refresh) aria-label=move || i18n.t(K::Refresh) on:click=click>
+            <svg on:animationend=move |_| turn.set(None)
+                style:animation-delay=move || turn.get().map(|(ms, _)| format!("-{ms:.0}ms"))
+                aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
                 <path d="M21 3v6h-6"></path>
             </svg>
@@ -669,6 +734,45 @@ pub fn RefreshButton(on_click: Callback<()>) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_clicked_arrow_turns_for_one_turn_only() {
+        assert_eq!(turn_elapsed(1000.0, 1000.0), Some(0.0));
+        assert_eq!(
+            turn_elapsed(1000.0, 1200.0),
+            Some(200.0),
+            "a rebuilt button resumes here"
+        );
+        assert_eq!(turn_elapsed(1000.0, 1000.0 + TURN_MS), None, "over");
+        assert_eq!(turn_elapsed(1000.0, 900.0), None, "the clock was set back");
+    }
+
+    #[test]
+    fn a_click_is_kept_with_its_page() {
+        let states = TableStates::default();
+        states.spin("/a", "history").click();
+        assert!(states.spin("/a", "history").resume().is_some());
+        states.spin("/b", "history");
+        assert!(
+            states.spin("/a", "history").resume().is_none(),
+            "leaving the page forgets it"
+        );
+    }
+
+    #[test]
+    fn each_rebuilt_button_takes_the_other_animation() {
+        let spin = Spin::default();
+        assert_eq!(spin.resume(), None, "nothing clicked");
+        spin.click();
+        let names: Vec<bool> = (0..3).filter_map(|_| spin.resume()).map(|(_, a)| a).collect();
+        assert_eq!(names, [true, false, true]);
+        spin.click();
+        assert_eq!(
+            spin.resume().map(|(_, a)| a),
+            Some(false),
+            "a second click changes nothing"
+        );
+    }
 
     #[test]
     fn a_server_sorted_header_cycles_like_a_client_one() {

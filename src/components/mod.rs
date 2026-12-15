@@ -13,6 +13,7 @@ pub mod hot;
 pub mod hot_icons;
 pub mod jobs;
 pub mod layout;
+pub mod lb_diagram;
 pub mod leave;
 pub mod member_rows;
 pub mod mistica_icons;

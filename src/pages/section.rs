@@ -47,7 +47,7 @@ fn panel_icon(href: &str) -> &'static [&'static str] {
         "/project/trunks" | "/admin/trunks" => ic::FILES_DIGITAL,
         "/project/firewall" => ic::FIREWALL,
         "/project/qos" => ic::TACHOMETER,
-        "/project/load_balancers" => ic::WORKFLOW,
+        "/project/load_balancers" => ic::INTRANET,
         "/project/key_manager/secrets" => ic::KEY,
         "/project/key_manager/containers" => ic::FOLDER_ENCRYPTED,
         "/project/key_manager/orders" => ic::CLIPBOARD,

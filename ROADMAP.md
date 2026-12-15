@@ -184,6 +184,8 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 169 | ✅ *Console* and *View Log* shortcuts in the instance actions menu | — | XS | — |
 | 170 | ✅ Instance *Log* tab: Mística's *Counter* for the number of lines | — | XS | — |
 | 171 | ✅ *Launch Instance*: see each security group's rules in the *Security Groups* step | — | S | — |
+| 172 | ✅ Refresh button: a short animation on click | — | XS | — |
+| 173 | ✅ *Create Load Balancer*: a diagram of what is being built | — | M | — |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -222,7 +224,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
 150, 151, 155, 79, 158, 159, 157, 156, 160, 161, 162,
-163, 154, 165, 166, 164, 168, 169, 170, 171**.
+163, 154, 165, 166, 164, 168, 169, 170, 171, 172, 173**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -11081,6 +11083,86 @@ range and remote (an address range, or another group by name).
 
 **Open question.** One line per rule, as on the instance page, or Horizon's small table with a
 column per attribute. Start with the lines unless the user prefers the table.
+
+## 172. Refresh button: a short animation on click
+
+> ✅ **Done.** One turn of the arrow (.5s), none under reduced motion. The click's time is kept in
+> `TableState` (`Spin`, `components/table.rs`) so a rebuilt button finishes the turn. Leptos reuses
+> the button's element on a refetch, so each rebuild takes the other of two identical animations,
+> which restarts it at the time already gone (a negative delay alone made the arrow jump ahead).
+> A second click during a turn lets it run on. `js-sys` added for the clock. Checked in the browser
+> on *Key Pairs* and an alarm's *History* table (progress continuous, over at about 500 ms) and
+> with reduced motion (no animation); the empty *History* note's button was not seen live.
+
+**Goal.** Clicking a table's refresh button gives no sign that anything happened: when the list
+comes back unchanged, the page looks the same, so people click again. Turn the button's arrow
+once on click, so the click is seen to have been taken. Moonlight's own feature (*Refresh button
+per table* under *Beyond Horizon* in `FEATURES.md`).
+
+**Implementation.** Front end only; no new request, no write, no new text.
+
+- `RefreshButton` (`components/table.rs`) is the only refresh button: every `DataTable` with
+  `on_refresh` draws it, and so does the empty *History* tab of an alarm (`pages/alarms.rs`).
+  Change it there; spin its `svg` with a keyframe in `style/main.css`.
+- The catch: a refetch rebuilds the table (the `Transition` closures call `render(data.get(), …)`),
+  so the button clicked is replaced by a new one when the answer arrives, and a fast answer would
+  cut a plain CSS animation short. Keep the click's time outside the table, as `TableStates` does
+  for filter and sort, and let the new button finish the turn (e.g. a negative `animation-delay`
+  for the time already gone). The alarm tab has its own rebuild to cover.
+- The pages that refresh on a timer (`*ing` volumes, stacks in progress) must not spin it: only
+  a click does.
+- Motion follows the tokens on `:root`: short, no bounce, and nothing under
+  `prefers-reduced-motion`.
+- Check in the browser: a fast list and a slow one, a second click during the turn, the alarm
+  *History* tab, and reduced motion.
+
+**Open question.** One turn (start with this), or spinning until the new data arrives, which also
+shows how long the read takes but needs a loading signal passed to the button from every page.
+
+## 173. *Create Load Balancer*: a diagram of what is being built
+
+> ✅ **Done.** Chosen by the user on the mockup: the diagram over the step, folded by default behind
+> *Diagram*, a box click goes to its step, no heading, and every field and control of the wizard
+> left as it was. `components/lb_diagram.rs` (pure `diagram()` and `LbDiagram`), drawn between the
+> stepper and the step pane when `Dialog::lb_diagram` is set (not a `Step::figure`, which scrolls
+> with the fields). Flavor, zone, connection limit, advanced options, persistence and TLS to
+> members show in their boxes. Unfolded, the fields give way; below 760px or 640px of height the
+> strip shrinks and scrolls too. Checked in the browser (nothing submitted) in both languages,
+> light and dark, at 1502, 800 and 390px wide.
+>
+> **Look** (2026-12-14, option A of `new-branding/mockup/lb-diagram-look.html`, chosen by the
+> user): each box is a card with a Mística icon on a tinted tile (globe, intranet, network port,
+> managed LAN, computer, shield; *intranet* is the *Load Balancers* section card's too). Colour
+> means state: accent for the traffic path, `--ok` for the monitor, `--danger-ink` for a value
+> still to choose, grey dashes for a part empty or not created. The arrows' dashes move, except
+> with reduced motion. Box lines wrap to two before the ellipsis; between 761 and 960px the tiles
+> are hidden. Browser-checked (nothing submitted): 1502px dark, 390px, then 900px and 1280px light
+> in Spanish, with a pool switched off.
+
+**Goal.** The wizard's five steps (*Load Balancer*, *Listener*, *Pool*, *Members*, *Health
+Monitor*) ask for objects whose relation is not obvious to someone who has not built one. A
+diagram in the wizard shows how traffic goes from the VIP through the listener and the pool to the
+members, with the monitor checking them, and fills in with what has been chosen. Horizon has no
+such diagram: it goes under *Beyond Horizon* in `FEATURES.md` when it ships.
+
+**Implementation.** Front end only; steps, rules and the request sent do not change.
+
+- First a clickable mockup, `new-branding/mockup/lb-diagram.html` (git-ignored), to decide the
+  placement and what each box says. Build only once the user has approved it.
+- The wizard is `create_load_balancer_dialog` (`components/ops/octavia.rs`). A step's diagram is
+  `Step::figure` and the `Figure` enum (`components/dialog.rs`), used so far by *Create Firewall
+  Group* (`components/flow.rs`).
+- `FirewallFlow` is static. This one reads the form's values (`values`, `choices`), so the figure
+  needs them passed in where the wizard pane renders it. A side panel also needs its own place in
+  the wizard's layout (`style/main.css`), and a place on narrow screens.
+- Parts switched off (*Create …*) show as not created, as the steps they close do.
+- Every label in `src/i18n.rs`, in both languages; an `aria-label` or a text reading of the
+  diagram; light and dark; a 390px phone with no sideways overflow.
+- The `when` rules that hide the diagram's parts get tests; the built action's tests must not
+  change.
+
+**Open questions.** Placement (over the step's fields, or beside them), and whether clicking a box
+goes to its step.
 
 ## Also pending (from the PoC)
 
