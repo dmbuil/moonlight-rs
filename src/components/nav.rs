@@ -253,6 +253,8 @@ pub const ADMIN_NAV: &[Group] = &[
                 Requires::Service("image"),
             ),
             p(K::SystemInformation, "/admin/info"),
+            needs(K::StuckResources, "/admin/stuck", Requires::Service("compute")),
+            needs(K::UnusedResources, "/admin/unused", Requires::Service("network")),
         ],
         requires: crate::model::needs::ADMIN,
     },
@@ -671,7 +673,7 @@ mod tests {
             Some((K::System, K::SystemInformation))
         );
         let admin = Capabilities {
-            services: vec!["compute".into(), "image".into()],
+            services: vec!["compute".into(), "image".into(), "network".into()],
             ..with(&["admin"])
         };
         let system = ADMIN_NAV.iter().find(|g| g.label == K::System).unwrap();
@@ -682,8 +684,14 @@ mod tests {
                 .iter()
                 .map(|p| p.label)
                 .collect::<Vec<_>>(),
-            [K::QuotaDefaults, K::MetadataDefinitions, K::SystemInformation],
-            "Horizon's System group"
+            [
+                K::QuotaDefaults,
+                K::MetadataDefinitions,
+                K::SystemInformation,
+                K::StuckResources,
+                K::UnusedResources
+            ],
+            "Horizon's System group, then Moonlight's own"
         );
         let no_glance = Capabilities {
             services: vec!["compute".into()],

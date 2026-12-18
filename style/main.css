@@ -469,6 +469,57 @@ details.raw-schema summary { cursor: pointer; color: var(--accent); margin-botto
   border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--ink-2);
   font-size: 18px; line-height: 24px; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer;
 }
+/* Roadmap 175: the Admin search as an expandable bubble: a magnifier that grows into a pill. */
+.admin-search { position: relative; display: flex; align-items: center; width: 40px; height: 40px; border-radius: 20px;
+  overflow: hidden; background: transparent; color: var(--ink); box-shadow: 0 0 0 0 transparent;
+  transition: width .32s cubic-bezier(.3, .7, .2, 1), background-color .2s, box-shadow .25s; }
+.admin-search.hidden, .admin-search .sf-clear.hidden { display: none; }
+.admin-search.open { width: 300px; background: var(--bg); box-shadow: 0 2px 10px rgba(0, 5, 34, .25); }
+.admin-search.open:focus-within { box-shadow: 0 0 0 3px var(--focus-ring), 0 2px 10px rgba(0, 5, 34, .25); }
+.admin-search .sf-toggle { position: absolute; left: 0; top: 0; z-index: 1; display: grid; place-items: center; width: 40px; height: 40px;
+  padding: 0; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; transition: color .2s, background-color .2s; }
+.admin-search .sf-toggle:hover { background: rgba(255, 255, 255, .16); }
+.admin-search.open .sf-toggle { color: var(--ink-2); cursor: text; }
+.admin-search.open .sf-toggle:hover { background: transparent; }
+.admin-search input {
+  width: 100%; height: 100%; padding: 0 40px 0 44px; border: 0; background: transparent; color: var(--ink);
+  font: inherit; outline: 0; box-shadow: none; border-radius: 20px; opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+.admin-search.open input { opacity: 1; pointer-events: auto; transition: opacity .2s .12s; }
+.admin-search input::placeholder { color: var(--ink-2); }
+.admin-search input::-webkit-search-cancel-button { display: none; }
+.admin-search .sf-clear {
+  position: absolute; right: 6px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.admin-search .sf-clear:hover { background: var(--hover); }
+.admin-search-slot { display: contents; }
+.admin-search-slot.hidden { display: none; }
+@media (min-width: 721px) and (max-width: 960px) { .admin-search.open { width: 220px; } }
+/* Phones: the slot keeps the magnifier's place in the bar; opened, the bubble covers the whole bar
+   (`--sx` is the slot's distance from the screen's left edge, set when it opens). */
+@media (max-width: 720px) {
+  .admin-search-slot { display: block; position: relative; flex: none; width: 40px; height: 40px; }
+  .admin-search-slot.hidden { display: none; }
+  .admin-search { position: absolute; top: 0; left: 0; z-index: 30;
+    transition: width .32s cubic-bezier(.3, .7, .2, 1), left .32s cubic-bezier(.3, .7, .2, 1), background-color .2s, box-shadow .25s; }
+  .admin-search.open { width: calc(100vw - 8px); left: calc(4px - var(--sx, 0px)); }
+  .admin-search input { font-size: 16px; }
+}
+/* Roadmap 177: the threshold choices of Stuck Resources. */
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; color: var(--off); }
+.chip-choice {
+  min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 16px;
+  background: transparent; color: var(--ink); font: inherit; cursor: pointer;
+}
+.chip-choice:hover { background: var(--side-hover); }
+.chip-choice.active { border-color: var(--accent); color: var(--accent); font-weight: 500; }
+/* Roadmap 174: how many unhealthy services a tab lists. A number, not colour alone. */
+.tab-count {
+  display: inline-block; min-width: 20px; margin-left: 8px; padding: 0 6px; border-radius: 10px;
+  background: var(--danger-ink); color: #fff; font-size: 13px; line-height: 20px; font-weight: 700;
+  text-align: center; vertical-align: 2px;
+}
 .tabs button:hover, .tabs a:hover { color: var(--ink); background: var(--side-hover); text-decoration: none; }
 .tabs button.active, .tabs a.active { position: relative; color: var(--ink); }
 /* The selected tab's line slides over from the previous one (`slide_tab_line`), 0.3s as Mística's. */
@@ -1800,3 +1851,5 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 /* A note standing in for an empty table, with the table's refresh button beside it (alarm History). */
 .empty-refresh { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .empty-refresh p { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .admin-search, .admin-search input { transition: none; } }
+.hint .az-pill { margin-right: 6px; }

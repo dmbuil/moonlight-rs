@@ -17,6 +17,7 @@ pub fn host_services(raw: &[Value]) -> Vec<HostService> {
             up: s(v, "state").is_some_and(|x| x.eq_ignore_ascii_case("up")),
             updated_at: s(v, "updated_at").as_deref().and_then(utc_rfc3339),
             disabled_reason: s_ne(v, "disabled_reason"),
+            forced_down: v.get("forced_down").and_then(Value::as_bool).unwrap_or(false),
         })
         .collect();
     out.sort_by(|a, b| (&a.binary, &a.host).cmp(&(&b.binary, &b.host)));
@@ -188,10 +189,254 @@ pub fn owned<T>(
                     .unwrap_or_else(|| "-".into()),
                 host: host_key.and_then(|k| v.and_then(|v| s_ne(v, k))),
                 project_id,
+                updated: v
+                    .and_then(|v| s_ne(v, "updated").or_else(|| s_ne(v, "updated_at")))
+                    .as_deref()
+                    .and_then(utc_rfc3339),
                 row,
             }
         })
         .collect()
+}
+
+/// How many instances needing `need` (resource class and amount, one instance) fit, from a
+/// Placement `allocation_candidates` answer: for each host in an allocation request, the least over
+/// the classes it has of `(capacity - used) / amount` in its `provider_summaries` (capacity already
+/// has Placement's reserved amount and allocation ratio in it), summed. Returns `(instances,
+/// hosts)`. A class held by another provider (shared disk) is not counted.
+pub fn capacity_fits(body: &Value, need: &[(&str, i64)]) -> (i64, i64) {
+    let summaries = body.get("provider_summaries");
+    let mut hosts: HashSet<&str> = HashSet::new();
+    for request in body
+        .get("allocation_requests")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        for (rp, alloc) in request
+            .get("allocations")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            if alloc.pointer("/resources/VCPU").is_some() {
+                hosts.insert(rp);
+            }
+        }
+    }
+    let (mut total, mut taking) = (0, 0);
+    for rp in hosts {
+        let resources = summaries.and_then(|s| s.get(rp)).and_then(|p| p.get("resources"));
+        let fit = need
+            .iter()
+            .filter(|(_, amount)| *amount > 0)
+            .filter_map(|(class, amount)| {
+                let r = resources?.get(*class)?;
+                let free = r.get("capacity")?.as_i64()? - r.get("used")?.as_i64()?;
+                Some(free.max(0) / amount)
+            })
+            .min()
+            .unwrap_or(0);
+        total += fit;
+        taking += i64::from(fit > 0);
+    }
+    (total, taking)
+}
+
+/// The shape of every *Unused Resources* row: `owner_key` names where the API keeps the project.
+fn unused_row(v: &Value, owner_key: &str, detail: String, names: &HashMap<String, String>) -> Option<UnusedRow> {
+    let id = s_ne(v, "id")?;
+    let owner = s_ne(v, owner_key).or_else(|| s_ne(v, "project_id"));
+    Some(UnusedRow {
+        name: s_ne(v, "name").unwrap_or_else(|| id.clone()),
+        project: owner.map_or_else(|| "-".into(), |p| names.get(&p).cloned().unwrap_or(p)),
+        detail,
+        updated: s_ne(v, "updated_at")
+            .or_else(|| s_ne(v, "updated"))
+            .as_deref()
+            .and_then(utc_rfc3339),
+        id,
+    })
+}
+
+/// Volumes `available` with no attachment: nothing reads or writes them. A deliberate spare looks
+/// the same, which is why the page only suggests.
+pub fn unused_volumes(volumes: &[Value], names: &HashMap<String, String>) -> Vec<UnusedRow> {
+    let none = |v: &Value| v.get("attachments").and_then(Value::as_array).is_none_or(Vec::is_empty);
+    volumes
+        .iter()
+        .filter(|v| s_ne(v, "status").as_deref() == Some("available") && none(v))
+        .filter_map(|v| {
+            let detail = i(v, "size").map_or_else(String::new, |gb| format!("{gb} GB"));
+            unused_row(v, "os-vol-tenant-attr:tenant_id", detail, names)
+        })
+        .collect()
+}
+
+/// Floating IPs allocated to a project but attached to no port.
+pub fn unused_floating_ips(ips: &[Value], names: &HashMap<String, String>) -> Vec<UnusedRow> {
+    ips.iter()
+        .filter(|v| s_ne(v, "port_id").is_none())
+        .filter_map(|v| {
+            let detail = s_ne(v, "floating_ip_address").unwrap_or_default();
+            unused_row(v, "tenant_id", detail, names)
+        })
+        .collect()
+}
+
+/// Ports `DOWN` that belong to no device: what is left when an instance is deleted by hand, or a
+/// failed boot. A port with an owner (a router interface, a DHCP port) is never listed.
+pub fn unused_ports(ports: &[Value], names: &HashMap<String, String>) -> Vec<UnusedRow> {
+    ports
+        .iter()
+        .filter(|v| {
+            s_ne(v, "status").as_deref() == Some("DOWN")
+                && s_ne(v, "device_id").is_none()
+                && s_ne(v, "device_owner").is_none()
+        })
+        .filter_map(|v| {
+            let ips: Vec<String> = v
+                .get("fixed_ips")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(|ip| s_ne(ip, "ip_address")).collect())
+                .unwrap_or_default();
+            unused_row(v, "tenant_id", ips.join(", "), names)
+        })
+        .collect()
+}
+
+/// Snapshots whose volume is not among `volume_ids` any more (every volume of every project).
+pub fn unused_snapshots(
+    snapshots: &[Value],
+    volume_ids: &HashSet<String>,
+    names: &HashMap<String, String>,
+) -> Vec<UnusedRow> {
+    snapshots
+        .iter()
+        .filter(|v| s_ne(v, "volume_id").is_some_and(|id| !volume_ids.contains(&id)))
+        .filter_map(|v| {
+            let detail = i(v, "size").map_or_else(String::new, |gb| format!("{gb} GB"));
+            unused_row(v, "os-extended-snapshot-attributes:project_id", detail, names)
+        })
+        .collect()
+}
+
+/// Security groups no port uses and no other group's rule names as its remote group; each
+/// project's `default` is never listed (Neutron recreates it, and new instances get it).
+pub fn unused_security_groups(groups: &[Value], ports: &[Value], names: &HashMap<String, String>) -> Vec<UnusedRow> {
+    let mut used: HashSet<String> = ports
+        .iter()
+        .flat_map(|p| p.get("security_groups").and_then(Value::as_array).into_iter().flatten())
+        .filter_map(|g| g.as_str().map(str::to_string))
+        .collect();
+    for g in groups {
+        let own = s_ne(g, "id");
+        for r in g
+            .get("security_group_rules")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(remote) = s_ne(r, "remote_group_id").filter(|r| Some(r) != own.as_ref()) {
+                used.insert(remote);
+            }
+        }
+    }
+    groups
+        .iter()
+        .filter(|g| s_ne(g, "name").as_deref() != Some("default"))
+        .filter(|g| s_ne(g, "id").is_some_and(|id| !used.contains(&id)))
+        .filter_map(|g| {
+            let rules = g
+                .get("security_group_rules")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len);
+            unused_row(g, "tenant_id", format!("{rules} rules"), names)
+        })
+        .collect()
+}
+
+/// Networks with no port at all (a DHCP-enabled one has at least its DHCP port). External and
+/// shared networks are other projects' to use, so they are never listed.
+pub fn unused_networks(networks: &[Value], ports: &[Value], names: &HashMap<String, String>) -> Vec<UnusedRow> {
+    let used: HashSet<String> = ports.iter().filter_map(|p| s_ne(p, "network_id")).collect();
+    let yes = |v: &Value, k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
+    networks
+        .iter()
+        .filter(|n| !yes(n, "router:external") && !yes(n, "shared"))
+        .filter(|n| s_ne(n, "id").is_some_and(|id| !used.contains(&id)))
+        .filter_map(|n| {
+            let subnets = n.get("subnets").and_then(Value::as_array).map_or(0, Vec::len);
+            unused_row(n, "tenant_id", format!("{subnets} subnets"), names)
+        })
+        .collect()
+}
+
+/// One raw API row of `kind` → a search hit: its owner named through `names`, and what tells it
+/// from others. `None` without an ID.
+pub fn search_hit(kind: SearchKind, v: &Value, names: &HashMap<String, String>) -> Option<SearchHit> {
+    let id = s_ne(v, "id")?;
+    let (owner, detail, path) = match kind {
+        SearchKind::Instance => (s_ne(v, "tenant_id"), s_ne(v, "status"), "instances"),
+        SearchKind::Volume => (
+            s_ne(v, "os-vol-tenant-attr:tenant_id"),
+            s_ne(v, "status").map(|st| match i(v, "size") {
+                Some(gb) => format!("{st}, {gb} GB"),
+                None => st,
+            }),
+            "volumes",
+        ),
+        SearchKind::Snapshot => (
+            s_ne(v, "os-extended-snapshot-attributes:project_id"),
+            s_ne(v, "status"),
+            "snapshots",
+        ),
+        SearchKind::Image => (s_ne(v, "owner"), s_ne(v, "status"), "images"),
+        SearchKind::Network => (
+            s_ne(v, "project_id").or_else(|| s_ne(v, "tenant_id")),
+            s_ne(v, "status"),
+            "networks",
+        ),
+        SearchKind::Router => (
+            s_ne(v, "project_id").or_else(|| s_ne(v, "tenant_id")),
+            s_ne(v, "status"),
+            "routers",
+        ),
+        SearchKind::Port => {
+            let ips: Vec<String> = arr(v, "fixed_ips")
+                .iter()
+                .filter_map(|f| s_ne(f, "ip_address"))
+                .collect();
+            let mac = s_ne(v, "mac_address").unwrap_or_default();
+            (
+                s_ne(v, "project_id").or_else(|| s_ne(v, "tenant_id")),
+                Some(format!("{} {mac}", ips.join(", ")).trim().to_string()),
+                "networks/ports",
+            )
+        }
+        SearchKind::FloatingIp => (
+            s_ne(v, "project_id").or_else(|| s_ne(v, "tenant_id")),
+            Some(match s_ne(v, "fixed_ip_address") {
+                Some(fixed) => format!("-> {fixed}"),
+                None => "unassociated".into(),
+            }),
+            "floating_ips",
+        ),
+    };
+    let name = match kind {
+        SearchKind::FloatingIp => s_ne(v, "floating_ip_address").unwrap_or_else(|| id.clone()),
+        _ => name_or_id(v),
+    };
+    Some(SearchHit {
+        kind,
+        href: format!("/project/{path}/{id}"),
+        id,
+        name,
+        project: owner
+            .map(|p| names.get(&p).cloned().unwrap_or(p))
+            .unwrap_or_else(|| "-".into()),
+        detail: detail.unwrap_or_default(),
+    })
 }
 
 /// Sorted `(key, value)` pairs of a JSON object; non-string values as JSON.
@@ -542,6 +787,61 @@ pub fn network_dhcp_agents(hosting: &[Value], all: &[Value]) -> NetworkDhcpAgent
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_hits_name_the_owner_and_link_to_the_page() {
+        let names = HashMap::from([("p1".to_string(), "alpha".to_string())]);
+        let server = search_hit(
+            SearchKind::Instance,
+            &json!({"id": "s1", "name": "web", "tenant_id": "p1", "status": "ACTIVE"}),
+            &names,
+        )
+        .unwrap();
+        assert_eq!(
+            (server.href.as_str(), server.project.as_str(), server.detail.as_str()),
+            ("/project/instances/s1", "alpha", "ACTIVE")
+        );
+        let port = search_hit(
+            SearchKind::Port,
+            &json!({"id": "pt", "name": "", "project_id": "p9", "mac_address": "fa:16:3e:00:00:01",
+                "fixed_ips": [{"ip_address": "10.0.0.5"}, {"ip_address": "fd00::5"}]}),
+            &names,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                port.name.as_str(),
+                port.project.as_str(),
+                port.detail.as_str(),
+                port.href.as_str()
+            ),
+            (
+                "pt",
+                "p9",
+                "10.0.0.5, fd00::5 fa:16:3e:00:00:01",
+                "/project/networks/ports/pt"
+            ),
+            "an unnamed port shows its ID; an unknown owner shows its ID"
+        );
+        let fip = search_hit(
+            SearchKind::FloatingIp,
+            &json!({"id": "f1", "floating_ip_address": "203.0.113.4", "fixed_ip_address": null}),
+            &names,
+        )
+        .unwrap();
+        assert_eq!(
+            (fip.name.as_str(), fip.project.as_str(), fip.detail.as_str()),
+            ("203.0.113.4", "-", "unassociated")
+        );
+        let vol = search_hit(
+            SearchKind::Volume,
+            &json!({"id": "v1", "status": "in-use", "size": 20, "os-vol-tenant-attr:tenant_id": "p1"}),
+            &names,
+        )
+        .unwrap();
+        assert_eq!((vol.detail.as_str(), vol.project.as_str()), ("in-use, 20 GB", "alpha"));
+        assert!(search_hit(SearchKind::Image, &json!({"name": "no id"}), &names).is_none());
+    }
     use serde_json::json;
 
     #[test]
@@ -578,7 +878,7 @@ mod tests {
     fn os_services_map_status_state_and_zone() {
         let raw = vec![
             json!({"id": 3, "binary": "nova-scheduler", "host": "s-0", "zone": "internal", "status": "enabled", "state": "up", "updated_at": "2026-10-30T10:00:00.000000", "disabled_reason": null}),
-            json!({"id": 1, "binary": "nova-compute", "host": "c-1", "zone": "nova", "status": "disabled", "state": "down", "updated_at": null, "disabled_reason": "maintenance"}),
+            json!({"id": 1, "binary": "nova-compute", "host": "c-1", "zone": "nova", "status": "disabled", "state": "down", "updated_at": null, "disabled_reason": "maintenance", "forced_down": true}),
             json!({"id": 2, "binary": "nova-compute", "host": "c-0", "zone": "", "status": "enabled", "state": "up"}),
         ];
         let out = host_services(&raw);
@@ -590,6 +890,11 @@ mod tests {
         assert_eq!(
             (out[1].enabled, out[1].up, out[1].disabled_reason.as_deref()),
             (false, false, Some("maintenance"))
+        );
+        assert_eq!(
+            (out[0].forced_down, out[1].forced_down),
+            (false, true),
+            "Nova's forced_down"
         );
         assert_eq!(out[0].zone, None, "empty zone");
         assert_eq!(out[1].updated_at, None, "never reported");
@@ -1025,5 +1330,137 @@ mod tests {
             metadef_namespace_detail(&json!({"properties": {}})).is_none(),
             "no namespace"
         );
+    }
+    fn ids(rows: &[UnusedRow]) -> Vec<&str> {
+        rows.iter().map(|r| r.id.as_str()).collect()
+    }
+
+    #[test]
+    fn unused_volumes_are_available_ones_with_no_attachment() {
+        let names = HashMap::from([("p1".to_string(), "web".to_string())]);
+        let rows = unused_volumes(
+            &[
+                json!({"id": "a", "name": "spare", "status": "available", "size": 20, "attachments": [],
+                       "os-vol-tenant-attr:tenant_id": "p1", "updated_at": "2026-11-01T10:00:00.000000"}),
+                json!({"id": "b", "status": "available", "attachments": [{"server_id": "s"}]}),
+                json!({"id": "c", "status": "in-use", "attachments": []}),
+                json!({"id": "d", "status": "error", "attachments": []}),
+            ],
+            &names,
+        );
+        assert_eq!(ids(&rows), ["a"], "attached, in use and failed volumes are not listed");
+        assert_eq!((rows[0].project.as_str(), rows[0].detail.as_str()), ("web", "20 GB"));
+        assert_eq!(rows[0].updated.as_deref(), Some("2026-11-01T10:00:00Z"));
+    }
+
+    #[test]
+    fn unused_floating_ips_have_no_port() {
+        let rows = unused_floating_ips(
+            &[
+                json!({"id": "a", "floating_ip_address": "203.0.113.5", "port_id": null, "tenant_id": "p1"}),
+                json!({"id": "b", "floating_ip_address": "203.0.113.6", "port_id": "x"}),
+                json!({"id": "c", "floating_ip_address": "203.0.113.7", "port_id": ""}),
+            ],
+            &HashMap::new(),
+        );
+        assert_eq!(ids(&rows), ["a", "c"]);
+        assert_eq!(
+            (rows[0].name.as_str(), rows[0].project.as_str()),
+            ("a", "p1"),
+            "no name: the ID; no project name: its ID"
+        );
+        assert_eq!(rows[0].detail, "203.0.113.5");
+    }
+
+    #[test]
+    fn unused_ports_are_down_with_no_device_or_owner() {
+        let rows = unused_ports(
+            &[
+                json!({"id": "a", "status": "DOWN", "device_id": "", "device_owner": "", "fixed_ips": [{"ip_address": "10.0.0.4"}]}),
+                json!({"id": "b", "status": "DOWN", "device_id": "s1", "device_owner": "compute:nova"}),
+                json!({"id": "c", "status": "ACTIVE", "device_id": "", "device_owner": ""}),
+                json!({"id": "d", "status": "DOWN", "device_id": "", "device_owner": "network:router_interface"}),
+            ],
+            &HashMap::new(),
+        );
+        assert_eq!(
+            ids(&rows),
+            ["a"],
+            "a router interface or an instance's port is never unused"
+        );
+        assert_eq!(rows[0].detail, "10.0.0.4");
+    }
+
+    #[test]
+    fn unused_snapshots_lost_their_volume() {
+        let volumes = HashSet::from(["v1".to_string()]);
+        let rows = unused_snapshots(
+            &[
+                json!({"id": "a", "volume_id": "v1"}),
+                json!({"id": "b", "volume_id": "gone", "size": 5}),
+            ],
+            &volumes,
+            &HashMap::new(),
+        );
+        assert_eq!(ids(&rows), ["b"]);
+    }
+
+    #[test]
+    fn unused_security_groups_are_on_no_port_and_named_by_no_rule() {
+        let groups = [
+            json!({"id": "g-default", "name": "default", "security_group_rules": []}),
+            json!({"id": "g-port", "name": "web", "security_group_rules": []}),
+            json!({"id": "g-remote", "name": "db", "security_group_rules": []}),
+            json!({"id": "g-self", "name": "self", "security_group_rules": [{"remote_group_id": "g-self"}]}),
+            json!({"id": "g-free", "name": "old", "security_group_rules": [{}, {}]}),
+            json!({"id": "g-user", "name": "app", "security_group_rules": [{"remote_group_id": "g-remote"}]}),
+        ];
+        let ports = [json!({"id": "p", "security_groups": ["g-port", "g-user"]})];
+        let rows = unused_security_groups(&groups, &ports, &HashMap::new());
+        assert_eq!(
+            ids(&rows),
+            ["g-self", "g-free"],
+            "default, on a port, and named as another group's remote are kept; a rule naming itself does not use it"
+        );
+        assert_eq!(rows[1].detail, "2 rules");
+    }
+
+    #[test]
+    fn unused_networks_have_no_port_and_are_not_shared_or_external() {
+        let networks = [
+            json!({"id": "n-used", "name": "a", "subnets": ["s"]}),
+            json!({"id": "n-free", "name": "b", "subnets": ["s", "t"]}),
+            json!({"id": "n-ext", "name": "ext", "router:external": true}),
+            json!({"id": "n-shared", "name": "sh", "shared": true}),
+        ];
+        let ports = [json!({"id": "p", "network_id": "n-used"})];
+        let rows = unused_networks(&networks, &ports, &HashMap::new());
+        assert_eq!(ids(&rows), ["n-free"]);
+        assert_eq!(rows[0].detail, "2 subnets");
+    }
+
+    #[test]
+    fn capacity_sums_what_each_host_still_holds() {
+        let body = json!({
+            "allocation_requests": [
+                {"allocations": {"h1": {"resources": {"VCPU": 4, "MEMORY_MB": 8192}}}},
+                {"allocations": {"h2": {"resources": {"VCPU": 4, "MEMORY_MB": 8192}}}}
+            ],
+            "provider_summaries": {
+                "h1": {"resources": {
+                    "VCPU": {"capacity": 64, "used": 8},
+                    "MEMORY_MB": {"capacity": 65536, "used": 16384},
+                    "DISK_GB": {"capacity": 1000, "used": 0}}},
+                "h2": {"resources": {
+                    "VCPU": {"capacity": 16, "used": 4},
+                    "MEMORY_MB": {"capacity": 262144, "used": 0},
+                    "DISK_GB": {"capacity": 1000, "used": 990}}}
+            }
+        });
+        let need = [("VCPU", 4), ("MEMORY_MB", 8192)];
+        // h1: min(56/4 = 14, 49152/8192 = 6) = 6; h2: min(12/4 = 3, 32) = 3. The full disk of h2 is
+        // in the answer but not asked for, so it limits nothing.
+        assert_eq!(capacity_fits(&body, &need), (6 + 3, 2));
+        assert_eq!(capacity_fits(&json!({}), &need), (0, 0), "an empty answer fits nothing");
     }
 }

@@ -348,7 +348,9 @@ pub fn compute_service_items(lang: Lang, s: &HostService) -> Vec<MenuItem> {
             items.push(evacuate_host_item(lang, &s.host));
         }
         if !s.enabled {
-            items.push(migrate_host_item(lang, &s.host));
+            items.push(migrate_host_item(lang, &s.host, None));
+        } else if !s.id.is_empty() && needs::SERVICE_TOGGLE.met(&caps()) {
+            items.push(migrate_host_item(lang, &s.host, Some(&s.id)));
         }
     }
     items
@@ -426,12 +428,22 @@ fn evacuate_host_item(lang: Lang, host: &str) -> MenuItem {
 
 /// *Migrate Host*: empty a disabled host, live (compute 2.30) or cold. In a live migration the
 /// instances that are stopped are migrated cold, as Nova only live-migrates running ones.
-fn migrate_host_item(lang: Lang, host: &str) -> MenuItem {
+///
+/// With `drain` (the host's `nova-compute` service ID, compute 2.53) it is *Drain Host* for an
+/// enabled host: the same dialog plus a required reason, and the batch starts by disabling the
+/// service, so the scheduler stops placing instances there before the first one moves.
+fn migrate_host_item(lang: Lang, host: &str, drain: Option<&str>) -> MenuItem {
     let host = host.to_string();
-    MenuItem::danger(t(lang, K::MigrateHost), move || {
+    let drain = drain.map(str::to_string);
+    let title = if drain.is_some() { K::DrainHost } else { K::MigrateHost };
+    MenuItem::danger(t(lang, title), move || {
         let caps = caps();
         let (live_ok, cold_host) = (needs::LIVE_MIGRATE.met(&caps), needs::MIGRATE_HOST.met(&caps));
-        let mut fields = vec![host_instances_field(lang, &host)];
+        let mut fields = Vec::new();
+        if drain.is_some() {
+            fields.push(Field::text("reason", t(lang, K::DisableReason)).required());
+        }
+        fields.push(host_instances_field(lang, &host));
         if live_ok {
             let types = options(&[("live", K::LiveMigration), ("cold", K::ColdMigration)], lang);
             fields.push(
@@ -461,7 +473,9 @@ fn migrate_host_item(lang: Lang, host: &str) -> MenuItem {
         if !cold_host && !live_ok {
             fields.retain(|f| f.name != "host");
         }
-        let mut d = host_dialog(lang, K::MigrateHost, &host, fields, move |v| {
+        let drain_id = drain.clone();
+        let host_name = host.clone();
+        let mut d = host_dialog(lang, title, &host, fields, move |v| {
             let live = v.get("type") == "live";
             let target = v.opt("host");
             let block_migration = match v.get("block").as_str() {
@@ -469,10 +483,24 @@ fn migrate_host_item(lang: Lang, host: &str) -> MenuItem {
                 "false" => Some(false),
                 _ => None,
             };
+            let reason = match &drain_id {
+                Some(_) => Some(req(v, "reason", K::DisableReason, lang)?),
+                None => None,
+            };
+            let disable = drain_id.clone().map(|id| {
+                (
+                    host_name.clone(),
+                    OsAction::ComputeServiceSet {
+                        id,
+                        enabled: false,
+                        reason,
+                    },
+                )
+            });
             Ok(OsAction::Batch(
-                picked_instances(v, lang)?
+                disable
                     .into_iter()
-                    .map(|(id, status, name)| {
+                    .chain(picked_instances(v, lang)?.into_iter().map(|(id, status, name)| {
                         let action = if live && status != "SHUTOFF" {
                             OsAction::ServerLiveMigrate {
                                 id,
@@ -486,11 +514,21 @@ fn migrate_host_item(lang: Lang, host: &str) -> MenuItem {
                             }
                         };
                         (name, action)
-                    })
+                    }))
                     .collect(),
             ))
         });
-        d.intro = vec![t(lang, K::MigrateHostIntro).into()];
+        d.intro = vec![
+            t(
+                lang,
+                if drain.is_some() {
+                    K::DrainHostIntro
+                } else {
+                    K::MigrateHostIntro
+                },
+            )
+            .into(),
+        ];
         d
     })
 }
@@ -753,6 +791,7 @@ mod tests {
             up,
             updated_at: None,
             disabled_reason: None,
+            forced_down: false,
         };
         let labels = |s: &HostService| {
             compute_service_items(Lang::EnUs, s)
@@ -760,9 +799,12 @@ mod tests {
                 .map(|i| i.label.clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(labels(&svc(true, true)), ["Disable Service"]);
+        assert_eq!(labels(&svc(true, true)), ["Disable Service", "Drain Host"]);
         assert_eq!(labels(&svc(false, true)), ["Enable Service", "Migrate Host"]);
-        assert_eq!(labels(&svc(true, false)), ["Disable Service", "Evacuate Host"]);
+        assert_eq!(
+            labels(&svc(true, false)),
+            ["Disable Service", "Evacuate Host", "Drain Host"]
+        );
         assert_eq!(
             labels(&svc(false, false)),
             ["Enable Service", "Evacuate Host", "Migrate Host"]
@@ -780,6 +822,7 @@ mod tests {
             up: false,
             updated_at: None,
             disabled_reason: None,
+            forced_down: false,
         };
         let items = compute_service_items(Lang::EnUs, &svc);
         let picked = "a/ACTIVE/web,b/SHUTOFF/db";
@@ -822,6 +865,83 @@ mod tests {
                     }
                 ),
             ])
+        );
+    }
+
+    #[test]
+    fn draining_a_host_disables_its_service_before_moving_the_instances() {
+        let svc = |enabled| HostService {
+            id: "u1".into(),
+            binary: "nova-compute".into(),
+            host: "c1".into(),
+            zone: None,
+            enabled,
+            up: true,
+            updated_at: None,
+            disabled_reason: None,
+            forced_down: false,
+        };
+        let labels = |s: &HostService| {
+            compute_service_items(Lang::EnUs, s)
+                .into_iter()
+                .map(|i| i.label)
+                .collect::<Vec<_>>()
+        };
+        assert!(
+            labels(&svc(true)).contains(&"Drain Host".to_string()),
+            "an enabled host"
+        );
+        assert!(
+            !labels(&svc(false)).contains(&"Drain Host".to_string()),
+            "a disabled one is migrated"
+        );
+
+        let items = compute_service_items(Lang::EnUs, &svc(true));
+        let d = item_dialog(&items, "Drain Host");
+        assert!(d.danger);
+        assert_eq!(d.selection, ["c1"]);
+        let reason = d.fields.iter().find(|f| f.name == "reason").unwrap();
+        assert!(reason.required, "the reason is as required as in Disable Service");
+        let picked = "a/ACTIVE/web,b/SHUTOFF/db";
+        assert!(
+            (d.build)(&vals(&[("instances", picked), ("type", "live")])).is_err(),
+            "no reason"
+        );
+        let action = (d.build)(&vals(&[
+            ("reason", "kernel update"),
+            ("instances", picked),
+            ("type", "live"),
+            ("block", "auto"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            action,
+            OsAction::Batch(vec![
+                (
+                    "c1".into(),
+                    OsAction::ComputeServiceSet {
+                        id: "u1".into(),
+                        enabled: false,
+                        reason: Some("kernel update".into()),
+                    }
+                ),
+                (
+                    "web".into(),
+                    OsAction::ServerLiveMigrate {
+                        id: "a".into(),
+                        host: None,
+                        block_migration: None,
+                    }
+                ),
+                (
+                    "db".into(),
+                    OsAction::ServerMigrate {
+                        id: "b".into(),
+                        host: None
+                    }
+                ),
+            ]),
+            "the service goes first, then one migration per instance"
         );
     }
 
@@ -1132,6 +1252,7 @@ mod tests {
             up: true,
             updated_at: None,
             disabled_reason: None,
+            forced_down: false,
         };
         assert_eq!(compute_service_items(Lang::EnUs, &svc)[0].label, "Disable Service");
         assert_eq!(

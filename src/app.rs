@@ -155,6 +155,9 @@ pub fn App() -> impl IntoView {
                         <Route path=path!("") view=AdminOverviewPage/>
                         <Route path=path!("section/:slug") view=SectionPage/>
                         <Route path=path!("hypervisors") view=HypervisorsPage/>
+                        <Route path=path!("stuck") view=StuckResourcesPage/>
+                        <Route path=path!("unused") view=UnusedResourcesPage/>
+                        <Route path=path!("search") view=AdminSearchPage/>
                         <Route path=path!("aggregates") view=AggregatesPage/>
                         <Route path=path!("instances") view=AdminInstancesPage/>
                         <Route path=path!("flavors") view=AdminFlavorsPage/>

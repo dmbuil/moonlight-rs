@@ -2588,6 +2588,96 @@ fn placement_get(path: impl Into<String>) -> super::actions::JsonRequest {
     r
 }
 
+/// Admin › Hypervisors' *Capacity* tab, when opened: for each flavor, how many more instances fit
+/// now. One Placement `allocation_candidates` GET per distinct `VCPU` / `MEMORY_MB`
+/// pair (disk is never asked) (flavors that differ only by name share it), [`FAN_OUT`] at a time; a triple Placement
+/// refuses leaves `-` for its flavors, and only if every one failed does the tab fail. GETs only.
+pub async fn admin_capacity(os: &AsyncOpenStack) -> R<Timed<Vec<CapacityRow>>> {
+    let t = Instant::now();
+    let h = (
+        http::HeaderName::from_static("openstack-api-version"),
+        http::HeaderValue::from_static(FLAVOR_MICROVERSION),
+    );
+    let raw = list_where!(
+        os,
+        openstack_sdk::api::compute::v2::flavor::list_detailed_20,
+        "flavors/detail?is_public=None",
+        |b| b.header(h.0, h.1).is_public("None")
+    )
+    .await?;
+    let flavors = mapping::flavor_rows(&raw);
+    let query = |need: &[(&'static str, i64)]| {
+        need.iter()
+            .map(|(class, n)| format!("{class}:{n}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let needs: Vec<Option<Vec<(&'static str, i64)>>> = flavors
+        .iter()
+        .map(|f| (f.vcpus > 0 && f.ram_mb > 0).then(|| flavor_need(f.vcpus, f.ram_mb)))
+        .collect();
+    let mut jobs: HashMap<String, Vec<(&'static str, i64)>> = HashMap::new();
+    for need in needs.iter().flatten() {
+        jobs.entry(query(need)).or_insert_with(|| need.clone());
+    }
+    let mut tasks = Bounded::new(FAN_OUT);
+    for (resources, need) in jobs {
+        let os = os.clone();
+        tasks
+            .spawn(async move {
+                // `limit` is Placement 1.16; at 1.14 the whole query is refused with a 400.
+                let mut req = placement_get("allocation_candidates")
+                    .param("resources", resources.clone())
+                    .param("limit", "1000");
+                if let Some(h) = req.headers.as_mut() {
+                    h.insert(
+                        http::HeaderName::from_static("openstack-api-version"),
+                        http::HeaderValue::from_static("placement 1.16"),
+                    );
+                }
+                let fits = get_json(&os, req, "GET allocation_candidates")
+                    .await
+                    .map(|body| mapping::capacity_fits(&body, &need));
+                (resources, fits)
+            })
+            .await;
+    }
+    let mut fits: HashMap<String, (i64, i64)> = HashMap::new();
+    let mut failure = None;
+    for (resources, r) in tasks.join_all().await {
+        match r {
+            Ok(f) => {
+                fits.insert(resources, f);
+            }
+            Err(e) => failure = Some(e),
+        }
+    }
+    if fits.is_empty()
+        && let Some(e) = failure
+    {
+        return Err(e);
+    }
+    let mut rows: Vec<CapacityRow> = flavors
+        .iter()
+        .zip(&needs)
+        .map(|(f, need)| {
+            let found = need.as_ref().and_then(|n| fits.get(&query(n)));
+            CapacityRow {
+                id: f.id.clone(),
+                name: f.name.clone(),
+                vcpus: f.vcpus,
+                ram_mb: f.ram_mb,
+                disk_gb: f.disk_gb + f.ephemeral_gb,
+                fits: found.map(|f| f.0),
+                hosts: found.map(|f| f.1),
+                estimate: specs_not_counted(&f.extra_specs),
+            }
+        })
+        .collect();
+    rows.sort_by_key(|r| (r.vcpus, r.ram_mb, r.disk_gb));
+    Ok(timed(t, rows))
+}
+
 /// Admin › Hypervisors' *Resource Provider* tab, when opened: Placement's
 /// providers with their inventories and usages. Raw GETs (the SDK's `placement`
 /// feature is off), at the endpoint's root, where Placement serves its API; two
@@ -3175,6 +3265,396 @@ pub async fn admin_instances_page(
             needs_filter: false,
         },
     ))
+}
+
+/// Admin › System › Stuck Resources: every server, volume and snapshot of every project in a
+/// transient or failed status ([`STUCK_SERVER_STATUSES`] and the like), one filtered GET per
+/// status, [`FAN_OUT`] at a time, each list failing on its own. The page keeps those older than
+/// its threshold.
+pub async fn admin_stuck(os: &AsyncOpenStack, volume_mv: Option<(u16, u16)>) -> R<Timed<Stuck>> {
+    let t = Instant::now();
+    let mut tasks = Bounded::new(FAN_OUT);
+    for (list, statuses) in [
+        (PagedList::Instances, STUCK_SERVER_STATUSES),
+        (PagedList::Volumes, STUCK_VOLUME_STATUSES),
+        (PagedList::Snapshots, STUCK_SNAPSHOT_STATUSES),
+    ] {
+        for status in statuses {
+            let os = os.clone();
+            let q = ListQuery {
+                field: Some("status".into()),
+                value: Some((*status).into()),
+                ..Default::default()
+            };
+            tasks
+                .spawn(async move { (list, page_raw(&os, list, None, &q, STUCK_LIMIT, volume_mv).await) })
+                .await;
+        }
+    }
+    let (results, names) = tokio::join!(tasks.join_all(), project_names(os, &[]));
+    let (mut sv, mut vo, mut sn) = (Ok(Vec::new()), Ok(Vec::new()), Ok(Vec::new()));
+    for (list, page) in results {
+        let all: &mut R<Vec<Value>> = match list {
+            PagedList::Instances => &mut sv,
+            PagedList::Volumes => &mut vo,
+            _ => &mut sn,
+        };
+        match (all.as_mut(), page) {
+            (Ok(all), Ok(p)) => all.extend(p.rows),
+            (Ok(_), Err(e)) => *all = Err(e),
+            _ => {}
+        }
+    }
+    let instances = match sv {
+        Ok(sv) => {
+            let im = images_by_ids(os, mapping::image_ids(&sv)).await;
+            Ok(mapping::owned(
+                mapping::instances_page(&sv, &soft(im)),
+                |i| &i.id,
+                &sv,
+                "tenant_id",
+                Some("OS-EXT-SRV-ATTR:host"),
+                &names,
+            ))
+        }
+        Err(e) => Err(e),
+    };
+    let volumes = vo.map(|vo| {
+        mapping::owned(
+            mapping::volumes_page(&vo, &[]),
+            |v| &v.id,
+            &vo,
+            "os-vol-tenant-attr:tenant_id",
+            Some("os-vol-host-attr:host"),
+            &names,
+        )
+    });
+    let snapshots = sn.map(|sn| {
+        mapping::owned(
+            mapping::snapshots_page(&sn, &[]),
+            |s| &s.id,
+            &sn,
+            "os-extended-snapshot-attributes:project_id",
+            None,
+            &names,
+        )
+    });
+    Ok(timed(
+        t,
+        Stuck {
+            instances: instances.into(),
+            volumes: volumes.into(),
+            snapshots: snapshots.into(),
+        },
+    ))
+}
+
+/// Rows per request, and requests per list, that [`admin_unused`] reads: past that a list is too
+/// long to judge whole, and says so instead of guessing.
+const UNUSED_PAGE: u32 = 1000;
+const UNUSED_PAGES: usize = 10;
+
+/// What [`all_rows`] and [`neutron_all`] answer when a list needs more than [`UNUSED_PAGES`] pages.
+fn too_many() -> AppError {
+    AppError::invalid(format!(
+        "more than {} rows: too many to tell what is unused",
+        UNUSED_PAGE as usize * UNUSED_PAGES
+    ))
+}
+
+/// Every row of a paged list of every project, [`UNUSED_PAGE`] a request, following the marker.
+async fn all_rows(
+    os: &AsyncOpenStack,
+    list: PagedList,
+    mut q: ListQuery,
+    volume_mv: Option<(u16, u16)>,
+) -> R<Vec<Value>> {
+    let mut out = Vec::new();
+    for _ in 0..UNUSED_PAGES {
+        let page = page_raw(os, list, None, &q, UNUSED_PAGE, volume_mv).await?;
+        out.extend(page.rows);
+        match page.next {
+            Some(marker) => q.marker = Some(marker),
+            None => return Ok(out),
+        }
+    }
+    Err(too_many())
+}
+
+/// Every row of a Neutron list (an admin sees every project's), `fields` only, following the
+/// marker. `fields` must keep `id`: it is the marker.
+async fn neutron_all(
+    os: &AsyncOpenStack,
+    path: &'static str,
+    key: &'static str,
+    fields: &[&'static str],
+) -> R<Vec<Value>> {
+    use super::actions::JsonRequest;
+    let mut marker: Option<String> = None;
+    let mut out = Vec::new();
+    for _ in 0..UNUSED_PAGES {
+        let mut req =
+            JsonRequest::get(openstack_sdk::types::ServiceType::Network, path).param("limit", UNUSED_PAGE.to_string());
+        for f in fields {
+            req = req.param("fields", *f);
+        }
+        if let Some(m) = &marker {
+            req = req.param("marker", m.clone());
+        }
+        let body = get_json(os, req, "GET Neutron list").await?;
+        let rows = body.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+        let last = rows
+            .last()
+            .and_then(|r| r.get("id"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let full = rows.len() >= UNUSED_PAGE as usize;
+        out.extend(rows);
+        match (full, last) {
+            (true, Some(last)) => marker = Some(last),
+            _ => return Ok(out),
+        }
+    }
+    Err(too_many())
+}
+
+/// Admin › System › Unused Resources: the candidates of every kind, whatever their idle time (the
+/// page filters by it), from whole reads of each project's lists: volumes `available`, floating
+/// IPs, ports (once, for the ports, security groups and networks rules), snapshots against every
+/// volume's ID, security groups and networks. Each list fails on its own. GETs only.
+pub async fn admin_unused(os: &AsyncOpenStack, volume_mv: Option<(u16, u16)>) -> R<Timed<Unused>> {
+    let t = Instant::now();
+    let available = ListQuery {
+        field: Some("status".into()),
+        value: Some("available".into()),
+        ..Default::default()
+    };
+    let (names, volumes, ips, ports, groups, networks, snapshots, every_volume) = tokio::join!(
+        project_names(os, &[]),
+        all_rows(os, PagedList::Volumes, available, volume_mv),
+        neutron_all(
+            os,
+            "floatingips",
+            "floatingips",
+            &[
+                "id",
+                "floating_ip_address",
+                "port_id",
+                "tenant_id",
+                "project_id",
+                "updated_at"
+            ]
+        ),
+        neutron_all(
+            os,
+            "ports",
+            "ports",
+            &[
+                "id",
+                "name",
+                "status",
+                "device_id",
+                "device_owner",
+                "network_id",
+                "security_groups",
+                "fixed_ips",
+                "tenant_id",
+                "project_id",
+                "updated_at"
+            ]
+        ),
+        neutron_all(
+            os,
+            "security-groups",
+            "security_groups",
+            &[
+                "id",
+                "name",
+                "security_group_rules",
+                "tenant_id",
+                "project_id",
+                "updated_at"
+            ]
+        ),
+        neutron_all(
+            os,
+            "networks",
+            "networks",
+            &[
+                "id",
+                "name",
+                "subnets",
+                "shared",
+                "router:external",
+                "tenant_id",
+                "project_id",
+                "updated_at"
+            ]
+        ),
+        all_rows(os, PagedList::Snapshots, ListQuery::default(), volume_mv),
+        all_rows(os, PagedList::Volumes, ListQuery::default(), volume_mv),
+    );
+    let with_ports = |f: &dyn Fn(&[Value]) -> Vec<UnusedRow>| match &ports {
+        Ok(p) => Ok(f(p)),
+        Err(e) => Err(e.clone()),
+    };
+    let snapshots = snapshots.and_then(|sn| {
+        let ids = every_volume?
+            .iter()
+            .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
+            .collect();
+        Ok(mapping::unused_snapshots(&sn, &ids, &names))
+    });
+    Ok(timed(
+        t,
+        Unused {
+            volumes: volumes.map(|v| mapping::unused_volumes(&v, &names)).into(),
+            floating_ips: ips.map(|v| mapping::unused_floating_ips(&v, &names)).into(),
+            ports: with_ports(&|p| mapping::unused_ports(p, &names)).into(),
+            snapshots: snapshots.into(),
+            security_groups: groups
+                .and_then(|g| with_ports(&|p| mapping::unused_security_groups(&g, p, &names)))
+                .into(),
+            networks: networks
+                .and_then(|n| with_ports(&|p| mapping::unused_networks(&n, p, &names)))
+                .into(),
+        },
+    ))
+}
+
+/// One call of [`admin_search`]: what it reads and which kind its rows are.
+type SearchJob = std::pin::Pin<Box<dyn Future<Output = (SearchKind, R<Vec<Value>>)> + Send>>;
+
+/// Admin search (roadmap 175): what `q` can be, in every project, [`SEARCH_LIMIT`] rows per kind.
+/// A UUID is asked of each service by ID (a 404 is no hit); an address of the ports, floating IPs
+/// and servers; a MAC of the ports; a name of the servers, volumes, snapshots, networks, routers
+/// and images. A kind that fails leaves its message and the rest still answers. GETs only.
+pub async fn admin_search(
+    os: &AsyncOpenStack,
+    input: SearchInput,
+    volume_mv: Option<(u16, u16)>,
+) -> R<Timed<SearchResults>> {
+    use super::actions::JsonRequest;
+    use openstack_sdk::types::ServiceType;
+    let t = Instant::now();
+    let by_list = |kind: SearchKind, list: PagedList, field: Option<&str>, value: &str| -> SearchJob {
+        let os = os.clone();
+        let q = ListQuery {
+            field: field.map(Into::into),
+            value: Some(value.to_string()),
+            ..Default::default()
+        };
+        Box::pin(async move {
+            (
+                kind,
+                page_raw(&os, list, None, &q, SEARCH_LIMIT, volume_mv)
+                    .await
+                    .map(|p| p.rows),
+            )
+        })
+    };
+    let ports = |param: &'static str, value: String| -> SearchJob {
+        let os = os.clone();
+        Box::pin(async move {
+            let req = JsonRequest::get(ServiceType::Network, "ports")
+                .param(param, value)
+                .param("limit", SEARCH_LIMIT.to_string());
+            let rows = get_json(&os, req, "GET ports")
+                .await
+                .map(|b| b.get("ports").and_then(Value::as_array).cloned().unwrap_or_default());
+            (SearchKind::Port, rows)
+        })
+    };
+    let by_id =
+        |kind: SearchKind, service: ServiceType, path: &'static str, key: &'static str, id: &str| -> SearchJob {
+            let os = os.clone();
+            let id = id.to_string();
+            Box::pin(async move {
+                let req = JsonRequest::get(service, format!("{path}/{id}"));
+                let rows = match get_json(&os, req, "GET resource").await {
+                    Ok(v) => Ok(vec![unwrapped(v, key)]),
+                    Err(e) if e.kind == ErrorKind::NotFound => Ok(Vec::new()),
+                    Err(e) => Err(e),
+                };
+                (kind, rows)
+            })
+        };
+    let jobs: Vec<SearchJob> = match &input {
+        SearchInput::Id(id) => vec![
+            by_id(SearchKind::Instance, ServiceType::Compute, "servers", "server", id),
+            by_id(SearchKind::Volume, ServiceType::BlockStorage, "volumes", "volume", id),
+            by_id(
+                SearchKind::Snapshot,
+                ServiceType::BlockStorage,
+                "snapshots",
+                "snapshot",
+                id,
+            ),
+            by_id(SearchKind::Image, ServiceType::Image, "images", "image", id),
+            by_id(SearchKind::Network, ServiceType::Network, "networks", "network", id),
+            by_id(SearchKind::Port, ServiceType::Network, "ports", "port", id),
+            by_id(SearchKind::Router, ServiceType::Network, "routers", "router", id),
+            by_id(
+                SearchKind::FloatingIp,
+                ServiceType::Network,
+                "floatingips",
+                "floatingip",
+                id,
+            ),
+        ],
+        SearchInput::Ip(ip) => vec![
+            ports("fixed_ips", format!("ip_address={ip}")),
+            by_list(SearchKind::FloatingIp, PagedList::FloatingIps, Some("address"), ip),
+            by_list(SearchKind::FloatingIp, PagedList::FloatingIps, Some("fixed"), ip),
+            by_list(
+                SearchKind::Instance,
+                PagedList::Instances,
+                Some("ip"),
+                &format!("^{}$", regex_escape(ip)),
+            ),
+        ],
+        SearchInput::Mac(mac) => vec![ports("mac_address", mac.clone())],
+        SearchInput::Text(text) => vec![
+            by_list(SearchKind::Instance, PagedList::Instances, None, text),
+            by_list(SearchKind::Volume, PagedList::Volumes, None, text),
+            by_list(SearchKind::Snapshot, PagedList::Snapshots, None, text),
+            by_list(SearchKind::Network, PagedList::Networks, None, text),
+            by_list(SearchKind::Router, PagedList::Routers, None, text),
+            by_list(SearchKind::Image, PagedList::Images, None, text),
+        ],
+    };
+    let mut tasks = Bounded::new(FAN_OUT);
+    for job in jobs {
+        tasks.spawn(job).await;
+    }
+    let (results, names) = tokio::join!(tasks.join_all(), project_names(os, &[]));
+    let mut out = SearchResults::default();
+    for (kind, rows) in results {
+        match rows {
+            Ok(rows) => out
+                .hits
+                .extend(rows.iter().filter_map(|v| mapping::search_hit(kind, v, &names))),
+            Err(e) => out.errors.push(e.to_string()),
+        }
+    }
+    // The same port can match twice (two fixed IPs); keep the first of each.
+    let mut seen = std::collections::HashSet::new();
+    out.hits.retain(|h| seen.insert((h.kind as u8, h.id.clone())));
+    out.hits
+        .sort_by(|a, b| (a.kind as u8, &a.name).cmp(&(b.kind as u8, &b.name)));
+    out.errors.sort();
+    out.errors.dedup();
+    Ok(timed(t, out))
+}
+
+/// `text` with the characters a regular expression reads as syntax escaped (Nova's `ip` filter).
+fn regex_escape(text: &str) -> String {
+    text.chars()
+        .flat_map(|c| {
+            let special = ".^$*+?()[]{}|\\".contains(c);
+            special.then_some('\\').into_iter().chain(std::iter::once(c))
+        })
+        .collect()
 }
 
 /// Most volumes one [`boot_images`] call reads. The page sends its IDs in
@@ -5146,6 +5626,12 @@ fn zones(v: &[Value]) -> Vec<Choice> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_address_is_escaped_for_novas_regex_filter() {
+        assert_eq!(regex_escape("10.0.0.7"), "10\\.0\\.0\\.7");
+        assert_eq!(regex_escape("fe80::1"), "fe80::1");
+    }
+
     use super::*;
 
     /// Barbican's `total` sits beside the items: with the SDK's `response_key` applied,

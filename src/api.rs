@@ -1364,6 +1364,43 @@ pub async fn get_admin_hypervisors() -> Result<Timed<Hypervisors>, AppError> {
     .await
 }
 
+/// Admin › System › Stuck Resources: servers, volumes and snapshots in a transient or failed
+/// status, with when each last changed. Admins only; GETs only.
+#[server(input = GetUrl)]
+pub async fn get_admin_stuck() -> Result<Timed<Stuck>, AppError> {
+    scoped("get_admin_stuck", |s, c| async move {
+        require_admin(&c)?;
+        let mv = os::capabilities(&s, &c).await.volume_mv;
+        fetch::admin_stuck(&c, mv).await
+    })
+    .await
+}
+
+/// Admin › System › Unused Resources: volumes, floating IPs, ports, snapshots, security groups
+/// and networks nothing seems to use. Admins only; GETs only.
+#[server(input = GetUrl)]
+pub async fn get_admin_unused() -> Result<Timed<Unused>, AppError> {
+    scoped("get_admin_unused", |s, c| async move {
+        require_admin(&c)?;
+        let mv = os::capabilities(&s, &c).await.volume_mv;
+        fetch::admin_unused(&c, mv).await
+    })
+    .await
+}
+
+/// The Admin search (roadmap 175): what `q` (an ID, an address, a MAC or a name) matches in every
+/// project. Admins only; GETs only.
+#[server(input = GetUrl)]
+pub async fn admin_search(q: String) -> Result<Timed<SearchResults>, AppError> {
+    scoped("admin_search", |s, c| async move {
+        require_admin(&c)?;
+        let input = classify_search(&q).ok_or_else(|| AppError::invalid("the search text is empty or too long"))?;
+        let mv = os::capabilities(&s, &c).await.volume_mv;
+        fetch::admin_search(&c, input, mv).await
+    })
+    .await
+}
+
 /// Admin › Volume › Storage Pools: every Cinder pool's capacity, with the
 /// volumes and snapshots on it. Admins only (Cinder's `get_pools` policy too).
 #[server(input = GetUrl)]
@@ -1405,6 +1442,17 @@ pub async fn get_admin_resource_providers() -> Result<Timed<Vec<ResourceProvider
     scoped("get_admin_resource_providers", |_s, c| async move {
         require_admin(&c)?;
         fetch::admin_resource_providers(&c).await
+    })
+    .await
+}
+
+/// Admin › Hypervisors' *Capacity* tab, loaded when the tab opens (Placement, one call per
+/// distinct flavor size). Admins only.
+#[server(input = GetUrl)]
+pub async fn get_admin_capacity() -> Result<Timed<Vec<CapacityRow>>, AppError> {
+    scoped("get_admin_capacity", |_s, c| async move {
+        require_admin(&c)?;
+        fetch::admin_capacity(&c).await
     })
     .await
 }
