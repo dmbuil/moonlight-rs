@@ -6,6 +6,26 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.44] - 2026-12-18
+
+### Added
+
+- Admin: unhealthy-service counters on the Hypervisors and System Information tabs [174]; global
+  search by ID, IP, MAC or name that jumps to the resource [175]; *Stuck resources*, instances,
+  volumes and snapshots in a transient state for too long [177]; the instances of a host one click
+  away, and host names as links [179].
+- *Drain Host* in the Compute Host row menu: disables the service, then migrates the ticked
+  instances; the tab gets an *Instances* column with a *Drained* pill at zero [178].
+- *Capacity* tab (beta) on Hypervisors: how many more instances of each flavor fit now, from
+  Placement's free vCPU and RAM per host (disk is never counted) [181].
+- *Unused Resources* under System: volumes, floating IPs, ports, snapshots, security groups and
+  networks nothing seems to use, with 7/30/90-day idle chips and the usual bulk delete [176].
+
+### Changed
+
+- The top bar's search is an expandable bubble opened by the magnifier, with a smooth animation;
+  on phones it grows across the whole bar.
+
 ## [1.0.42] - 2026-12-14
 
 ### Added

@@ -102,6 +102,7 @@ pub fn Layout() -> impl IntoView {
             <span class="spacer"></span>
             <Transition fallback=|| ()>
                 {move || info.get().and_then(Result::ok).map(|s| view! {
+                    <AdminSearchBox admin=needs::ADMIN.met(&s.capabilities)/>
                     <WriteBadge mode=s.write_mode/>
                     <ProjectMenu info=s.clone()/>
                     <RegionMenu info=s.clone() details=region_menu/>
@@ -172,6 +173,79 @@ pub fn Layout() -> impl IntoView {
         </div>
         <DialogHost/>
         <crate::components::jobs::JobsTray/>
+    }
+}
+
+/// The Admin search box of the top bar (roadmap 175): always in the markup (so hydration matches
+/// the server's), shown to admins on the Admin dashboard's pages, and sends
+/// the text to `/admin/search?q=`.
+#[component]
+fn AdminSearchBox(admin: bool) -> impl IntoView {
+    let i18n = use_i18n();
+    let location = use_location();
+    let navigate = use_navigate();
+    let text = RwSignal::new(String::new());
+    let on_admin = move || location.pathname.get().starts_with("/admin");
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let q = text.get_untracked();
+        let q = q.trim();
+        if !q.is_empty() {
+            let mut query = leptos_router::params::ParamsMap::new();
+            query.replace("q", q.to_string());
+            navigate(&format!("/admin/search{}", query.to_query_string()), Default::default());
+        }
+    };
+    // An expandable bubble: a magnifier in the top bar that grows into a search field on click
+    // (width animation in CSS), collapses on Escape or on losing focus while empty.
+    let open = RwSignal::new(false);
+    let input = NodeRef::<leptos::html::Input>::new();
+    let slot = NodeRef::<leptos::html::Span>::new();
+    let expand = move |_| {
+        // On phones the bubble spans the whole top bar: tell the CSS how far the slot is from the
+        // left edge of the screen so it can grow from there.
+        if let Some(el) = slot.get() {
+            let x = el.get_bounding_client_rect().left();
+            let _ = leptos::web_sys::HtmlElement::style(&el).set_property("--sx", &format!("{x}px"));
+        }
+        open.set(true);
+        if let Some(el) = input.get() {
+            let _ = el.focus();
+        }
+    };
+    let on_key = move |ev: leptos::ev::KeyboardEvent| {
+        if ev.key() == "Escape" {
+            text.set(String::new());
+            open.set(false);
+        }
+    };
+    let on_blur = move |_| {
+        if text.with_untracked(String::is_empty) {
+            open.set(false);
+        }
+    };
+    view! {
+        <span class="admin-search-slot" node_ref=slot class:hidden=move || !(admin && on_admin())>
+        <form class="admin-search" role="search" class:open=move || open.get() on:submit=submit>
+            <button type="button" class="sf-toggle" aria-label=move || i18n.t(K::AdminSearch)
+                aria-expanded=move || open.get().to_string() on:click=expand>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+                    <path d="M10.38 2.26A7.75 7.75 0 0 1 17.75 10l-.01.38a7.75 7.75 0 0 1-1.756 4.544l5.546 5.546a.75.75 0 1 1-1.06 1.06l-5.546-5.546A7.75 7.75 0 0 1 10 17.75a7.75 7.75 0 0 1-7.74-7.37L2.25 10A7.75 7.75 0 0 1 10 2.25zM10 3.75A6.25 6.25 0 0 0 3.75 10l.008.308A6.25 6.25 0 0 0 16.25 10l-.008-.308a6.25 6.25 0 0 0-5.934-5.934z"></path>
+                </svg>
+            </button>
+            <input id="admin-search-input" type="search" node_ref=input prop:value=move || text.get()
+                placeholder=move || i18n.t(K::AdminSearchHint) tabindex=move || if open.get() { "0" } else { "-1" }
+                on:input=move |ev| text.set(event_target_value(&ev)) on:keydown=on_key on:blur=on_blur
+                aria-label=move || i18n.t(K::AdminSearch) maxlength="100" autocomplete="off"/>
+            <button type="button" class="sf-clear" class:hidden=move || text.with(String::is_empty)
+                aria-label=move || i18n.t(K::Clear)
+                on:click=move |_| { text.set(String::new()); if let Some(el) = input.get() { let _ = el.focus(); } }>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </form>
+        </span>
     }
 }
 

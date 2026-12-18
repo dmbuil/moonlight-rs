@@ -20,7 +20,7 @@ both. Counts per mark: `grep -c '^- ✅' FEATURES.md` (likewise 🟡, ❌ and �
 
 ## Score
 
-**96.8% parity, 25 quality-of-life improvements and 6 panels or views of its own.**
+**96.8% parity, 29 quality-of-life improvements and 10 panels or views of its own.**
 
 | Area | Items | Covered | Partial | Missing | Score |
 |---|--:|--:|--:|--:|--:|
@@ -526,6 +526,10 @@ Same admin_managed rule as Trunks.
 24. Admin: force delete and reset state for stuck resources
 25. Network Topology: list view and centre button
 26. Create Load Balancer: a diagram of what is being built, each box opening its step
+27. Admin: unhealthy-service counters on the Hypervisor, Compute Host and System Information tabs
+28. Admin: host names link to the instances running on them
+29. Admin: *Drain Host* (disable a compute host and move its instances off in one action),
+    and a *Drained* pill on Compute Host rows
 
 ### Panels and views of its own
 
@@ -537,6 +541,11 @@ Against the Horizon analysed; other Horizon installs may have plugins for some o
 - Monitoring: Alarms (Aodh) with PromQL and schedule wizards
 - Admin > Volume > Storage Pools
 - System Information > Detected capabilities
+- Admin > System > Stuck Resources (servers, volumes and snapshots stuck in a transient state)
+- Admin search by ID, IP, MAC or name across every project
+- Admin > System > Unused Resources (volumes, floating IPs, ports, snapshots, security groups
+  and networks nothing uses, with bulk delete)
+- Admin > Hypervisors > Capacity (how many more instances of each flavor fit)
 
 ## Limitations
 

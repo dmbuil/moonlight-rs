@@ -111,20 +111,26 @@ pub(crate) fn slide_tab_line(ev: &leptos::ev::MouseEvent) {
 }
 
 /// A detail page's tab bar: one button per label in `labels`; the page renders the tab whose
-/// index `active` holds.
+/// index `active` holds. `counts[i]`, when above zero, shows a red counter beside the `i`th label
+/// (roadmap 174: unhealthy services); missing entries show none.
 #[component]
-pub(crate) fn Tabs(labels: Vec<K>, active: RwSignal<usize>) -> impl IntoView {
+pub(crate) fn Tabs(labels: Vec<K>, active: RwSignal<usize>, #[prop(optional)] counts: Vec<u32>) -> impl IntoView {
     let i18n = use_i18n();
     view! {
         <div class="tabs" role="tablist">
-            {labels.into_iter().enumerate().map(|(i, k)| view! {
+            {labels.into_iter().enumerate().map(|(i, k)| {
+                let n = counts.get(i).copied().unwrap_or(0);
+                view! {
                 <button type="button" role="tab"
                     aria-selected=move || (active.get() == i).to_string()
                     class:active=move || active.get() == i
                     on:click=move |ev| { slide_tab_line(&ev); active.set(i); }>
                     {move || i18n.t(k)}
+                    {(n > 0).then(|| view! {
+                        <span class="tab-count" aria-label=move || format!("{n} {}", i18n.t(K::Unhealthy))>{n}</span>
+                    })}
                 </button>
-            }).collect_view()}
+            }}).collect_view()}
         </div>
     }
 }

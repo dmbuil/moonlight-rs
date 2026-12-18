@@ -21,6 +21,23 @@ pub struct SystemInfo {
     pub agents: Option<Fallible<NetworkAgent>>,
 }
 
+impl SystemInfo {
+    /// Unhealthy services per tab (roadmap 174): compute, block storage, network agents.
+    pub fn unhealthy(&self) -> [u32; 3] {
+        let hosts = |f: &Option<Fallible<HostService>>| {
+            f.as_ref()
+                .map_or(0, |f| f.rows.iter().filter(|s| s.unhealthy()).count() as u32)
+        };
+        [
+            hosts(&self.compute),
+            hosts(&self.volume),
+            self.agents
+                .as_ref()
+                .map_or(0, |f| f.rows.iter().filter(|a| a.unhealthy()).count() as u32),
+        ]
+    }
+}
+
 /// A list that may have failed on its own: `error` set, `rows` empty.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fallible<T> {
@@ -68,6 +85,17 @@ pub struct HostService {
     /// Last report, RFC 3339 UTC; `None` when never reported.
     pub updated_at: Option<String>,
     pub disabled_reason: Option<String>,
+    /// Nova's `forced_down`: an operator or fencing marked the host down (Nova only).
+    #[serde(default)]
+    pub forced_down: bool,
+}
+
+impl HostService {
+    /// Unhealthy (roadmap 174): enabled yet down, never reported, or forced down. A disabled
+    /// service that is down is how an operator takes a host out for maintenance.
+    pub fn unhealthy(&self) -> bool {
+        self.enabled && (!self.up || self.forced_down || self.updated_at.is_none())
+    }
 }
 
 /// A Neutron agent (`GET /v2.0/agents`, extension `agent`).
@@ -83,6 +111,13 @@ pub struct NetworkAgent {
     pub alive: bool,
     /// Last heartbeat, RFC 3339 UTC.
     pub heartbeat: Option<String>,
+}
+
+impl NetworkAgent {
+    /// Unhealthy (roadmap 174): administratively up but not alive.
+    pub fn unhealthy(&self) -> bool {
+        self.admin_up && !self.alive
+    }
 }
 
 /// A Glance metadata definitions namespace (Admin › System › Metadata
@@ -217,8 +252,218 @@ pub struct Owned<T> {
     /// The owner's ID (admin *Associate* offers that project's ports).
     #[serde(default)]
     pub project_id: Option<String>,
+    /// When the API last changed the row (Nova `updated`, Cinder `updated_at`), RFC 3339 UTC.
+    #[serde(default)]
+    pub updated: Option<String>,
     pub row: T,
 }
+
+/// The Nova server statuses *Stuck Resources* looks for (roadmap 177): building, changing or failed.
+pub const STUCK_SERVER_STATUSES: &[&str] = &[
+    "BUILD",
+    "REBUILD",
+    "REBOOT",
+    "HARD_REBOOT",
+    "RESIZE",
+    "REVERT_RESIZE",
+    "MIGRATING",
+    "ERROR",
+];
+/// The Cinder volume statuses that are transient or failed.
+pub const STUCK_VOLUME_STATUSES: &[&str] = &[
+    "creating",
+    "deleting",
+    "attaching",
+    "detaching",
+    "extending",
+    "retyping",
+    "error",
+    "error_deleting",
+    "error_extending",
+    "error_restoring",
+];
+/// The Cinder snapshot statuses that are transient or failed.
+pub const STUCK_SNAPSHOT_STATUSES: &[&str] = &["creating", "deleting", "error", "error_deleting"];
+/// Most rows read per status (a cloud with more has bigger problems than this page).
+pub const STUCK_LIMIT: u32 = 200;
+/// The thresholds *Stuck Resources* offers, in minutes.
+pub const STUCK_MINUTES: [i64; 4] = [15, 60, 360, 1440];
+
+/// Admin › System › Stuck Resources: every row in a transient or failed status, with when it last
+/// changed; the page keeps those older than the chosen threshold ([`stuck_for`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stuck {
+    pub instances: Fallible<Owned<Instance>>,
+    pub volumes: Fallible<Owned<Volume>>,
+    pub snapshots: Fallible<Owned<Snapshot>>,
+}
+
+/// Seconds a row has been as it is, if `updated` (RFC 3339) is at least `minutes` old at `now`
+/// (Unix seconds). A row without a readable time is kept, with no age: better shown than lost.
+pub fn stuck_for(updated: Option<&str>, now: i64, minutes: i64) -> Option<Option<i64>> {
+    let Some(t) = updated.and_then(|u| u.parse::<jiff::Timestamp>().ok()) else {
+        return Some(None);
+    };
+    let age = now - t.as_second();
+    (age >= minutes * 60).then_some(Some(age))
+}
+
+/// One flavor of Admin › Hypervisors › *Capacity*: how many more instances of it fit now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CapacityRow {
+    pub id: String,
+    pub name: String,
+    pub vcpus: i64,
+    pub ram_mb: i64,
+    /// Root plus ephemeral disk, GiB (what Placement is asked for as `DISK_GB`).
+    pub disk_gb: i64,
+    /// Instances that still fit, summed over the hosts; `None` when Placement refused the query.
+    pub fits: Option<i64>,
+    /// Hosts that take at least one.
+    pub hosts: Option<i64>,
+    /// The flavor has extra specs Placement's plain query does not weigh (traits, NUMA, PCI…): the
+    /// number is an upper bound.
+    pub estimate: bool,
+}
+
+/// What Placement is asked for to host one instance of a flavor: `VCPU` and `MEMORY_MB` only. The
+/// disk is left out on purpose: the tab counts compute capacity (a flavor's disk is often not what
+/// the instance uses, as with boot from volume), so it never limits the number.
+pub fn flavor_need(vcpus: i64, ram_mb: i64) -> Vec<(&'static str, i64)> {
+    vec![("VCPU", vcpus), ("MEMORY_MB", ram_mb)]
+}
+
+/// Whether a flavor's extra specs steer the scheduler in ways the capacity query ignores:
+/// Placement `resources:` and `trait:`, NUMA, huge pages, CPU pinning, PCI and aggregate matching.
+pub fn specs_not_counted(extra_specs: &[(String, String)]) -> bool {
+    extra_specs.iter().any(|(k, _)| {
+        [
+            "resources",
+            "trait",
+            "hw",
+            "pci_passthrough",
+            "aggregate_instance_extra_specs",
+        ]
+        .iter()
+        .any(|p| k.split([':', '_']).next() == Some(p) || k.starts_with(&format!("{p}:")))
+    })
+}
+
+/// The idle times *Unused Resources* offers, in days (the page's default is the second).
+pub const UNUSED_DAYS: [i64; 3] = [7, 30, 90];
+
+/// One candidate of *Unused Resources*: what it is, whose it is, and when it last changed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UnusedRow {
+    pub id: String,
+    /// The name, else the ID.
+    pub name: String,
+    /// The owner's name, else its ID; `-` when unknown.
+    pub project: String,
+    /// What helps judge it: the size, the address, the network…
+    pub detail: String,
+    /// When the API last changed it (`updated_at`), RFC 3339 UTC; the page's idle time compares
+    /// with it, since a volume detached long ago has an old one.
+    pub updated: Option<String>,
+}
+
+/// Admin › System › Unused Resources: what nothing seems to use, one list per kind. A list that
+/// failed, or was too long to read whole, carries its message and no rows (a partial read would
+/// call used things unused).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Unused {
+    pub volumes: Fallible<UnusedRow>,
+    pub floating_ips: Fallible<UnusedRow>,
+    pub ports: Fallible<UnusedRow>,
+    pub snapshots: Fallible<UnusedRow>,
+    pub security_groups: Fallible<UnusedRow>,
+    pub networks: Fallible<UnusedRow>,
+}
+
+/// What an Admin search text looks like (roadmap 175): each kind runs only the calls that can
+/// match it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SearchInput {
+    /// A UUID, with dashes.
+    Id(String),
+    /// An IPv4 or IPv6 address, as written.
+    Ip(String),
+    /// A MAC address, lower case with colons.
+    Mac(String),
+    /// Anything else: part of a name.
+    Text(String),
+}
+
+/// Longest search text accepted.
+pub const MAX_SEARCH: usize = 100;
+
+/// Tells what `q` is: a UUID (with or without dashes), an IP, a MAC (`:` or `-`) or a name.
+/// `None` when it is empty, too long or has control characters.
+pub fn classify_search(q: &str) -> Option<SearchInput> {
+    let q = q.trim();
+    if q.is_empty() || q.chars().count() > MAX_SEARCH || q.chars().any(char::is_control) {
+        return None;
+    }
+    let hex = |s: &str| s.chars().all(|c| c.is_ascii_hexdigit());
+    if q.len() == 36 && q.matches('-').count() == 4 && hex(&q.replace('-', "")) {
+        return Some(SearchInput::Id(q.to_ascii_lowercase()));
+    }
+    if q.len() == 32 && hex(q) {
+        let q = q.to_ascii_lowercase();
+        return Some(SearchInput::Id(format!(
+            "{}-{}-{}-{}-{}",
+            &q[..8],
+            &q[8..12],
+            &q[12..16],
+            &q[16..20],
+            &q[20..]
+        )));
+    }
+    if q.parse::<std::net::IpAddr>().is_ok() {
+        return Some(SearchInput::Ip(q.to_string()));
+    }
+    let mac: Vec<&str> = q.split([':', '-']).collect();
+    if mac.len() == 6 && mac.iter().all(|b| b.len() == 2 && hex(b)) {
+        return Some(SearchInput::Mac(mac.join(":").to_ascii_lowercase()));
+    }
+    Some(SearchInput::Text(q.to_string()))
+}
+
+/// The kind of resource a search hit is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SearchKind {
+    Instance,
+    Volume,
+    Snapshot,
+    Image,
+    Network,
+    Port,
+    Router,
+    FloatingIp,
+}
+
+/// One search result: what it is, where it lives, and the page that shows it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SearchHit {
+    pub kind: SearchKind,
+    pub id: String,
+    pub name: String,
+    /// The owner's name, else its ID; `-` when unknown.
+    pub project: String,
+    /// What helps tell it from others: the status, the addresses…
+    pub detail: String,
+    pub href: String,
+}
+
+/// Admin search results; a kind whose call failed leaves its message in `errors`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SearchResults {
+    pub hits: Vec<SearchHit>,
+    pub errors: Vec<String>,
+}
+
+/// Most hits read per kind.
+pub const SEARCH_LIMIT: u32 = 25;
 
 /// Admin › Compute › Hypervisors: the hypervisors and Horizon's *Compute Host*
 /// tab (the `nova-compute` services).
@@ -233,6 +478,14 @@ pub struct Hypervisors {
 }
 
 impl Hypervisors {
+    /// Unhealthy hypervisors and compute hosts (roadmap 174), for the tabs' counters.
+    pub fn unhealthy(&self) -> (u32, u32) {
+        (
+            self.hypervisors.iter().filter(|h| h.unhealthy()).count() as u32,
+            self.hosts.rows.iter().filter(|s| s.unhealthy()).count() as u32,
+        )
+    }
+
     /// Horizon's *Hypervisor Summary*: VCPUs, RAM (MiB) and local disk (GiB),
     /// `(used, total)` summed over every hypervisor.
     pub fn totals(&self) -> [(i64, i64); 3] {
@@ -524,6 +777,13 @@ pub struct HypervisorRow {
     pub enabled: bool,
 }
 
+impl HypervisorRow {
+    /// Unhealthy (roadmap 174): enabled yet down.
+    pub fn unhealthy(&self) -> bool {
+        self.enabled && !self.up
+    }
+}
+
 /// Admin › Compute › Host Aggregates, with Horizon's *Availability Zones* table.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Aggregates {
@@ -664,6 +924,128 @@ pub struct ApiEndpoint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_text_is_told_apart() {
+        let id = "6f1b2c3d-0a1b-4c5d-8e9f-001122334455";
+        assert_eq!(classify_search(id), Some(SearchInput::Id(id.into())));
+        assert_eq!(
+            classify_search(" 6F1B2C3D0A1B4C5D8E9F001122334455 "),
+            Some(SearchInput::Id(id.into())),
+            "no dashes, upper case, spaces"
+        );
+        assert_eq!(classify_search("10.0.0.7"), Some(SearchInput::Ip("10.0.0.7".into())));
+        assert_eq!(classify_search("fe80::1"), Some(SearchInput::Ip("fe80::1".into())));
+        assert_eq!(
+            classify_search("FA-16-3E-00-11-22"),
+            Some(SearchInput::Mac("fa:16:3e:00:11:22".into()))
+        );
+        assert_eq!(classify_search("web-01"), Some(SearchInput::Text("web-01".into())));
+        assert_eq!(
+            classify_search("10.0.0"),
+            Some(SearchInput::Text("10.0.0".into())),
+            "a partial address is a name"
+        );
+        assert_eq!(classify_search("   "), None);
+        assert_eq!(classify_search("a\nb"), None);
+        assert_eq!(classify_search(&"x".repeat(MAX_SEARCH + 1)), None);
+    }
+
+    #[test]
+    fn stuck_for_keeps_rows_at_least_as_old_as_the_threshold() {
+        let now = "2026-12-18T12:00:00Z".parse::<jiff::Timestamp>().unwrap().as_second();
+        assert_eq!(stuck_for(Some("2026-12-18T11:00:00Z"), now, 60), Some(Some(3600)));
+        assert_eq!(stuck_for(Some("2026-12-18T11:00:01Z"), now, 60), None);
+        assert_eq!(stuck_for(None, now, 60), Some(None), "unknown time: shown, no age");
+        assert_eq!(stuck_for(Some("garbage"), now, 60), Some(None));
+    }
+
+    fn service(enabled: bool, up: bool) -> HostService {
+        HostService {
+            id: "u".into(),
+            binary: "nova-compute".into(),
+            host: "c1".into(),
+            zone: None,
+            enabled,
+            up,
+            updated_at: Some("2026-12-18T10:00:00Z".into()),
+            disabled_reason: None,
+            forced_down: false,
+        }
+    }
+
+    #[test]
+    fn a_service_is_unhealthy_when_enabled_and_down() {
+        assert!(service(true, false).unhealthy());
+        assert!(!service(true, true).unhealthy());
+        assert!(!service(false, false).unhealthy(), "disabled for maintenance");
+        let never = HostService {
+            updated_at: None,
+            ..service(true, true)
+        };
+        assert!(never.unhealthy(), "never reported");
+        let forced = HostService {
+            forced_down: true,
+            ..service(true, true)
+        };
+        assert!(forced.unhealthy(), "forced down");
+        let disabled_forced = HostService {
+            forced_down: true,
+            ..service(false, true)
+        };
+        assert!(!disabled_forced.unhealthy());
+    }
+
+    #[test]
+    fn agents_and_hypervisors_follow_the_same_rule() {
+        let agent = |admin_up, alive| NetworkAgent {
+            id: "a".into(),
+            agent_type: "DHCP agent".into(),
+            binary: "neutron-dhcp-agent".into(),
+            host: "n1".into(),
+            zone: None,
+            admin_up,
+            alive,
+            heartbeat: None,
+        };
+        assert_eq!(
+            [(true, false), (true, true), (false, false)].map(|(a, l)| agent(a, l).unhealthy()),
+            [true, false, false]
+        );
+        let hv = |enabled, up| HypervisorRow {
+            id: "h".into(),
+            hostname: "c1".into(),
+            kind: "QEMU".into(),
+            vcpus_used: 0,
+            vcpus: 0,
+            ram_used_mb: 0,
+            ram_mb: 0,
+            disk_used_gb: 0,
+            disk_gb: 0,
+            instances: 0,
+            up,
+            enabled,
+        };
+        let h = Hypervisors {
+            hypervisors: vec![hv(true, false), hv(true, true), hv(false, false)],
+            hosts: Fallible {
+                rows: vec![service(true, false), service(true, false), service(true, true)],
+                error: None,
+            },
+            placement: false,
+        };
+        assert_eq!(h.unhealthy(), (1, 2));
+        let info = SystemInfo {
+            services: vec![],
+            compute: Some(h.hosts.clone()),
+            volume: None,
+            agents: Some(Fallible {
+                rows: vec![agent(true, false)],
+                error: None,
+            }),
+        };
+        assert_eq!(info.unhealthy(), [2, 0, 1]);
+    }
 
     /// A pool with only the capacities set.
     fn pool(total: Option<Capacity>, free: Option<Capacity>, allocated: f64, provisioned: f64) -> StoragePoolRow {

@@ -74,10 +74,18 @@ fn service_columns() -> Vec<Col<CatalogService>> {
 
 /// `actions`: Hypervisors › Compute Host's *Enable* / *Disable Service*
 /// (System Information's tables have none, as Horizon).
-fn host_service_columns(actions: bool) -> Vec<Col<HostService>> {
+fn host_service_columns(actions: bool, instances: HashMap<String, i64>) -> Vec<Col<HostService>> {
     let mut cols = vec![
         col(K::Name, |s: &HostService, _| s.binary.clone()).sort_text(|s| s.binary.clone()),
-        col(K::Host, |s: &HostService, _| s.host.clone()).sort_text(|s| s.host.clone()),
+        // A compute host leads to its instances (roadmap 179); Cinder's `host@backend` doesn't.
+        col(K::Host, |s: &HostService, _| {
+            if s.binary == "nova-compute" {
+                link(crate::components::pager::instances_on_host(&s.host), s.host.clone())
+            } else {
+                s.host.clone().into_any()
+            }
+        })
+        .sort_text(|s| s.host.clone()),
         col(K::Zone, |s: &HostService, _| view! { <AzPill name=s.zone.clone()/> })
             .sort_text(|s| s.zone.clone().unwrap_or_default()),
         col(K::Status, |s: &HostService, l| {
@@ -88,6 +96,27 @@ fn host_service_columns(actions: bool) -> Vec<Col<HostService>> {
         col(K::ServiceState, |s: &HostService, l| up_pill(l, s.up)),
         col(K::LastUpdated, |s: &HostService, l| age_or_dash(l, &s.updated_at)),
     ];
+    // How many instances a compute host still runs: `Drained` once none are left, so the admin
+    // sees it is safe to power off (the hypervisors' `running_vms`, matched by host name).
+    if !instances.is_empty() {
+        let instances = Arc::new(instances);
+        let n = move |instances: &HashMap<String, i64>, s: &HostService| {
+            (s.binary == "nova-compute")
+                .then(|| instances.get(&s.host).copied())
+                .flatten()
+        };
+        let by_host = instances.clone();
+        cols.insert(
+            2,
+            col(K::Instances, move |s: &HostService, l| match n(&by_host, s) {
+                Some(0) => view! { <Pill tone=Tone::Ok label=t(l, K::Drained)/> }.into_any(),
+                Some(n) => link(crate::components::pager::instances_on_host(&s.host), n.to_string()),
+                None => "-".into_any(),
+            })
+            .sort_num(move |s| n(&instances, s).unwrap_or(-1))
+            .class("num"),
+        );
+    }
     if actions {
         cols.push(
             col(
@@ -138,6 +167,20 @@ fn tabs(info: &SystemInfo) -> Vec<K> {
     out
 }
 
+/// The unhealthy count of each of [`tabs`] (roadmap 174); the other tabs have none.
+fn tab_counts(labels: &[K], info: &SystemInfo) -> Vec<u32> {
+    let [compute, volume, agents] = info.unhealthy();
+    labels
+        .iter()
+        .map(|k| match k {
+            K::ComputeServices => compute,
+            K::BlockStorageServices => volume,
+            K::NetworkAgents => agents,
+            _ => 0,
+        })
+        .collect()
+}
+
 /// Admin › System › System Information, Horizon's four tabs plus *Detected
 /// capabilities*.
 #[component]
@@ -145,7 +188,7 @@ pub fn SystemInfoPage() -> impl IntoView {
     let data = Resource::new(data_version, |_| get_system_info());
     let tab = RwSignal::new(0usize);
     let services = StoredValue::new(service_columns());
-    let hosts = StoredValue::new(host_service_columns(false));
+    let hosts = StoredValue::new(host_service_columns(false, HashMap::new()));
     let agents = StoredValue::new(agent_columns());
     view! {
         <PageHeader>
@@ -156,10 +199,11 @@ pub fn SystemInfoPage() -> impl IntoView {
         <Transition fallback=|| view! { <Skeleton/> }>
             {move || render(data.get(), move |t| {
                 let labels = tabs(&t.data);
+                let counts = tab_counts(&labels, &t.data);
                 let info = StoredValue::new(t.data);
                 let shown = StoredValue::new(labels.clone());
                 view! {
-                    <Tabs labels=labels active=tab/>
+                    <Tabs labels=labels active=tab counts=counts/>
                     {move || {
                         let i = info.get_value();
                         match shown.with_value(|l| l.get(tab.get()).copied()).unwrap_or(K::CatalogServices) {
@@ -168,6 +212,349 @@ pub fn SystemInfoPage() -> impl IntoView {
                             K::NetworkAgents => i.agents.map(|f| fallible(f, agents.get_value(), agent_search)).unwrap_or_else(|| ().into_any()),
                             K::Modules => view! { <ModulesCard/> }.into_any(),
                             _ => view! { <DataTable rows=i.services columns=services.get_value() search=service_search/> }.into_any(),
+                        }
+                    }}
+                }
+            })}
+        </Transition>
+    }
+}
+
+// --- Search ---------------------------------------------------------------------------
+
+/// The table label of a search hit's kind.
+fn search_kind_label(k: SearchKind) -> K {
+    match k {
+        SearchKind::Instance => K::Instances,
+        SearchKind::Volume => K::Volumes,
+        SearchKind::Snapshot => K::Snapshots,
+        SearchKind::Image => K::Images,
+        SearchKind::Network => K::Networks,
+        SearchKind::Port => K::Ports,
+        SearchKind::Router => K::Routers,
+        SearchKind::FloatingIp => K::FloatingIps,
+    }
+}
+
+/// The columns of the Admin search results.
+fn search_columns() -> Vec<Col<SearchHit>> {
+    vec![
+        col(K::Type, |h: &SearchHit, l| t(l, search_kind_label(h.kind))).sort_num(|h| h.kind as i64),
+        col(K::Name, |h: &SearchHit, _| link(h.href.clone(), h.name.clone())).sort_text(|h| h.name.clone()),
+        col(K::Project, |h: &SearchHit, _| h.project.clone()).sort_text(|h| h.project.clone()),
+        col(K::Details, |h: &SearchHit, _| h.detail.clone()),
+        col(K::Id, |h: &SearchHit, _| mono(h.id.clone())),
+    ]
+}
+
+/// Search text of a hit: its name, owner, details and ID.
+fn search_hit_text(h: &SearchHit) -> String {
+    format!("{} {} {} {}", h.name, h.project, h.detail, h.id)
+}
+
+/// Admin › Search (`/admin/search?q=`, roadmap 175): what an ID, an address, a MAC or a name matches
+/// in every project, each hit linking to its page. A single hit opens at once.
+#[component]
+pub fn AdminSearchPage() -> impl IntoView {
+    let i18n = use_i18n();
+    let query = leptos_router::hooks::use_query_map();
+    let text = move || query.with(|m| m.get("q").unwrap_or_default());
+    let data = Resource::new(
+        move || (text(), data_version()),
+        |(q, _)| async move {
+            if q.trim().is_empty() {
+                Ok(None)
+            } else {
+                admin_search(q).await.map(Some)
+            }
+        },
+    );
+    let columns = StoredValue::new(search_columns());
+    view! {
+        <PageHeader title=Signal::derive(move || {
+            let q = text();
+            if q.is_empty() { i18n.t(K::AdminSearch).to_string() } else { format!("{} {q}", i18n.t(K::SearchResultsFor)) }
+        })/>
+        <Transition fallback=|| view! { <Skeleton/> }>
+            {move || render(data.get(), move |found| match found {
+                None => view! { <p class="hint">{move || i18n.t(K::SearchEmpty)}</p> }.into_any(),
+                Some(t) => {
+                    let r = t.data;
+                    // One exact hit: straight to it, as the box promises.
+                    if let [only] = r.hits.as_slice() {
+                        leptos_router::hooks::use_navigate()(&only.href, Default::default());
+                    }
+                    view! {
+                        {r.errors.into_iter().map(|e| view! { <ErrorBox message=e/> }).collect_view()}
+                        {r.hits.is_empty().then(|| view! { <p class="hint">{move || i18n.t(K::NoSearchResults)}</p> })}
+                        <DataTable rows=r.hits columns=columns.get_value() search=search_hit_text timing=(t.millis, t.calls) on_refresh=move |_| data.refetch()/>
+                    }.into_any()
+                }
+            })}
+        </Transition>
+    }
+}
+
+// --- Stuck resources ----------------------------------------------------------------
+
+/// The rows of `rows` unchanged for at least `minutes` at `now` (Unix seconds), the oldest
+/// first; one with no readable time goes last.
+fn stuck_rows<T: Clone>(rows: &[Owned<T>], now: i64, minutes: i64) -> Vec<Owned<T>> {
+    let mut out: Vec<(Option<i64>, Owned<T>)> = rows
+        .iter()
+        .filter_map(|o| stuck_for(o.updated.as_deref(), now, minutes).map(|age| (age, o.clone())))
+        .collect();
+    out.sort_by_key(|(age, _)| std::cmp::Reverse(age.unwrap_or(-1)));
+    out.into_iter().map(|(_, o)| o).collect()
+}
+
+/// *Stuck for*, the column every tab of *Stuck Resources* adds.
+fn stuck_col<T: 'static>() -> Col<Owned<T>> {
+    col(K::StuckFor, |o: &Owned<T>, l| match o.updated.as_deref() {
+        Some(u) => age_cell_since(l, u),
+        None => "-".into_any(),
+    })
+}
+
+/// A list's columns with [`stuck_col`] right after *Project*, where a wide table doesn't hide it.
+fn with_stuck_col<T: 'static>(mut cols: Vec<Col<Owned<T>>>) -> Vec<Col<Owned<T>>> {
+    cols.insert(1.min(cols.len()), stuck_col());
+    cols
+}
+
+/// The label of a threshold: `15 min`, `1 h`, `24 h`.
+fn threshold_label(minutes: i64) -> String {
+    if minutes < 60 {
+        format!("{minutes} min")
+    } else {
+        format!("{} h", minutes / 60)
+    }
+}
+
+/// Admin › System › Stuck Resources (roadmap 177): servers, volumes and snapshots of every
+/// project in a transient or failed status for longer than the chosen time, the oldest first,
+/// with their usual admin menus (*Reset State*, *Force Delete*…).
+#[component]
+pub fn StuckResourcesPage() -> impl IntoView {
+    let i18n = use_i18n();
+    let data = Resource::new(data_version, |_| get_admin_stuck());
+    let tab = RwSignal::new(0usize);
+    let minutes = RwSignal::new(STUCK_MINUTES[1]);
+    let instances = StoredValue::new(with_stuck_col(admin_instance_columns(RwSignal::new(HashMap::new()))));
+    let volumes = StoredValue::new(with_stuck_col(volume_columns(LateNames::new())));
+    let snapshots = StoredValue::new(with_stuck_col(snapshot_columns(LateNames::new())));
+    view! {
+        <PageHeader>
+            <Transition fallback=|| ()>
+                {move || data.get().and_then(Result::ok).map(|t| view! { <TimingChip millis=t.millis calls=t.calls/> })}
+            </Transition>
+        </PageHeader>
+        <Transition fallback=|| view! { <Skeleton/> }>
+            {move || render(data.get(), move |t| {
+                let stuck = StoredValue::new(t.data);
+                view! {
+                    <div class="chips" role="radiogroup" aria-label=move || i18n.t(K::StuckThreshold)>
+                        <span>{move || i18n.t(K::StuckThreshold)}</span>
+                        {STUCK_MINUTES.into_iter().map(|m| view! {
+                            <button type="button" role="radio" class="chip-choice"
+                                aria-checked=move || (minutes.get() == m).to_string()
+                                class:active=move || minutes.get() == m
+                                on:click=move |_| minutes.set(m)>
+                                {threshold_label(m)}
+                            </button>
+                        }).collect_view()}
+                    </div>
+                    {move || {
+                        let now = jiff::Timestamp::now().as_second();
+                        let m = minutes.get();
+                        let s = stuck.get_value();
+                        let (sv, vo, sn) = (
+                            stuck_rows(&s.instances.rows, now, m),
+                            stuck_rows(&s.volumes.rows, now, m),
+                            stuck_rows(&s.snapshots.rows, now, m),
+                        );
+                        let counts = vec![sv.len() as u32, vo.len() as u32, sn.len() as u32];
+                        let errors: Vec<String> = [&s.instances.error, &s.volumes.error, &s.snapshots.error]
+                            .into_iter()
+                            .flatten()
+                            .cloned()
+                            .collect();
+                        let body = match tab.get() {
+                            1 => view! { <DataTable rows=vo columns=available(volumes.get_value(), &caps()) search=volume_search/> }.into_any(),
+                            2 => view! { <DataTable rows=sn columns=available(snapshots.get_value(), &caps()) search=snapshot_search/> }.into_any(),
+                            _ => view! { <DataTable rows=sv columns=available(instances.get_value(), &caps()) search=admin_instance_search/> }.into_any(),
+                        };
+                        view! {
+                            {errors.into_iter().map(|e| view! { <ErrorBox message=e/> }).collect_view()}
+                            <Tabs labels=vec![K::Instances, K::Volumes, K::Snapshots] active=tab counts=counts/>
+                            {body}
+                        }
+                    }}
+                }
+            })}
+        </Transition>
+    }
+}
+
+/// The kinds of *Unused Resources*, in tab order.
+#[derive(Clone, Copy, PartialEq)]
+enum UnusedKind {
+    Volumes,
+    FloatingIps,
+    Ports,
+    Snapshots,
+    SecurityGroups,
+    Networks,
+}
+
+impl UnusedKind {
+    const ALL: [UnusedKind; 6] = [
+        UnusedKind::Volumes,
+        UnusedKind::FloatingIps,
+        UnusedKind::Ports,
+        UnusedKind::Snapshots,
+        UnusedKind::SecurityGroups,
+        UnusedKind::Networks,
+    ];
+
+    fn tab(self) -> K {
+        match self {
+            UnusedKind::Volumes => K::Volumes,
+            UnusedKind::FloatingIps => K::FloatingIps,
+            UnusedKind::Ports => K::Ports,
+            UnusedKind::Snapshots => K::Snapshots,
+            UnusedKind::SecurityGroups => K::SecurityGroups,
+            UnusedKind::Networks => K::Networks,
+        }
+    }
+
+    /// The bulk button's label.
+    fn delete(self) -> K {
+        match self {
+            UnusedKind::Volumes => K::DeleteVolumes,
+            UnusedKind::FloatingIps => K::ReleaseIps,
+            UnusedKind::Ports => K::DeletePorts,
+            UnusedKind::Snapshots => K::DeleteSnapshots,
+            UnusedKind::SecurityGroups => K::DeleteSecurityGroups,
+            UnusedKind::Networks => K::DeleteNetworks,
+        }
+    }
+
+    /// The existing delete action of one resource: the same request, dry-run test and background
+    /// run as the panel's own bulk delete.
+    fn action(self, id: String) -> OsAction {
+        match self {
+            UnusedKind::Volumes => OsAction::VolumeDelete { id },
+            UnusedKind::FloatingIps => OsAction::FloatingIpRelease { id },
+            UnusedKind::Ports => OsAction::PortDelete { id },
+            UnusedKind::Snapshots => OsAction::SnapshotDelete { id },
+            UnusedKind::SecurityGroups => OsAction::SecurityGroupDelete { id },
+            UnusedKind::Networks => OsAction::NetworkDelete { id },
+        }
+    }
+
+    /// Where the resource's own page is (the Project panel's detail, which an admin can open).
+    fn href(self, id: &str) -> String {
+        let (path, id) = match self {
+            UnusedKind::Volumes => ("volumes", id),
+            UnusedKind::FloatingIps => ("floating_ips", id),
+            UnusedKind::Ports => ("networks/ports", id),
+            UnusedKind::Snapshots => ("snapshots", id),
+            UnusedKind::SecurityGroups => ("security_groups", id),
+            UnusedKind::Networks => ("networks", id),
+        };
+        format!("/project/{path}/{id}")
+    }
+}
+
+/// Every *Unused Resources* row can be picked for the bulk delete.
+fn unused_key(r: &UnusedRow) -> Option<(String, String)> {
+    Some((r.id.clone(), r.name.clone()))
+}
+
+/// Search text of *Unused Resources*: name, project, detail and ID.
+fn unused_search(r: &UnusedRow) -> String {
+    format!("{} {} {} {}", r.name, r.project, r.detail, r.id)
+}
+
+/// The columns of *Unused Resources*: the same for every kind, the name leading to its page.
+fn unused_columns(kind: UnusedKind) -> Vec<Col<UnusedRow>> {
+    vec![
+        col(K::Project, |r: &UnusedRow, _| r.project.clone()).sort_text(|r| r.project.clone()),
+        col(K::Name, move |r: &UnusedRow, _| link(kind.href(&r.id), r.name.clone())).sort_text(|r| r.name.clone()),
+        col(K::Details, |r: &UnusedRow, _| r.detail.clone()).sort_text(|r| r.detail.clone()),
+        col(K::LastUpdated, |r: &UnusedRow, l| age_or_dash(l, &r.updated))
+            .sort_text(|r| r.updated.clone().unwrap_or_default()),
+    ]
+}
+
+/// The rows of `rows` idle for at least `days` (a row with no readable time stays: shown, not lost).
+fn idle_rows(rows: &[UnusedRow], now: i64, days: i64) -> Vec<UnusedRow> {
+    rows.iter()
+        .filter(|r| stuck_for(r.updated.as_deref(), now, days * 1440).is_some())
+        .cloned()
+        .collect()
+}
+
+/// Admin › System › Unused Resources: what nothing seems to use, one tab per kind, idle for at
+/// least the chosen days, with the panel's own bulk delete (run in the background, with the
+/// usual confirmation). Only a suggestion, so nothing is ever selected for you.
+#[component]
+pub fn UnusedResourcesPage() -> impl IntoView {
+    let i18n = use_i18n();
+    let data = Resource::new(data_version, |_| get_admin_unused());
+    let tab = RwSignal::new(0usize);
+    let days = RwSignal::new(UNUSED_DAYS[1]);
+    let picked = RwSignal::new(Vec::<(String, String)>::new());
+    Effect::new(move |_| {
+        tab.track();
+        days.track();
+        picked.set(Vec::new());
+    });
+    view! {
+        <PageHeader>
+            {move || {
+                let kind = UnusedKind::ALL[tab.get().min(UnusedKind::ALL.len() - 1)];
+                view! {
+                    <BulkButton label=kind.delete() picked=picked
+                        open=Arc::new(move |l, items| ops::bulk_delete(l, kind.delete(), items, move |id| kind.action(id)))/>
+                }
+            }}
+            <Transition fallback=|| ()>
+                {move || data.get().and_then(Result::ok).map(|t| view! { <TimingChip millis=t.millis calls=t.calls/> })}
+            </Transition>
+        </PageHeader>
+        <p class="hint">{move || i18n.t(K::UnusedHint)}</p>
+        <Transition fallback=|| view! { <Skeleton/> }>
+            {move || render(data.get(), move |t| {
+                let unused = StoredValue::new(t.data);
+                view! {
+                    <div class="chips" role="radiogroup" aria-label=move || i18n.t(K::StuckThreshold)>
+                        <span>{move || i18n.t(K::StuckThreshold)}</span>
+                        {UNUSED_DAYS.into_iter().map(|d| view! {
+                            <button type="button" role="radio" class="chip-choice"
+                                aria-checked=move || (days.get() == d).to_string()
+                                class:active=move || days.get() == d
+                                on:click=move |_| days.set(d)>
+                                {format!("{d} {}", i18n.t(K::Days).to_lowercase())}
+                            </button>
+                        }).collect_view()}
+                    </div>
+                    {move || {
+                        let now = jiff::Timestamp::now().as_second();
+                        let d = days.get();
+                        let all = unused.get_value();
+                        let lists = [&all.volumes, &all.floating_ips, &all.ports, &all.snapshots, &all.security_groups, &all.networks];
+                        let rows: Vec<Vec<UnusedRow>> = lists.iter().map(|f| idle_rows(&f.rows, now, d)).collect();
+                        let counts = rows.iter().map(|r| r.len() as u32).collect();
+                        let i = tab.get().min(UnusedKind::ALL.len() - 1);
+                        let kind = UnusedKind::ALL[i];
+                        let error = lists[i].error.clone();
+                        let select = Select { key: unused_key, picked };
+                        view! {
+                            <Tabs labels=UnusedKind::ALL.map(UnusedKind::tab).to_vec() active=tab counts=counts/>
+                            {error.map(|e| view! { <ErrorBox message=e/> })}
+                            <DataTable rows=rows[i].clone() columns=unused_columns(kind) search=unused_search select=select/>
                         }
                     }}
                 }
@@ -1274,7 +1661,13 @@ fn hypervisor_columns() -> Vec<Col<HypervisorRow>> {
     let mib = |n: i64| fmt_amount(n, QuotaUnit::Mib);
     let gib = |n: i64| fmt_amount(n, QuotaUnit::Gib);
     vec![
-        col(K::Hostname, |h: &HypervisorRow, _| h.hostname.clone()).sort_text(|h| h.hostname.clone()),
+        col(K::Hostname, |h: &HypervisorRow, _| {
+            link(
+                crate::components::pager::instances_on_host(&h.hostname),
+                h.hostname.clone(),
+            )
+        })
+        .sort_text(|h| h.hostname.clone()),
         col(K::Type, |h: &HypervisorRow, _| h.kind.clone()),
         col(K::VcpusUsed, |h: &HypervisorRow, _| h.vcpus_used.to_string())
             .sort_num(|h| h.vcpus_used)
@@ -1294,9 +1687,14 @@ fn hypervisor_columns() -> Vec<Col<HypervisorRow>> {
         col(K::DiskTotal, move |h: &HypervisorRow, _| gib(h.disk_gb))
             .sort_num(|h| h.disk_gb)
             .class("num"),
-        col(K::Instances, |h: &HypervisorRow, _| h.instances.to_string())
-            .sort_num(|h| h.instances)
-            .class("num"),
+        col(K::Instances, |h: &HypervisorRow, _| {
+            link(
+                crate::components::pager::instances_on_host(&h.hostname),
+                h.instances.to_string(),
+            )
+        })
+        .sort_num(|h| h.instances)
+        .class("num"),
     ]
 }
 
@@ -1446,6 +1844,64 @@ fn ResourceProvidersTab() -> impl IntoView {
     }
 }
 
+/// *Capacity* tab's columns: the flavor, what one instance takes, and how many more fit.
+fn capacity_columns() -> Vec<Col<CapacityRow>> {
+    vec![
+        col(K::Flavor, |r: &CapacityRow, _| r.name.clone()).sort_text(|r| r.name.clone()),
+        col(K::Vcpus, |r: &CapacityRow, _| r.vcpus.to_string())
+            .sort_num(|r| r.vcpus)
+            .class("num"),
+        col(K::Ram, |r: &CapacityRow, _| fmt_amount(r.ram_mb, QuotaUnit::Mib))
+            .sort_num(|r| r.ram_mb)
+            .class("num"),
+        col(K::Disk, |r: &CapacityRow, _| fmt_amount(r.disk_gb, QuotaUnit::Gib))
+            .sort_num(|r| r.disk_gb)
+            .class("num"),
+        col(K::FitsNow, |r: &CapacityRow, _| match r.fits {
+            None => "-".into_any(),
+            Some(n) => {
+                let tone = if n == 0 { Tone::Err } else { Tone::Ok };
+                let label = format!("{}{n}", if r.estimate { "~" } else { "" });
+                view! { <Pill tone=tone label=label/> }.into_any()
+            }
+        })
+        .sort_num(|r| r.fits.unwrap_or(-1))
+        .class("num"),
+        col(K::Hosts, |r: &CapacityRow, _| {
+            r.hosts.map_or_else(|| "-".to_string(), |n| n.to_string())
+        })
+        .sort_num(|r| r.hosts.unwrap_or(-1))
+        .class("num"),
+    ]
+}
+
+/// Search text of the *Capacity* tab: the flavor's name.
+fn capacity_search(r: &CapacityRow) -> String {
+    r.name.clone()
+}
+
+/// Admin › Hypervisors' *Capacity* tab, loaded when it opens: how many more instances of each
+/// flavor fit now, from Placement's free capacity per host.
+#[component]
+fn CapacityTab() -> impl IntoView {
+    let i18n = use_i18n();
+    let data = Resource::new(data_version, |_| get_admin_capacity());
+    let columns = StoredValue::new(capacity_columns());
+    view! {
+        <p class="hint">
+            {move || view! { <AzPill name=Some(i18n.t(K::Beta).to_string())/> }}
+            " "
+            {move || i18n.t(K::CapacityHint)}
+        </p>
+        <Transition fallback=|| view! { <Skeleton/> }>
+            {move || render(data.get(), move |t| {
+                let timing = (t.millis, t.calls);
+                view! { <DataTable rows=t.data columns=columns.get_value() search=capacity_search timing=timing/> }
+            })}
+        </Transition>
+    }
+}
+
 /// Admin › Compute › Hypervisors: Horizon's *Hypervisor Summary* charts, then
 /// the *Hypervisor*, *Compute Host* and (with Placement) *Resource Provider* tabs.
 #[component]
@@ -1454,7 +1910,6 @@ pub fn HypervisorsPage() -> impl IntoView {
     let data = Resource::new(data_version, |_| get_admin_hypervisors());
     let tab = RwSignal::new(0usize);
     let hypervisors = StoredValue::new(hypervisor_columns());
-    let hosts = StoredValue::new(host_service_columns(true));
     view! {
         <PageHeader>
             <Transition fallback=|| ()>
@@ -1469,7 +1924,13 @@ pub fn HypervisorsPage() -> impl IntoView {
                 let mut labels = vec![K::HypervisorTab, K::ComputeHost];
                 if t.data.placement {
                     labels.push(K::ResourceProvider);
+                    labels.push(K::Capacity);
                 }
+                let (down_hypervisors, down_hosts) = t.data.unhealthy();
+                let mut counts = vec![down_hypervisors, down_hosts];
+                counts.truncate(labels.len());
+                let counts_by_host = t.data.hypervisors.iter().map(|h| (h.hostname.clone(), h.instances)).collect();
+                let hosts = StoredValue::new(host_service_columns(true, counts_by_host));
                 let d = StoredValue::new(t.data);
                 view! {
                     <section class="quota-group">
@@ -1478,10 +1939,11 @@ pub fn HypervisorsPage() -> impl IntoView {
                             {summary.into_iter().map(|(label, q)| view! { <Donut q=q label=label/> }).collect_view()}
                         </div>
                     </section>
-                    <Tabs labels=labels active=tab/>
+                    <Tabs labels=labels active=tab counts=counts/>
                     {move || match tab.get() {
                         1 => fallible(d.with_value(|d| d.hosts.clone()), hosts.get_value(), host_search),
                         2 => view! { <ResourceProvidersTab/> }.into_any(),
+                        3 => view! { <CapacityTab/> }.into_any(),
                         _ => view! { <DataTable rows=d.with_value(|d| d.hypervisors.clone()) columns=hypervisors.get_value() search=|h: &HypervisorRow| format!("{} {}", h.hostname, h.kind)/> }.into_any(),
                     }}
                 }
@@ -2011,6 +2473,34 @@ mod tests {
         assert!(flavor_search(&f).contains("hw:cpu_policy=dedicated"));
     }
 
+    #[test]
+    fn stuck_rows_keep_the_old_ones_oldest_first() {
+        let row = |id: &str, updated: Option<&str>| Owned {
+            project: "p".into(),
+            host: None,
+            project_id: None,
+            updated: updated.map(Into::into),
+            row: id.to_string(),
+        };
+        let now = "2026-12-18T12:00:00Z".parse::<jiff::Timestamp>().unwrap().as_second();
+        let rows = [
+            row("recent", Some("2026-12-18T11:50:00Z")),
+            row("hour", Some("2026-12-18T11:00:00Z")),
+            row("day", Some("2026-12-17T12:00:00Z")),
+            row("unknown", None),
+        ];
+        let ids = |m| stuck_rows(&rows, now, m).into_iter().map(|o| o.row).collect::<Vec<_>>();
+        assert_eq!(
+            ids(15),
+            ["day", "hour", "unknown"],
+            "10 minutes is not enough; no time goes last"
+        );
+        assert_eq!(ids(60), ["day", "hour", "unknown"], "exactly the threshold counts");
+        assert_eq!(ids(360), ["day", "unknown"]);
+        assert_eq!(threshold_label(15), "15 min");
+        assert_eq!(threshold_label(1440), "24 h");
+    }
+
     fn info(compute: bool, volume: bool, agents: bool) -> SystemInfo {
         SystemInfo {
             services: vec![],
@@ -2060,6 +2550,7 @@ mod tests {
             project: "-".into(),
             host: None,
             project_id: None,
+            updated: None,
             row: NetworkRow {
                 id: "n1".into(),
                 name: "n".into(),
@@ -2093,6 +2584,7 @@ mod tests {
             project: "alpha".into(),
             host: None,
             project_id: None,
+            updated: None,
             row: NetworkRow {
                 id: "n1".into(),
                 name: "ext".into(),

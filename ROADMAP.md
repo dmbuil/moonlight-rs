@@ -186,6 +186,14 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 171 | ✅ *Launch Instance*: see each security group's rules in the *Security Groups* step | — | S | — |
 | 172 | ✅ Refresh button: a short animation on click | — | XS | — |
 | 173 | ✅ *Create Load Balancer*: a diagram of what is being built | — | M | — |
+| 174 | ✅ Admin: unhealthy-service counters on the Hypervisors and System Information tabs | — | M | 85, 153 |
+| 175 | ✅ Admin: global search by ID, IP, MAC or name, jumping to the resource | — | M | 85, 88 |
+| 176 | 🚧 Admin › Unused resources: find what nobody uses, and delete it in bulk | P3 | M | 85, 88, 10 |
+| 177 | ✅ Admin › Stuck resources: instances, volumes and snapshots in a transient state for too long | — | S | 156, 88 |
+| 178 | ✅ Admin › Hypervisors: *Drain Host*, one action to disable a host and move its instances off | — | M | 153 |
+| 179 | ✅ Admin › Hypervisors: instances of a host one click away, and host names as links | — | XS | 85, 88 |
+| 180 | Admin › Quotas overview: projects near or over their quota | P3 | M | 82, 85 |
+| 181 | ✅ Admin › Capacity: how many more instances of each flavor fit | — | M | 85, 153 |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -224,7 +232,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
 150, 151, 155, 79, 158, 159, 157, 156, 160, 161, 162,
-163, 154, 165, 166, 164, 168, 169, 170, 171, 172, 173**.
+163, 154, 165, 166, 164, 168, 169, 170, 171, 172, 173, 174, 175, 177, 178, 179, 181**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -11163,6 +11171,284 @@ such diagram: it goes under *Beyond Horizon* in `FEATURES.md` when it ships.
 
 **Open questions.** Placement (over the step's fields, or beside them), and whether clicking a box
 goes to its step.
+
+## 174. Admin: unhealthy-service counters on the Hypervisors and System Information tabs
+
+> ✅ **Done** (2026-12-18). Counters on the tabs only, as decided: `Tabs` (`pages/details.rs`) takes
+> optional `counts`, drawn as a red `.tab-count` pill with an `aria-label`. Pure rules in
+> `model/admin.rs`: `HostService::unhealthy` (enabled and down, never reported, or Nova's
+> `forced_down`, a new field read by `mapping::host_services`), `NetworkAgent::unhealthy`
+> (`admin_up && !alive`), `HypervisorRow::unhealthy` (enabled and down); a disabled one is never
+> counted. `SystemInfo::unhealthy` and `Hypervisors::unhealthy` feed the five tabs from data the
+> pages already hold, so no API call is added. Tests for each rule. Browser: the test cloud had
+> every host up, so no counter showed; the pill itself was seen on *Stuck Resources*. Not built:
+> the server-side cache of `os-services` (nothing needs it without sidebar counters).
+
+**Goal.** An admin should see that something is down without opening four tabs. A small counter
+(a red pill with a number, hidden at zero) sits beside the label of each tab that lists services:
+
+- *Hypervisors* › *Hypervisor* and *Compute Host*.
+- *System Information* › *Compute Services*, *Block Storage Services* and *Network Agents*.
+
+Tabs only (the user's decision, 2026-12-18): no sidebar, group or dashboard-switcher counters,
+because those would need Moonlight to call the APIs from every admin page. The counters use data
+the two pages already load, so they add no API call. Horizon has nothing like it (its tables only
+colour the *State* column), so it goes under *Beyond Horizon* in `FEATURES.md` when it ships.
+
+**Definition of unhealthy**: a service that is **enabled and down**.
+
+- Nova and Cinder services (`HostService`): `enabled && !up`. A service that never reported
+  (`updated_at` is `None`) counts too. Nova's `forced_down` counts as down (decided: yes), when
+  the SDK returns it; add the field to `HostService` and the mapper.
+- Hypervisors (decided: yes): `status` enabled and `state` down, from `os-hypervisors`.
+- Neutron agents (`NetworkAgent`): `admin_up && !alive`.
+- A **disabled** service or hypervisor that is down is *not* counted: it is how an operator takes
+  a host out for maintenance, so counting it would leave the badge on permanently. It stays grey
+  in the *State* column as today.
+
+**Implementation.**
+
+- One pure function per kind in `model/admin.rs`, next to the rows: `HostService::unhealthy()`,
+  `NetworkAgent::unhealthy()`, `HypervisorRow::unhealthy()`. Unit tests for enabled/down,
+  disabled/down, up, never reported, `forced_down`.
+- `Tabs` (`pages/details.rs`) takes `Vec<K>` labels today; give it an optional count per tab
+  (`Vec<(K, u32)>`) and render the pill beside the label. `SystemInfoPage` and `HypervisorsPage`
+  (`pages/admin.rs`) compute the counts from the `SystemInfo` / hypervisors data they already
+  hold, so a refresh updates them with the table.
+- Server cache (decided: yes): both pages read Nova's `os-services`, so a short cache (a few
+  seconds, per session) lets *Hypervisors* and *System Information* share that call instead of
+  repeating it when the admin moves between them. Look at the existing session cache in
+  `server/` first; if it has no fit, record that and skip, since the counters need no call of
+  their own.
+- Style in `style/main.css`: a danger pill that reads in light and dark and is not colour alone
+  (the number, and an `aria-label` such as *3 services down*). Every label in `src/i18n.rs`, both
+  languages. No new action, so no dry-run test.
+
+**Out of scope** (decided): instances in `ERROR` or stuck tasks as another kind of unhealthy, and
+any counter outside the tabs.
+
+## 175. Admin: global search by ID, IP, MAC or name, jumping to the resource
+
+> ✅ **Done** (2026-12-18). First slice: instances, volumes, snapshots, images, networks, ports,
+> routers and floating IPs. `model::classify_search` (UUID with or without dashes, IP, MAC, name),
+> `fetch::admin_search` (a UUID by ID per service, a 404 being no hit; an IP through ports,
+> floating IPs and servers; a MAC through ports; a name through the paged lists' first filter;
+> 25 rows per kind, each kind failing on its own), `mapping::search_hit`, `api::admin_search`
+> (admin only, GETs only), `/admin/search?q=` (`AdminSearchPage`, one hit opens at once) and a
+> Mística *SearchField* in the top bar (`AdminSearchBox`, `components/layout.rs`: icon, floating
+> label, clear button; always in the markup so hydration matches, shown to admins on `/admin`
+> pages, hidden below 720px). Browser: a name matched two instances; an IP matched two ports of
+> two projects. Not done: Heat stacks, key pairs and security groups, the `/` shortcut, and a
+> popover instead of a page.
+
+**Goal.** "Whose is this IP?", "which instance has this MAC?", "what is this UUID?" are the questions
+an admin gets all day, and Horizon answers each by opening a list, choosing a project and
+filtering. A search box in the Admin top bar takes a UUID, an IPv4/IPv6 address, a MAC or a name
+fragment and lists what matches across every project (instances, ports, floating IPs, volumes,
+snapshots, images, networks, routers, load balancers), each hit with its type, project and a link
+to its detail page. One exact hit goes straight to it.
+
+**Implementation.**
+
+- Recognise the input first (UUID, IP, MAC, other) so each kind runs only the calls that can match:
+  an IP → ports `fixed_ips` filter (all projects), floating IPs `floating_ip_address`, instances
+  `ip`; a MAC → ports `mac_address`; a UUID → one `GET` per kind, 404s ignored, in parallel;
+  a name → the servers' and networks' `name` filter, capped (25 per kind) with a *more…* link to
+  the filtered Admin list (the filters of item 88, `FilterBar`).
+- One server function `api::admin_search(q)` (`require_admin` first), each kind failing on its own
+  (`model::Fallible`) and skipped when the catalog lacks the service. The cost chip shows the calls.
+- Project and owner names through the existing name lookups (item 64 filters Neutron by project).
+- Front end: a box in the Admin layout (`components/layout.rs`) opening a results popover or
+  `/admin/search?q=`; a result is a `link`. Shortcut `/` to focus it. i18n both languages.
+- Tests: the input classifier (UUID with and without dashes, IPv6, MAC forms), the mapping of each
+  kind's hit, the cap. No write, so no dry-run test.
+
+**Open questions.** Popover or page; whether to search Heat stacks, keypairs and security groups
+(by name) in the first slice.
+
+## 176. Admin › Unused resources: find what nobody uses, and delete it in bulk
+
+> 🚧 **In progress** (2026-12-18). `/admin/unused` (*System › Unused Resources*, icon
+> `ARCHIVE`, needs the network service): `fetch::admin_unused` reads whole lists (marker paging,
+> 1000 rows a request, at most 10 requests a list, else that tab says it is too long to judge)
+> and the pure rules in `mapping/admin.rs` pick the candidates: volumes `available` with no
+> attachment, floating IPs with no port, ports `DOWN` with no device and no owner, snapshots
+> whose volume is in no project, security groups on no port and named by no other group's rule
+> (never `default`), networks with no port (never shared or external); one test per rule. The
+> page keeps rows idle (`updated_at`, not `created_at`: a volume detached long ago is the point)
+> for 7 / 30 / 90 days (default 30, `stuck_for` reused), one tab per kind with counter pills, the
+> row checkboxes and the panel's own bulk delete (`OsAction::VolumeDelete`, `FloatingIpRelease`,
+> `PortDelete`, `SnapshotDelete`, `SecurityGroupDelete`, `NetworkDelete`: no new request shape),
+> never preselected, with a hint that "unused" is a suggestion. Browser (test cloud, dry-run, no
+> dialog submitted): 8 API calls, 1.28 s; 48 volumes, 21 floating IPs, 14 ports, 15 security
+> groups, no snapshots or networks; 90 days leaves 16 volumes. Not done: the *Images* tab (needs
+> every instance's image, the heavy one), the age as a per-kind default, an open question still:
+> floating IPs kept for DNS are listed.
+
+**Goal.** Clouds accumulate leftovers that cost quota and storage: volumes attached to nothing for
+weeks, unassociated floating IPs, ports `DOWN` with no device, snapshots whose volume is gone,
+images no instance uses, security groups attached to no port, networks with no ports. Horizon
+makes the admin find each by eye. A page *Admin › System › Unused Resources* has one tab per
+kind, listing every project's candidates with the project, the age (`created_at`), and the
+existing row checkboxes and *Delete* bulk button (item 10), run in the background (item 87).
+
+**Implementation.**
+
+- Read-only first, writes reuse the existing delete actions (`OsAction`s of each panel; no new
+  request shape, so the existing dry-run tests still apply and one test per tab's selection rule).
+- Rules as pure functions over rows already mapped: volume `available` with no attachments and
+  older than N days; floating IP with no `port_id`; port `DOWN` with empty `device_id` and no
+  `device_owner`; snapshot whose `volume_id` is not in the volume list; security group not
+  referenced by any port or instance and not `default`; image owned by a project and used by no
+  instance (needs the instance list: heavy, last slice). Age threshold chosen in the page header
+  (7 / 30 / 90 days), default 30.
+- Use the paged Admin fetches of item 88; a tab loads only when opened. Say plainly that "unused"
+  is a suggestion: a volume can be a deliberate spare, so deletion is never preselected.
+- Gate like the Admin panels (`needs::ADMIN`); hide a tab when its service is missing.
+
+**Open questions.** The default age; whether to count a floating IP kept for DNS as unused.
+
+## 177. Admin › Stuck resources: instances, volumes and snapshots in a transient state for too long
+
+> ✅ **Done** (2026-12-18). `/admin/stuck` (*System › Stuck Resources*, card icon `IconErrorLight`):
+> `fetch::admin_stuck` reads each transient or failed status (`STUCK_*_STATUSES` in
+> `model/admin.rs`) with the paged lists' server-side filter, [`FAN_OUT`] at a time, 22 GETs plus
+> the project names. `Owned` gained `updated` (Nova `updated`, Cinder `updated_at`). The page
+> keeps rows older than 15 min / 1 h / 6 h / 24 h (`stuck_for`, client side, so changing it costs no
+> call), oldest first, in the Admin instance, volume and snapshot columns plus *Stuck for*, with
+> their usual menus (*Reset State*, *Force Delete*) and the counter pills of item 174. Browser
+> (test cloud, 1 h): 25 instances, 5 volumes, 19 snapshots, 23 API calls, 1.2 s. Not done: the
+> Overview card with the three counts, a `task_state` filter for statuses Nova lists as `ACTIVE`.
+
+**Goal.** An instance in `BUILD`, `ERROR` or a task state for an hour, a volume `creating` /
+`deleting` / `error_*` for a day, a snapshot `creating`: these are what an admin hunts for each
+morning, with filters one at a time. One page lists them all, oldest first, with the time stuck,
+the project and the rescue actions item 156 added (*Reset State*, *Force Delete*) in each row's
+menu.
+
+**Implementation.**
+
+- A page under Admin (a tab set on *System › Unused Resources*' sibling, or in *Overview*: decide
+  with 176). Data from the paged Admin lists with the server-side status filter (item 88): servers
+  with `status` in (`BUILD`, `ERROR`) or a `task_state`; volumes and snapshots in the transient or
+  `error*` statuses. "For too long" compares `updated_at` with now against a threshold chosen in
+  the header (15 min / 1 h / 1 day).
+- Pure `stuck_for(updated_at, now)` and the status sets, unit tested. The rows are the existing
+  Admin rows (`Owned<…>`) with their menus, so no new action.
+- The *Overview* could show the three counts as a card linking here (leave for later; it adds
+  calls to a page that has few).
+
+**Open questions.** Thresholds per kind (an instance `BUILD` of an hour is stuck, a `resize` may not
+be).
+
+## 178. Admin › Hypervisors: *Drain Host*, one action to disable a host and move its instances off
+
+> ✅ **Done** (2026-12-18). *Drain Host* in the Compute Host row menu of an enabled `nova-compute`
+> (needs compute 2.53, `needs::SERVICE_TOGGLE`): `migrate_host_item(lang, host, Some(service_id))`
+> in `ops/admin_compute.rs` is *Migrate Host*'s dialog plus a required *Reason*; its batch starts
+> with `ComputeServiceSet { enabled: false, reason }`, then one live or cold migration per ticked
+> instance (stopped ones cold), so no new action and the `OsAction::Batch` dry-run preview shows
+> the ordered requests (test
+> `draining_a_host_disables_its_service_before_moving_the_instances`). The Compute Host tab has an
+> *Instances* column from the hypervisors' `running_vms` (a link to the host's instances, a green
+> *Drained* pill at zero). Browser (test cloud, dry-run): the dialog lists the host's 42 instances
+> ticked and the submit button waits for the confirmation; nothing was submitted. Not done: waiting
+> for each live migration (the batch sends them one after another and a refusal does not stop the
+> rest, as in *Migrate Host*), skipping instances Nova would refuse.
+
+**Goal.** Maintenance on a compute host today means: disable the service with a reason, then
+migrate each instance, one dialog at a time (or *Migrate Host* once item 153 is verified). *Drain
+Host* does it as one confirmed action: disable `nova-compute` with a reason (offering the
+ticket text the admin types), then live-migrate or cold-migrate every instance, in the background
+with the progress card of item 87, and show what is left on the host. Horizon has no equivalent.
+
+**Implementation.**
+
+- Compose existing actions as a batch: `ComputeServiceSet { enabled: false, reason }` first, then the
+  per-instance migrate actions of item 153 (`ChoiceSet::HostInstances`, scheduler picks the
+  target). A dry-run test asserts the exact ordered requests.
+- Dialog: reason (required, as *Disable Service*), live vs. cold, instance list ticked (excluding
+  instances that cannot move: with a local config drive or pinned, show why when Nova refuses).
+- A *Drained* check afterwards: the host's instance count (`host` filter with `all_tenants`) as a
+  pill in the *Compute Host* row, so the admin sees `0 instances` before powering it off.
+- Gated by the compute extensions item 153 uses (`needs::EVACUATE`'s neighbours); `admin_only`.
+
+**Open questions.** Whether to wait for each live migration (Nova allows several at once; the
+default `max_concurrent_live_migrations` is 1 on the source).
+
+## 179. Admin › Hypervisors: instances of a host one click away, and host names as links
+
+> ✅ **Done** (2026-12-18). `components::pager::instances_on_host` builds
+> `/admin/instances?f=host&q=…` (the Admin instance list already had the `host` filter). Linked: the
+> *Hostname* and *Instances* cells of the *Hypervisor* tab and the *Host* of `nova-compute` rows in
+> the *Compute Host* and *Compute Services* tabs (Cinder's `host@backend` is not a Nova host). Browser:
+> a host's link listed 42 instances, its count. Not done: the reverse link from an instance's host.
+
+**Goal.** The *Compute Host*, *Hypervisor* and *Compute Services* rows show the host name as plain
+text and the *Hypervisor* row's *Instances* count as a number. An admin wants to click it and
+see those instances. Make the host name a link to Admin › Instances filtered by that host
+(Nova's `host` filter, which the instance list's `FilterBar` may not offer yet), and the count too.
+The same on an instance's *Host* in Admin › Instances, going the other way.
+
+**Implementation.**
+
+- Add a `host` filter to the Admin instances `FilterDef` table (`model/mod.rs`, item 88) and a
+  `with_filter` link from `host_service_columns` and `hypervisor_columns` (`pages/admin.rs`).
+- Test: the filter's param name reaches Nova's query; the link href is encoded.
+- No new fetch.
+
+## 180. Admin › Quotas overview: projects near or over their quota
+
+**Goal.** To know who is running out of quota an admin opens each project. A table of every project
+with vCPUs, RAM, instances, volumes, GB and floating IPs as *used / limit* bars, sorted by the
+fullest, with a pill for ≥ 80% and for over quota, and *Edit Quotas* (item 82, already there) in
+the row's menu. Horizon shows only one project's quotas at a time.
+
+**Implementation.**
+
+- Nova `limits` and Cinder/Neutron quota usage need the project's scope: for other projects use
+  `os-quota-sets/{id}?detail=true` (Nova, Cinder) and `quotas/{id}/details` (Neutron), one set of
+  calls per project, so page it (item 88) and fetch only the visible page. Measure on the test
+  cloud before choosing the page size.
+- Reuse `mapping::quota_rows` and the `Quota` bars of the Project › Quotas page (item 82).
+- Pure `usage_ratio` and the threshold pills with tests.
+
+**Open questions.** Cost on a cloud with hundreds of projects: show only projects with usage, or
+only on demand per filter.
+
+## 181. Admin › Capacity: how many more instances of each flavor fit
+
+> ✅ **Done** (2026-12-18). *Capacity* tab of Hypervisors (with Placement): `fetch::admin_capacity`
+> lists the flavors and asks `allocation_candidates?resources=VCPU:n,MEMORY_MB:m&limit=1000`
+> once per distinct vCPU/RAM pair (disk is never asked or counted: only compute limits the number,
+> 2026-12-18 on the user's request), [`FAN_OUT`] at a
+> time, at placement 1.16 (`limit` is 1.16: at 1.14 Placement refuses it with a 400). Instead of
+> counting hosts, `mapping::capacity_fits` sums for each host in the allocation requests the least
+> over the classes of `(capacity - used) / amount` from `provider_summaries`, so it is the number
+> of instances that fit, and the hosts that take at least one. A `~` marks flavors with extra specs
+> Placement's query does not weigh (`specs_not_counted`: `resources:`, `trait:`, `hw:`, PCI,
+> aggregate matching): an upper bound, as the tab's hint says. Test
+> `capacity_sums_what_each_host_still_holds`. Browser (test cloud): 210 flavors, 49 API calls,
+> 0.85 s, none refused. Not done: the count per aggregate; a config item listing the resources the
+> count weighs (`cpu`, `memory`, and possibly `disk`), now fixed to CPU and memory (the user asked
+> for it later, not now).
+
+**Goal.** The *Hypervisor Summary* donuts say how much CPU, RAM and disk are used, not whether the
+next 8 vCPU / 32 GB instance will fit, which depends on fragmentation across hosts. A *Capacity*
+tab on Hypervisors lists the flavors with *how many more fit now* (and per aggregate), from
+Placement's allocation candidates, so an admin can answer a project's request without trying it.
+
+**Implementation.**
+
+- Needs Placement (the *Resource Provider* tab already checks it). Per flavor: `GET
+  /allocation_candidates?resources=VCPU:n,MEMORY_MB:m,DISK_GB:d&limit=1000`, counting providers
+  that can host at least one; run them in parallel with a cap, flavors paged. Take the flavor's
+  `resources:`/`trait:` extra specs into account or say they are ignored.
+- Read-only; no new action. The count is an upper bound for one instance on one host: label it.
+- A pure `flavor_resources(flavor)` and the count mapper tested on fixtures.
+
+**Open questions.** Whether the extra specs (traits, NUMA) can be reproduced faithfully; if
+not, scope to flavors without them.
 
 ## Also pending (from the PoC)
 

@@ -225,6 +225,11 @@ pub fn with_filter(m: &ParamsMap, field: &str, value: &str) -> String {
     out.to_query_string()
 }
 
+/// Admin › Instances filtered by `host` (roadmap 179): the link of a host name elsewhere.
+pub fn instances_on_host(host: &str) -> String {
+    format!("/admin/instances{}", with_filter(&ParamsMap::new(), "host", host))
+}
+
 /// The query string (with its `?`) of a new server-side sort over `m` (`None`:
 /// the API's default order). The filter survives; the marker doesn't, since the
 /// rows of page *N* change with the order.
@@ -611,6 +616,14 @@ pub fn paged_table<T: Clone + Send + Sync + 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_host_links_to_its_instances() {
+        let link = instances_on_host("c1.example");
+        assert!(link.starts_with("/admin/instances?f=host&q=c1"), "{link}");
+        let odd = instances_on_host("a b&c");
+        assert!(!odd.contains(' ') && !odd.contains("&c"), "encoded: {odd}");
+    }
 
     #[test]
     fn every_server_sort_key_comes_from_a_header() {
