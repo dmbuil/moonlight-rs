@@ -194,6 +194,7 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 179 | ✅ Admin › Hypervisors: instances of a host one click away, and host names as links | — | XS | 85, 88 |
 | 180 | Admin › Quotas overview: projects near or over their quota | P3 | M | 82, 85 |
 | 181 | ✅ Admin › Capacity: how many more instances of each flavor fit | — | M | 85, 153 |
+| 183 | ✅ Dialogs: fields that appear or disappear fade, so what is below slides | — | S | 98, 117 |
 | 185 | 🚧 Volumes: an *Enable Secure Boot* switch on *Edit Volume* | P2 | S | — |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
@@ -233,7 +234,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
 150, 151, 155, 79, 158, 159, 157, 156, 160, 161, 162,
-163, 154, 165, 166, 164, 168, 169, 170, 171, 172, 173, 174, 175, 177, 178, 179, 181**.
+163, 154, 165, 166, 164, 168, 169, 170, 171, 172, 173, 174, 175, 177, 178, 179, 181, 183**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -11450,6 +11451,48 @@ Placement's allocation candidates, so an admin can answer a project's request wi
 
 **Open questions.** Whether the extra specs (traits, NUMA) can be reproduced faithfully; if
 not, scope to flavors without them.
+
+## 183. Dialogs: fields that appear or disappear fade, so what is below slides
+
+> ✅ **Done** (2026-12-29, 1.0.45). `components/reveal.rs`: `reveal()` for `FieldView` and a
+> `Reveal` block for the `help_for` notes, the PromQL wizard's instance list and the empty notes
+> of the metadata and time window editors. CSS transitions (`[data-reveal]`,
+> `--motion-reveal` 220ms, `0ms` under reduced motion) rather than the Web Animations API.
+> Only changes after the user's first click or key in the dialog (`Touched`) and within the
+> step on screen are animated. `ease_height` stands aside while something is opening or closing.
+> Grid rows can't go below zero, so the pane has no `row-gap`: the space between rows is each
+> child's `margin-bottom`, which closes with the field. Browser (*Edit Volume*, *Create
+> Network*): a field eases 22px to 0 and back with the footer following, two quick toggles end
+> right, nothing animates on open or on *Next*, row spacing is unchanged, and with
+> `--motion-reveal: 0ms` it is instant. A field beside one that stays only fades; if it was the
+> taller of the two, the row still shortens at once. Not checked: Firefox, Safari, a phone
+> width, *Launch Instance*.
+
+**Goal.** In every wizard, a control that depends on another one (*Volume size* under *Create new
+volume*, a monitor's HTTP fields, a subnet's DHCP pools) pops in or out, and everything below
+jumps. It should fade and open or close instead, as the rules step did in the mockup of the
+autoscaling wizard (item 182), which the user approved as smooth on 2026-12-23. That means 220 ms,
+opacity plus height, padding and margin, and nothing under `prefers-reduced-motion`.
+
+**Implementation.** One place covers the wizards, and the one-step dialogs with them: `FieldView`
+(`components/dialog.rs`) hides a field with `style:display` from its `shown` closure.
+
+- A client-only helper beside `components/resize.rs` that runs the Web Animations API on the
+  field's element: open from nothing to its measured size, or close and only then set
+  `display: none`. A closed field takes a negative top margin equal to the grid's row gap, so no
+  gap is left behind to jump.
+- Animate only when `visible` or `hide_empty` changes within the step on screen, never on a step
+  change (`in_step`), on opening the dialog or when its choice lists first load.
+- A value is submitted by the `visible` rules, not by the element, so a field that is still
+  closing is already left out. Check that a field toggled twice quickly ends in the right state.
+- `ease_height` (item 117) already eases the dialog's own height: check the two do not fight.
+- Short fields share a grid row: there only opacity should change, unless the whole row goes.
+- The same helper for optional blocks outside `FieldView`: field notes shown by `help_for`,
+  `promql_wizard.rs`, and the editors' empty notes.
+
+This goes further than item 98's limit (only `opacity`, `transform` and colours): the height moves
+too, because a fade alone still jumps. It is one short animation on the user's own click, never on
+table rows.
 
 ## 185. Volumes: an *Enable Secure Boot* switch
 

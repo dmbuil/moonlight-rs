@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - *Edit Volume* has an *Enable Secure Boot* switch for a bootable, available volume: it sets the
   image properties that make Nova boot it with UEFI and Secure Boot [185].
 
+### Changed
+
+- In dialogs, a field that appears or disappears fades while it opens or closes, so what is below
+  slides instead of jumping [183].
+
 ## [1.0.44] - 2026-12-18
 
 ### Added

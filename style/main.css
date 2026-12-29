@@ -88,9 +88,10 @@
   /* Motion: short, no bounce; 0ms under reduced motion (below). */
   --motion-fast: 120ms;
   --motion: 160ms;
+  --motion-reveal: 220ms;
   --ease: cubic-bezier(.2, 0, 0, 1);
 }
-@media (prefers-reduced-motion: reduce) { :root { --motion-fast: 0ms; --motion: 0ms; } }
+@media (prefers-reduced-motion: reduce) { :root { --motion-fast: 0ms; --motion: 0ms; --motion-reveal: 0ms; } }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 @media (prefers-color-scheme: dark) {
@@ -741,8 +742,15 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .modal-body.wizard { display: flex; flex-direction: column; gap: 0; padding-top: 0; }
 /* A twelve-column grid: everything spans the row, `Field::short` fields four columns (three a
    line), `half` six, `quarter` three. */
-.wizard-pane { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-content: start; gap: 14px; min-width: 0; }
+.wizard-pane { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-content: start; column-gap: 14px; min-width: 0; }
+/* The space between rows is each item's bottom margin, not a row gap: a field that closes has to
+   take its space with it, and a grid row can't go below zero. */
 .wizard-pane > * { grid-column: 1 / -1; }
+/* `.modal-body` outweighs the margin shorthands of the pane's children (`.step-help`…). */
+.modal-body > .wizard-pane > * { margin-bottom: 14px; }
+.modal-body > .wizard-pane > :last-child { margin-bottom: 0; }
+.modal-body > .wizard-pane > .alert { margin-bottom: 30px; }
+.modal-body > .wizard-pane > .selection { margin-bottom: 24px; }
 .wizard-pane > .field.short { grid-column: span 4; }
 .wizard-pane > .field.half { grid-column: span 6; }
 .wizard-pane > .field.quarter { grid-column: span 3; }
@@ -1853,3 +1861,8 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 .empty-refresh p { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .admin-search, .admin-search input { transition: none; } }
 .hint .az-pill { margin-right: 6px; }
+
+/* A field or block opening or closing (`components/reveal.rs`), which sets the sizes. */
+.reveal { display: flex; flex-direction: column; gap: inherit; }
+[data-reveal] { overflow: hidden; box-sizing: border-box; min-height: 0; }
+[data-reveal][data-run] { transition: height var(--motion-reveal) var(--ease), padding var(--motion-reveal) var(--ease), margin var(--motion-reveal) var(--ease), opacity var(--motion-reveal) var(--ease); }
