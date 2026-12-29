@@ -6,6 +6,13 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.46] - 2026-12-29
+
+### Changed
+
+- Menus, dropdown lists and the date and time pickers drop into place when they open and fade out
+  when they close.
+
 ## [1.0.45] - 2026-12-29
 
 ### Added

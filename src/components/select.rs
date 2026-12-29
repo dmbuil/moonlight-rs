@@ -3,6 +3,7 @@
 //! keyboard navigation (↑/↓, Home/End, Enter, Esc, type-ahead) and a popup
 //! positioned with `position: fixed` so scrolling containers do not clip it.
 
+use crate::components::reveal::lingering;
 use leptos::prelude::*;
 
 use crate::i18n::{K, use_i18n};
@@ -93,6 +94,7 @@ pub fn Combo(
     let i18n = use_i18n();
     let empty_label = StoredValue::new(empty_label);
     let open = RwSignal::new(false);
+    let mounted = lingering(open);
     let query = RwSignal::new(String::new());
     let active: RwSignal<Option<usize>> = RwSignal::new(None);
     let pos = RwSignal::new(String::new());
@@ -141,8 +143,6 @@ pub fn Combo(
     let ticked: RwSignal<Vec<String>> = RwSignal::new(Vec::new());
     let close = move |refocus: bool| {
         open.set(false);
-        query.set(String::new());
-        ticked.set(Vec::new());
         if refocus && let Some(t) = trigger.get_untracked() {
             let _ = t.focus();
         }
@@ -173,6 +173,8 @@ pub fn Combo(
         if options.get_untracked().is_none() {
             return;
         }
+        query.set(String::new());
+        ticked.set(Vec::new());
         let v = value.get_untracked();
         active.set(shown().iter().position(|c| c.value == v).or(Some(0)));
         pos.set(place(trigger));
@@ -257,9 +259,9 @@ pub fn Combo(
                 </span>
                 <svg aria-hidden="true" viewBox="0 0 10 6" width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
             </button>
-            <Show when=move || open.get()>
-                <div class="combo-veil" on:mousedown=move |_| close(false)></div>
-                <div class="combo-pop" style=move || pos.get()>
+            <Show when=move || mounted.get()>
+                <div class="combo-veil" class:closing=move || !open.get() on:mousedown=move |_| close(false)></div>
+                <div class="combo-pop" class:closing=move || !open.get() style=move || pos.get()>
                     <Show when=searchable>
                         <input type="search" class="combo-search" node_ref=search
                             placeholder=move || i18n.t(K::FilterPlaceholder)

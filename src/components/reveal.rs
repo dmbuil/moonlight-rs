@@ -30,6 +30,31 @@ pub fn Reveal(open: Signal<bool>, children: Children) -> impl IntoView {
     view! { <div class="reveal" node_ref=node style:display=first>{children()}</div> }
 }
 
+/// How long a closed pop-up stays in the page, fading: `--motion-pop`.
+const POP_CLOSE: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// Whether a pop-up is in the page: while `open`, and [`POP_CLOSE`] longer so its closing can
+/// show (it carries the class `closing` meanwhile).
+pub fn lingering(open: RwSignal<bool>) -> Signal<bool> {
+    let mounted = RwSignal::new(open.get_untracked());
+    Effect::new(move |_| {
+        if open.get() {
+            mounted.set(true);
+        } else if mounted.get_untracked() {
+            set_timeout(
+                move || {
+                    // Reopened meanwhile, or gone with its dialog.
+                    if open.try_get_untracked() == Some(false) {
+                        let _ = mounted.try_set(false);
+                    }
+                },
+                POP_CLOSE,
+            );
+        }
+    });
+    mounted.into()
+}
+
 #[cfg(feature = "hydrate")]
 mod imp {
     use std::cell::Cell;
