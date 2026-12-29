@@ -112,27 +112,41 @@ pub fn volume_items(lang: Lang, v: &Volume) -> Vec<MenuItem> {
         }));
     }
     let (i, n, d) = (v.id.clone(), v.name.clone(), v.description.clone().unwrap_or_default());
-    let bootable = v.bootable;
+    let (bootable, secure, q35) = (v.bootable, v.secure_boot, v.needs_q35);
+    // Only an available volume: a running instance keeps the firmware it booted with.
+    let offer_secure = v.status.eq_ignore_ascii_case("available");
     items.push(MenuItem::dialog(tr(K::EditVolume), move || {
         let i = i.clone();
-        Dialog::form(
-            t(lang, K::EditVolume),
-            t(lang, K::Save),
-            vec![
-                Field::text("name", t(lang, K::VolumeName)).value(n.clone()),
-                Field::area("description", t(lang, K::Description)).value(d.clone()),
-                Field::check("bootable", t(lang, K::Bootable), bootable).look(Look::Switch),
-            ],
-            move |v| {
-                let checked = v.flag("bootable");
-                Ok(OsAction::VolumeUpdate {
-                    id: i.clone(),
-                    name: v.get("name"),
-                    description: v.opt("description"),
-                    bootable: (checked != bootable).then_some(checked),
-                })
-            },
-        )
+        let mut fields = vec![
+            Field::text("name", t(lang, K::VolumeName)).value(n.clone()),
+            Field::area("description", t(lang, K::Description)).value(d.clone()),
+            Field::check("bootable", t(lang, K::Bootable), bootable).look(Look::Switch),
+        ];
+        if offer_secure {
+            fields.push(
+                Field::check("secure_boot", t(lang, K::EnableSecureBoot), secure)
+                    .look(Look::Switch)
+                    // Red: on a disk installed for BIOS it leaves the volume unbootable.
+                    .danger()
+                    .tip(t(lang, K::TipSecureBoot))
+                    .when("bootable", "true"),
+            );
+        }
+        Dialog::form(t(lang, K::EditVolume), t(lang, K::Save), fields, move |v| {
+            let checked = v.flag("bootable");
+            // The switch is hidden while *Bootable* is off: nothing to change then.
+            let wanted = (offer_secure && checked).then(|| v.flag("secure_boot"));
+            Ok(OsAction::VolumeUpdate {
+                id: i.clone(),
+                name: v.get("name"),
+                description: v.opt("description"),
+                bootable: (checked != bootable).then_some(checked),
+                secure_boot: wanted.filter(|on| *on != secure).map(|on| match on {
+                    true => SecureBoot::On { q35 },
+                    false => SecureBoot::Off,
+                }),
+            })
+        })
     }));
     let (i, size) = (v.id.clone(), v.size_gb);
     items.push(MenuItem::dialog(tr(K::ExtendVolume), move || {
@@ -762,6 +776,43 @@ mod tests {
         assert_eq!(sent("false"), Some(false));
     }
 
+    #[test]
+    fn edit_volume_sends_secure_boot_only_when_the_shown_switch_changed() {
+        let sent = |v: &Volume, bootable, secure| {
+            let items = volume_items(Lang::EnUs, v);
+            let dialog = item_dialog(&items, "Edit Volume");
+            match (dialog.build)(&vals(&[("bootable", bootable), ("secure_boot", secure)])) {
+                Ok(OsAction::VolumeUpdate { secure_boot, .. }) => secure_boot,
+                other => panic!("{other:?}"),
+            }
+        };
+        let off = Volume {
+            bootable: true,
+            needs_q35: true,
+            ..volume("available")
+        };
+        assert_eq!(sent(&off, "true", "false"), None);
+        assert_eq!(sent(&off, "true", "true"), Some(SecureBoot::On { q35: true }));
+        assert_eq!(sent(&off, "false", "true"), None, "hidden while Bootable is off");
+        let on = Volume {
+            secure_boot: true,
+            ..off.clone()
+        };
+        assert_eq!(sent(&on, "true", "true"), None);
+        assert_eq!(sent(&on, "true", "false"), Some(SecureBoot::Off));
+        assert_eq!(sent(&on, "false", "false"), None);
+        let attached = Volume {
+            status: "in-use".into(),
+            ..on
+        };
+        assert!(
+            item_dialog(&volume_items(Lang::EnUs, &attached), "Edit Volume")
+                .fields
+                .iter()
+                .all(|f| f.name != "secure_boot")
+        );
+    }
+
     fn volume_group_row() -> VolumeGroupRow {
         VolumeGroupRow {
             id: "g1".into(),
@@ -1161,6 +1212,8 @@ mod tests {
             availability_zone: None,
             bootable: false,
             encrypted: false,
+            secure_boot: false,
+            needs_q35: false,
             metadata: vec![],
             transfer: None,
         };

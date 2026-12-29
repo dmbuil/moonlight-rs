@@ -442,6 +442,8 @@ translations! {
     // Volumes
     AttachedTo => "Attached To", "Adjunto a";
     Bootable => "Bootable", "Arrancable";
+    EnableSecureBoot => "Enable Secure Boot", "Activar arranque seguro";
+    TipSecureBoot => "Sets on the volume the image properties Nova needs to boot it with **UEFI** and **Secure Boot** (`os_secure_boot=required`).\n- The system on the disk must be installed for UEFI and signed: a BIOS-only one will not boot.\n- A host without Secure Boot support gives *No valid host*.\n- A flavor with `os:secure_boot=disabled` is refused.\nSwitching it off leaves the UEFI firmware set.", "Pone en el volumen las propiedades de imagen que Nova necesita para arrancarlo con **UEFI** y **arranque seguro** (`os_secure_boot=required`).\n- El sistema del disco debe estar instalado para UEFI y firmado: uno solo para BIOS no arrancará.\n- Si ningún host admite arranque seguro, el lanzamiento da *No valid host*.\n- Nova rechaza un sabor con `os:secure_boot=disabled`.\nAl desactivarlo, el firmware UEFI se mantiene.";
     Encrypted => "Encrypted", "Cifrado";
     VolumeName => "Volume Name", "Nombre del volumen";
     On => "on", "en";

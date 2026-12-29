@@ -6,6 +6,13 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.45] - 2026-12-29
+
+### Added
+
+- *Edit Volume* has an *Enable Secure Boot* switch for a bootable, available volume: it sets the
+  image properties that make Nova boot it with UEFI and Secure Boot [185].
+
 ## [1.0.44] - 2026-12-18
 
 ### Added

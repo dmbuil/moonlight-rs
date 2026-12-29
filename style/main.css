@@ -1754,9 +1754,9 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 
 /* A risky checkbox (*Unrestricted*): red ring and fill, focused too. After the rules above, which
    would repaint it in the control colour. */
-.field.check.danger input[type=checkbox], .field.check.danger input[type=checkbox]:focus { border-color: transparent; box-shadow: inset 0 0 0 2px var(--danger); }
-.field.check.danger input[type=checkbox]:checked, .field.check.danger input[type=checkbox]:checked:focus { box-shadow: inset 0 0 0 12px var(--danger); }
-.field.check.danger input[type=checkbox]:focus-visible { outline-color: var(--danger); }
+.field.check.danger:not(.switch) input[type=checkbox], .field.check.danger:not(.switch) input[type=checkbox]:focus { border-color: transparent; box-shadow: inset 0 0 0 2px var(--danger); }
+.field.check.danger:not(.switch) input[type=checkbox]:checked, .field.check.danger:not(.switch) input[type=checkbox]:checked:focus { box-shadow: inset 0 0 0 12px var(--danger); }
+.field.check.danger:not(.switch) input[type=checkbox]:focus-visible { outline-color: var(--danger); }
 
 /* Prometheus alarms: the Query field's Wizard | Raw query switch and the wizard
    (components/promql_wizard.rs). The switch shares the label's row. */

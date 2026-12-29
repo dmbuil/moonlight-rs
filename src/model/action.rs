@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// What *Edit Volume*'s *Enable Secure Boot* switch changes in the volume's image metadata.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum SecureBoot {
+    /// Sets UEFI firmware and required Secure Boot, and the `q35` machine type when `q35`.
+    On { q35: bool },
+    /// Unsets `os_secure_boot` only.
+    Off,
+}
+
 /// Every mutating operation Moonlight can perform.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum OsAction {
@@ -197,6 +206,9 @@ pub enum OsAction {
         description: Option<String>,
         #[serde(default)]
         bootable: Option<bool>,
+        /// *Enable Secure Boot*, when the switch changed: image metadata actions.
+        #[serde(default)]
+        secure_boot: Option<SecureBoot>,
     },
     /// *Extend Volume*: `os-extend` action to `new_size_gb` (GiB; Cinder only grows a volume).
     VolumeExtend { id: String, new_size_gb: u32 },

@@ -1139,6 +1139,7 @@ mod tests {
             name: id(" data "),
             description: None,
             bootable: None,
+            secure_boot: None,
         })
         .await;
         assert_eq!(
@@ -1155,6 +1156,7 @@ mod tests {
                 name: id("data"),
                 description: None,
                 bootable: Some(flag),
+                secure_boot: None,
             })
             .await;
             assert_eq!(r.len(), 2);
@@ -1165,6 +1167,36 @@ mod tests {
                     "/volumes/v1/action",
                     json!({"os-set_bootable": {"bootable": flag}})
                 )
+            );
+        }
+        for (change, expected) in [
+            (
+                SecureBoot::On { q35: true },
+                json!({"os-set_image_metadata": {"metadata": {
+                    "hw_firmware_type": "uefi", "hw_machine_type": "q35", "os_secure_boot": "required"}}}),
+            ),
+            (
+                SecureBoot::On { q35: false },
+                json!({"os-set_image_metadata": {"metadata": {
+                    "hw_firmware_type": "uefi", "os_secure_boot": "required"}}}),
+            ),
+            (
+                SecureBoot::Off,
+                json!({"os-unset_image_metadata": {"key": "os_secure_boot"}}),
+            ),
+        ] {
+            let r = dry(OsAction::VolumeUpdate {
+                id: id("v1"),
+                name: id("data"),
+                description: None,
+                bootable: None,
+                secure_boot: Some(change),
+            })
+            .await;
+            assert_eq!(r.len(), 2);
+            assert_eq!(
+                (r[1].method.as_str(), r[1].path.as_str(), body(&r[1])),
+                ("POST", "/volumes/v1/action", expected)
             );
         }
         let r = dry(OsAction::SnapshotUpdate {
