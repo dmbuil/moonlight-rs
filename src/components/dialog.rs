@@ -2,6 +2,7 @@
 //! (fields, dynamic choices, conditional visibility), a confirmation variant
 //! for destructive actions, and a result view that shows the dry-run requests.
 
+use crate::components::reveal::{Reveal, Touched, reveal};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -1164,6 +1165,8 @@ fn DialogView(
 ) -> impl IntoView {
     let i18n = use_i18n();
     let dialogs = use_dialogs();
+    let touched = StoredValue::new(false);
+    provide_context(Touched(touched));
     let on_top = done.is_some();
     // Closes this dialog only; the one under it, if any, stays as it was.
     let dismiss = Callback::new(move |()| {
@@ -1530,7 +1533,11 @@ fn DialogView(
                         let submit_label = submit_label.clone();
                         let block = block.clone();
                         view! {
-                            <form class="modal-body" class:wizard=wizard on:submit=move |ev| {
+                            <form class="modal-body" class:wizard=wizard
+                                on:click:capture=move |_| touched.set_value(true)
+                                on:input:capture=move |_| touched.set_value(true)
+                                on:keydown:capture=move |_| touched.set_value(true)
+                                on:submit=move |ev| {
                                 ev.prevent_default();
                                 if ack.get_untracked() { submit() }
                             }>
@@ -1826,13 +1833,21 @@ fn FieldView(
     let get = move || values.with(|v| v.get(name).cloned().unwrap_or_default());
     let put = move |v: String| set.run((name, v));
     let f = field.clone();
-    let shown = move || {
+    // Visible by the dialog's rules, whatever step is on screen.
+    let open_now = Signal::derive(move || {
         !f.fixed
-            && in_step.get()
             && values.with(|v| visible(&f, v, &all))
             && !(f.hide_empty
                 && matches!(&f.kind, Kind::Select(src) | Kind::Multi(src) | Kind::Pick { src, .. } if resolve(src, values, choices).is_some_and(|l| l.is_empty())))
+    });
+    // Shown and hidden by `reveal`, which animates the user's own changes within a step.
+    let node = NodeRef::<leptos::html::Div>::new();
+    let first = if in_step.get_untracked() && open_now.get_untracked() {
+        ""
+    } else {
+        "none"
     };
+    reveal(node, in_step, open_now);
     let label = field.label.clone();
     let req = field.required;
     let help = field.help.clone();
@@ -1972,7 +1987,7 @@ fn FieldView(
         // A check box, or either of the two as a *Switch*.
         Kind::Check | Kind::YesNo => {
             return view! {
-                <div class="field check" class:half=field.half class:short=field.short class:switch=switch class:danger=field.danger style:display=move || if shown() { "" } else { "none" }>
+                <div class="field check" class:half=field.half class:short=field.short class:switch=switch class:danger=field.danger node_ref=node style:display=first>
                     // The (i) sits after the label, not inside it: a click on it must not tick the box.
                     <div class="check-head">
                         <label>
@@ -2139,7 +2154,7 @@ fn FieldView(
         }
     });
     view! {
-        <div class=class class:led=led class:short=short class:half=half class:quarter=quarter class:new-line=new_line class:invalid=move || error.get().is_some() style:display=move || if shown() { "" } else { "none" }>
+        <div class=class class:led=led class:short=short class:half=half class:quarter=quarter class:new-line=new_line class:invalid=move || error.get().is_some() node_ref=node style:display=first>
             {label_view}
             {summary}
             {(!creators.is_empty()).then(|| view! {
@@ -2153,7 +2168,11 @@ fn FieldView(
                 </div>
             })}
             {control}
-            {help.map(|h| view! { <small class="muted" style:display=move || if help_for.is_none_or(|v| get() == v) { "" } else { "none" }>{h}</small> })}
+            // A note about one choice opens with it.
+            {help.map(|h| match help_for {
+                None => view! { <small class="muted">{h}</small> }.into_any(),
+                Some(v) => view! { <Reveal open=Signal::derive(move || get() == v)><small class="muted">{h}</small></Reveal> }.into_any(),
+            })}
             {error_view}
         </div>
     }.into_any()
@@ -2330,7 +2349,7 @@ fn KeyValueRows(
     };
     view! {
         <div class="kv-rows" id=id role="group" aria-labelledby=labelled_by>
-            {move || rows.with(Vec::is_empty).then(|| view! { <p class="muted">{i18n.t(K::NoMetadata)}</p> })}
+            <Reveal open=Signal::derive(move || rows.with(Vec::is_empty))><p class="muted">{move || i18n.t(K::NoMetadata)}</p></Reveal>
             <For each=move || rows.get() key=|(i, _, _)| *i let:row>
                 {
                     let (i, k, v) = row;

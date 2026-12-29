@@ -37,9 +37,19 @@ pub fn volumes_page(raw: &[Value], servers: &[Value]) -> Vec<Volume> {
             bootable: b(v, "bootable"),
             transfer: None,
             encrypted: b(v, "encrypted"),
+            secure_boot: image_md(v, "os_secure_boot") == Some("required"),
+            // `q35` is an x86_64 machine type.
+            needs_q35: image_md(v, "hw_architecture").is_none_or(|a| a == "x86_64")
+                && !image_md(v, "hw_machine_type").is_some_and(|m| m.contains("q35")),
             metadata: kv_pairs(v.get("metadata")),
         })
         .collect()
+}
+
+/// One property of the volume's image metadata (`volume_image_metadata`), which Nova reads when
+/// it boots from the volume.
+fn image_md<'a>(volume: &'a Value, key: &str) -> Option<&'a str> {
+    volume.get("volume_image_metadata")?.get(key)?.as_str()
 }
 
 /// Volume snapshots with their volume's name.
@@ -501,6 +511,26 @@ mod tests {
     use super::super::fixtures::*;
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn secure_boot_and_the_machine_type_come_from_the_image_metadata() {
+        let read = |md: Value| {
+            let v = &volumes(&[json!({"id": "v", "volume_image_metadata": md})], &[])[0];
+            (v.secure_boot, v.needs_q35)
+        };
+        assert_eq!(read(json!({})), (false, true));
+        assert_eq!(
+            read(json!({"os_secure_boot": "optional", "hw_architecture": "x86_64"})),
+            (false, true)
+        );
+        assert_eq!(
+            read(json!({"os_secure_boot": "required", "hw_machine_type": "q35"})),
+            (true, false)
+        );
+        assert_eq!(read(json!({"hw_machine_type": "pc-q35-rhel9.4.0"})), (false, false));
+        assert_eq!(read(json!({"hw_machine_type": "pc"})), (false, true));
+        assert_eq!(read(json!({"hw_architecture": "aarch64"})), (false, false));
+    }
 
     #[test]
     fn transfers_go_to_the_volumes_awaiting_them() {

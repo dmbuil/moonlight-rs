@@ -4,6 +4,7 @@
 //! placed like `Combo`'s (`position: fixed`, flipping up near the bottom), not
 //! the browser's own picker. Esc or a click outside closes it.
 
+use crate::components::reveal::lingering;
 use jiff::civil::{Date, Time};
 use leptos::prelude::*;
 
@@ -86,6 +87,7 @@ pub fn DatePicker(
 ) -> impl IntoView {
     let i18n = use_i18n();
     let open = RwSignal::new(false);
+    let mounted = lingering(open);
     let pos = RwSignal::new(String::new());
     let anchor: NodeRef<leptos::html::Div> = NodeRef::new();
     let shown = RwSignal::new((2026, 1u32));
@@ -124,9 +126,9 @@ pub fn DatePicker(
                     <MisticaIcon paths=CALENDAR/>
                 </button>
             </div>
-            <Show when=move || open.get()>
-                <div class="combo-veil" on:mousedown=move |_| open.set(false)></div>
-                <div class="picker-pop" role="dialog" aria-label=move || i18n.t(K::PickDate) style=move || pos.get()>
+            <Show when=move || mounted.get()>
+                <div class="combo-veil" class:closing=move || !open.get() on:mousedown=move |_| open.set(false)></div>
+                <div class="picker-pop" class:closing=move || !open.get() role="dialog" aria-label=move || i18n.t(K::PickDate) style=move || pos.get()>
                     <div class="cal-head">
                         <button type="button" class="btn btn-icon" aria-label=move || i18n.t(K::PreviousMonth) on:click=move |_| step(-1)>"‹"</button>
                         <strong aria-live="polite">{move || { let (y, m) = shown.get(); format!("{} {y}", month_name(i18n.lang(), m)) }}</strong>
@@ -176,6 +178,7 @@ pub fn TimePicker(
 ) -> impl IntoView {
     let i18n = use_i18n();
     let open = RwSignal::new(false);
+    let mounted = lingering(open);
     let pos = RwSignal::new(String::new());
     let anchor: NodeRef<leptos::html::Div> = NodeRef::new();
     let parts = move || {
@@ -213,9 +216,9 @@ pub fn TimePicker(
                     <MisticaIcon paths=ALARM_CLOCK/>
                 </button>
             })}
-            <Show when=move || open.get()>
-                <div class="combo-veil" on:mousedown=move |_| open.set(false)></div>
-                <div class="picker-pop time-pop" role="dialog" aria-label=move || i18n.t(K::PickTime) style=move || pos.get()>
+            <Show when=move || mounted.get()>
+                <div class="combo-veil" class:closing=move || !open.get() on:mousedown=move |_| open.set(false)></div>
+                <div class="picker-pop time-pop" class:closing=move || !open.get() role="dialog" aria-label=move || i18n.t(K::PickTime) style=move || pos.get()>
                     <div class="time-col" role="listbox" aria-label=move || i18n.t(K::Hour)>
                         {(0..24u32).map(|h| view! {
                             <button type="button" role="option" class="time-opt" aria-selected=move || (parts().map(|p| p.0) == Some(h)).to_string()

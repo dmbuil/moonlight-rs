@@ -79,6 +79,11 @@ mod imp {
                         return;
                     }
                     let new = el.offset_height();
+                    // A field opening or closing moves the box itself, frame by frame.
+                    if el.query_selector("[data-reveal]").ok().flatten().is_some() {
+                        last.set(new);
+                        return;
+                    }
                     let old = last.replace(new);
                     if old == 0 || old == new || !animates(&el) {
                         return;

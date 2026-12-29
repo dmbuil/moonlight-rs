@@ -6,6 +6,31 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.47] - 2026-12-29
+
+### Fixed
+
+- The build passes the lints of Rust 1.101.
+
+## [1.0.46] - 2026-12-29
+
+### Changed
+
+- Menus, dropdown lists and the date and time pickers drop into place when they open and fade out
+  when they close.
+
+## [1.0.45] - 2026-12-29
+
+### Added
+
+- *Edit Volume* has an *Enable Secure Boot* switch for a bootable, available volume: it sets the
+  image properties that make Nova boot it with UEFI and Secure Boot [185].
+
+### Changed
+
+- In dialogs, a field that appears or disappears fades while it opens or closes, so what is below
+  slides instead of jumping [183].
+
 ## [1.0.44] - 2026-12-18
 
 ### Added

@@ -68,13 +68,15 @@ pub(super) async fn volume_create(
 }
 
 /// `VolumeUpdate`: `PUT /volumes/{id}` with the name and description; an empty description is
-/// sent as `""`, which clears it. Then `os-set_bootable` when `bootable` is given.
+/// sent as `""`, which clears it. Then `os-set_bootable` when `bootable` is given, and the image
+/// metadata when `secure_boot` is.
 pub(super) async fn volume_update(
     x: &mut Exec<'_>,
     id: &str,
     name: &str,
     description: &Option<String>,
     bootable: Option<bool>,
+    secure_boot: Option<SecureBoot>,
 ) -> R<()> {
     use openstack_sdk::api::block_storage::v3::volume::set_30 as m;
     let body = m::VolumeBuilder::default()
@@ -98,6 +100,44 @@ pub(super) async fn volume_update(
                 .map_err(build_err)?,
         )
         .await?;
+    }
+    match secure_boot {
+        Some(SecureBoot::On { q35 }) => {
+            use openstack_sdk::api::block_storage::v3::volume::os_set_image_metadata as m;
+            // Nova refuses Secure Boot without UEFI firmware, and on x86_64 without q35.
+            let properties = [("hw_firmware_type", "uefi"), ("os_secure_boot", "required")]
+                .into_iter()
+                .chain(q35.then_some(("hw_machine_type", "q35")));
+            let body = m::OsSetImageMetadataBuilder::default()
+                .metadata(properties)
+                .build()
+                .map_err(build_err)?;
+            x.send(
+                m::Request::builder()
+                    .id(id)
+                    .os_set_image_metadata(body)
+                    .build()
+                    .map_err(build_err)?,
+            )
+            .await?;
+        }
+        Some(SecureBoot::Off) => {
+            use openstack_sdk::api::block_storage::v3::volume::os_unset_image_metadata as m;
+            // Only this key: the disk may still need UEFI and its machine type.
+            let body = m::OsUnsetImageMetadataBuilder::default()
+                .key("os_secure_boot")
+                .build()
+                .map_err(build_err)?;
+            x.send(
+                m::Request::builder()
+                    .id(id)
+                    .os_unset_image_metadata(body)
+                    .build()
+                    .map_err(build_err)?,
+            )
+            .await?;
+        }
+        None => {}
     }
     Ok(())
 }

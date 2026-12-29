@@ -921,6 +921,14 @@ pub struct ApiEndpoint {
     pub url: String,
 }
 
+/// The network page's *DHCP Agents* tab: the DHCP agents hosting the network and the rest, which
+/// *Add DHCP Agent* offers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NetworkDhcpAgents {
+    pub hosting: Vec<NetworkAgent>,
+    pub others: Vec<NetworkAgent>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1095,12 +1103,4 @@ mod tests {
             "no driver reports it: no donut"
         );
     }
-}
-
-/// The network page's *DHCP Agents* tab: the DHCP agents hosting the network and the rest, which
-/// *Add DHCP Agent* offers.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct NetworkDhcpAgents {
-    pub hosting: Vec<NetworkAgent>,
-    pub others: Vec<NetworkAgent>,
 }

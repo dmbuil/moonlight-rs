@@ -66,6 +66,8 @@ pub(super) fn volume(status: &str) -> Volume {
         attachments: vec![],
         availability_zone: None,
         bootable: false,
+        secure_boot: false,
+        needs_q35: false,
         encrypted: false,
         metadata: vec![],
         transfer: None,

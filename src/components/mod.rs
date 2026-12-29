@@ -23,6 +23,7 @@ pub mod pager;
 pub mod pick;
 pub mod promql_wizard;
 pub mod resize;
+pub mod reveal;
 pub mod row_icons;
 pub mod select;
 pub mod stack_graph;

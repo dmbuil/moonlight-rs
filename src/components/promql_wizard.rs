@@ -4,6 +4,7 @@
 //! the plain PromQL box. The field's value is the query either way, so the alarm's submit doesn't
 //! change. An existing query opens in the wizard only when [`PromWizard::parse`] reads it back.
 
+use crate::components::reveal::Reveal;
 use leptos::prelude::*;
 
 use crate::components::dialog::filter_matches;
@@ -265,7 +266,7 @@ pub fn PromqlWizard(
                     <button type="button" class="radio-chip" role="radio" aria-checked=move || all_project().to_string()
                         on:click=move |_| scope_all(true)>{move || i18n.t(K::QwAllProject)}</button>
                 </div>
-                {move || (!all_project()).then(|| view! {
+                <Reveal open=Signal::derive(move || !all_project())>
                     <div class="multi-filter">
                         <input type="search" class="pick-filter" placeholder=move || i18n.t(K::FilterPlaceholder)
                             aria-label=move || i18n.t(K::FilterPlaceholder) prop:value=move || filter.get()
@@ -292,7 +293,7 @@ pub fn PromqlWizard(
                             }).collect_view().into_any(),
                         }}
                     </div>
-                })}
+                </Reveal>
                 <small class="muted">{move || i18n.t(if all_project() { K::QwAllProjectHelp } else { K::QwSomeHelp })}</small>
             </div>
             <div class="field half" class:qw-off=move || !combines()>

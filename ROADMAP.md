@@ -194,6 +194,8 @@ Read `AGENTS.md` first (safety rules, recipes, gotchas).
 | 179 | ✅ Admin › Hypervisors: instances of a host one click away, and host names as links | — | XS | 85, 88 |
 | 180 | Admin › Quotas overview: projects near or over their quota | P3 | M | 82, 85 |
 | 181 | ✅ Admin › Capacity: how many more instances of each flavor fit | — | M | 85, 153 |
+| 183 | ✅ Dialogs: fields that appear or disappear fade, so what is below slides | — | S | 98, 117 |
+| 185 | 🚧 Volumes: an *Enable Secure Boot* switch on *Edit Volume* | P2 | S | — |
 
 [#1]: https://github.com/dmbuil/moonlight-rs/issues/1
 [#2]: https://github.com/dmbuil/moonlight-rs/issues/2
@@ -232,7 +234,7 @@ Done: **1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 114, 97, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 130, 132, 133, 134, 136, 137,
 138, 141, 140, 139, 142, 102, 144, 143, 145, 146, 147, 148, 149,
 150, 151, 155, 79, 158, 159, 157, 156, 160, 161, 162,
-163, 154, 165, 166, 164, 168, 169, 170, 171, 172, 173, 174, 175, 177, 178, 179, 181**.
+163, 154, 165, 166, 164, 168, 169, 170, 171, 172, 173, 174, 175, 177, 178, 179, 181, 183**.
 Next: **35**.
 
 ⏸ = postponed: it cannot be done for now (see the item's note); it is not in `Next:`.
@@ -11449,6 +11451,122 @@ Placement's allocation candidates, so an admin can answer a project's request wi
 
 **Open questions.** Whether the extra specs (traits, NUMA) can be reproduced faithfully; if
 not, scope to flavors without them.
+
+## 183. Dialogs: fields that appear or disappear fade, so what is below slides
+
+> ✅ **Done** (2026-12-29, 1.0.45). `components/reveal.rs`: `reveal()` for `FieldView` and a
+> `Reveal` block for the `help_for` notes, the PromQL wizard's instance list and the empty notes
+> of the metadata and time window editors. CSS transitions (`[data-reveal]`,
+> `--motion-reveal` 220ms, `0ms` under reduced motion) rather than the Web Animations API.
+> Only changes after the user's first click or key in the dialog (`Touched`) and within the
+> step on screen are animated. `ease_height` stands aside while something is opening or closing.
+> Grid rows can't go below zero, so the pane has no `row-gap`: the space between rows is each
+> child's `margin-bottom`, which closes with the field. Browser (*Edit Volume*, *Create
+> Network*): a field eases 22px to 0 and back with the footer following, two quick toggles end
+> right, nothing animates on open or on *Next*, row spacing is unchanged, and with
+> `--motion-reveal: 0ms` it is instant. A field beside one that stays only fades; if it was the
+> taller of the two, the row still shortens at once. Not checked: Firefox, Safari, a phone
+> width, *Launch Instance*.
+
+**Goal.** In every wizard, a control that depends on another one (*Volume size* under *Create new
+volume*, a monitor's HTTP fields, a subnet's DHCP pools) pops in or out, and everything below
+jumps. It should fade and open or close instead, as the rules step did in the mockup of the
+autoscaling wizard (item 182), which the user approved as smooth on 2026-12-23. That means 220 ms,
+opacity plus height, padding and margin, and nothing under `prefers-reduced-motion`.
+
+**Implementation.** One place covers the wizards, and the one-step dialogs with them: `FieldView`
+(`components/dialog.rs`) hides a field with `style:display` from its `shown` closure.
+
+- A client-only helper beside `components/resize.rs` that runs the Web Animations API on the
+  field's element: open from nothing to its measured size, or close and only then set
+  `display: none`. A closed field takes a negative top margin equal to the grid's row gap, so no
+  gap is left behind to jump.
+- Animate only when `visible` or `hide_empty` changes within the step on screen, never on a step
+  change (`in_step`), on opening the dialog or when its choice lists first load.
+- A value is submitted by the `visible` rules, not by the element, so a field that is still
+  closing is already left out. Check that a field toggled twice quickly ends in the right state.
+- `ease_height` (item 117) already eases the dialog's own height: check the two do not fight.
+- Short fields share a grid row: there only opacity should change, unless the whole row goes.
+- The same helper for optional blocks outside `FieldView`: field notes shown by `help_for`,
+  `promql_wizard.rs`, and the editors' empty notes.
+
+This goes further than item 98's limit (only `opacity`, `transform` and colours): the height moves
+too, because a fade alone still jumps. It is one short animation on the user's own click, never on
+table rows.
+
+## 185. Volumes: an *Enable Secure Boot* switch
+
+> 🚧 **In progress.** Built on 2026-12-29 (branch `secure-boot-185`, 1.0.45), not yet tried
+> on a cloud or in the browser. *Edit Volume* has the switch (`components/ops/volumes.rs`),
+> `OsAction::VolumeUpdate.secure_boot` sends `os-set_image_metadata` or
+> `os-unset_image_metadata` (`server/actions/block_storage.rs`), and the mapper reads
+> `Volume.secure_boot` / `needs_q35`: `q35` is sent only for an x86_64 (or unstated) disk whose
+> machine type isn't already a q35 one. 799 tests pass, both clippy variants are clean.
+> The switch is red (the user's choice over a warning). Tried on the test cloud on 2026-12-29:
+> the properties reached Nova (Q35, UEFI firmware), but a Windows image installed for BIOS found
+> no boot loader. Switching it off leaves `uefi` and `q35` set, so Moonlight can't undo that.
+> **Left:** a launch with a UEFI-installed image, checking Secure Boot in the guest.
+
+**Goal.** An *Enable Secure Boot* switch next to *Bootable*, which sets on the volume the
+properties Nova needs to boot it with UEFI and Secure Boot (not instance metadata, the user's
+requirement). *Launch as Instance* from that volume then needs nothing more. Horizon has no such
+switch. The user moved it here from the launch wizard on 2026-12-29.
+
+**Decided** by the user on 2026-12-29: this is the way to go. The properties are set on the
+volume, from *Edit Volume*, and the volume is then launched; no switch in *Launch Instance*.
+
+**What Nova needs** (Nova's `admin/secure-boot` and `admin/uefi` pages, read on 2026-12-29):
+
+- `hw_firmware_type=uefi` and `os_secure_boot=required`, and on x86_64 `hw_machine_type=q35`.
+- libvirt with KVM or QEMU, on a host with the `COMPUTE_SECURITY_UEFI_SECURE_BOOT` trait.
+- A flavor with `os:secure_boot=disabled` conflicts with the property: Nova refuses it.
+- The guest must be installed for UEFI and signed. A BIOS-only system will not boot.
+
+Nova reads them from the volume's `volume_image_metadata` when the boot source is a *volume*
+(`nova/block_device.py`, `get_bdm_image_metadata`). With source *image*, even with *Create new
+volume*, it reads the Glance image instead, so the launch wizard is left as it is.
+
+**Checked in upstream code** (2026-12-29), not tried on a cloud: Nova keeps those keys from
+`volume_image_metadata` (`nova/block_device.py`), and `os_secure_boot=required` makes the
+scheduler ask for the trait (`nova/scheduler/utils.py`). The libvirt driver's choice of firmware
+for a volume-backed instance was not read. Before building, try it once by hand: set the
+properties with `openstack volume set --image-property`, boot the volume and run
+`mokutil --sb-state` in the guest.
+
+The manual test, on a spare bootable volume made from a UEFI image (not run yet):
+
+```bash
+openstack volume set --image-property hw_firmware_type=uefi \
+  --image-property os_secure_boot=required --image-property hw_machine_type=q35 <volume>
+```
+
+Launch an instance from it: `mokutil --sb-state` in the guest should say `SecureBoot enabled`.
+*No valid host* may mean no host has the trait, which only an admin can check.
+
+**Implementation.** *Edit Volume* only (where *Bootable* is today), no waiting:
+
+- `components/ops/volumes.rs` (`volume_items`): the switch, shown while *Bootable* is on, and
+  starting on when the volume's image metadata (`server/mapping/volume.rs`) already says
+  `os_secure_boot=required`. Offered for `available` volumes: a running instance does not change.
+  Its tip says the system on the disk must support UEFI. i18n in both languages.
+- `OsAction::VolumeUpdate` gets `secure_boot: Option<bool>`, sent only when the switch changed,
+  like `bootable`. On: `os-set_image_metadata`. Off: `os-unset_image_metadata` for
+  `os_secure_boot` only, since the disk may still need UEFI. SDK modules under
+  `block_storage::v3::volume`; this is not the volume's plain `metadata`.
+- Dry-run tests assert the exact requests, and that an unchanged switch sends nothing new.
+- Cinder's default policy lets any project member set and unset image metadata
+  (`cinder/policies/volume_metadata.py`); show Cinder's error if a cloud forbids it.
+
+**Out of scope** (the user, 2026-12-29, "for now"): *Bootable* and *Secure Boot* on *Create
+Volume*. If asked again: `POST /volumes` takes no `bootable`, which follows from the source, and
+Cinder copies image metadata while it builds from an image, snapshot or volume, so *Secure Boot*
+would have to wait for `available`.
+
+**Open questions.**
+
+- Machine type: `q35` is x86_64 only. Leave it out when `hw_architecture` says otherwise.
+- Whether the test cloud has a host with the trait; without one a launch ends in *No valid
+  host*.
 
 ## Also pending (from the PoC)
 

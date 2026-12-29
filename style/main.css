@@ -88,9 +88,11 @@
   /* Motion: short, no bounce; 0ms under reduced motion (below). */
   --motion-fast: 120ms;
   --motion: 160ms;
+  --motion-reveal: 220ms;
+  --motion-pop: 200ms;
   --ease: cubic-bezier(.2, 0, 0, 1);
 }
-@media (prefers-reduced-motion: reduce) { :root { --motion-fast: 0ms; --motion: 0ms; } }
+@media (prefers-reduced-motion: reduce) { :root { --motion-fast: 0ms; --motion: 0ms; --motion-reveal: 0ms; --motion-pop: 0ms; } }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 @media (prefers-color-scheme: dark) {
@@ -741,8 +743,15 @@ form.modal-body > .wizard-pane { overflow-y: auto; min-height: 0; flex: 1 1 auto
 .modal-body.wizard { display: flex; flex-direction: column; gap: 0; padding-top: 0; }
 /* A twelve-column grid: everything spans the row, `Field::short` fields four columns (three a
    line), `half` six, `quarter` three. */
-.wizard-pane { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-content: start; gap: 14px; min-width: 0; }
+.wizard-pane { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-content: start; column-gap: 14px; min-width: 0; }
+/* The space between rows is each item's bottom margin, not a row gap: a field that closes has to
+   take its space with it, and a grid row can't go below zero. */
 .wizard-pane > * { grid-column: 1 / -1; }
+/* `.modal-body` outweighs the margin shorthands of the pane's children (`.step-help`…). */
+.modal-body > .wizard-pane > * { margin-bottom: 14px; }
+.modal-body > .wizard-pane > :last-child { margin-bottom: 0; }
+.modal-body > .wizard-pane > .alert { margin-bottom: 30px; }
+.modal-body > .wizard-pane > .selection { margin-bottom: 24px; }
 .wizard-pane > .field.short { grid-column: span 4; }
 .wizard-pane > .field.half { grid-column: span 6; }
 .wizard-pane > .field.quarter { grid-column: span 3; }
@@ -1409,8 +1418,6 @@ a.btn-primary, a.btn-primary:hover { color: #fff; }
   transition: background-color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease),
     color var(--motion-fast) var(--ease);
 }
-/* Menus and the custom dropdown when they open; the native <details> closes at once. */
-details[open] .menu-list, .combo-pop { animation: motion-drop var(--motion) var(--ease); }
 .modal-backdrop { animation: motion-fade var(--motion) var(--ease); }
 .modal { animation: motion-rise var(--motion) var(--ease); }
 /* Size changes (another step, a field shown, the result) ease instead of jumping: the width by
@@ -1418,7 +1425,6 @@ details[open] .menu-list, .combo-pop { animation: motion-drop var(--motion) var(
    pins the old height and moves it to the new one. */
 .modal { transition: height var(--motion) var(--ease), max-width var(--motion) var(--ease); }
 @keyframes motion-fade { from { opacity: 0; } }
-@keyframes motion-drop { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes motion-rise { from { opacity: 0; transform: scale(.98); } }
 
 /* ---------- Mística controls ----------
@@ -1530,9 +1536,6 @@ input[type=radio]:focus-visible { outline: 2px solid var(--accent); outline-offs
 .combo-list li[aria-selected=true] { font-weight: 500; }
 .combo-search { min-height: 40px; margin: 0 0 6px; }
 .menu-list .segmented button { min-height: 32px; border-radius: 0; }
-details[open] .menu-list, .combo-pop { transform-origin: top; animation: mistica-pop .12s var(--ease-out); }
-details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
-@keyframes mistica-pop { from { opacity: 0; transform: scale(.94); } }
 
 /* Tooltips (popover cards): Mística's white card, 8px corners, fading and lifting into place. */
 .popover {
@@ -1555,7 +1558,7 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 @media (prefers-reduced-motion: reduce) {
   input[type=checkbox], input[type=checkbox]::after, input[type=radio], input[type=radio]::after, .btn, .popover,
   .menu-list button, .menu-item, .combo-list li { transition: none; }
-  details[open] .menu-list, .combo-pop, .modal, .modal-backdrop { animation: none; }
+  .modal, .modal-backdrop { animation: none; }
 }
 /* Tables stay dense: 14px rows, small row buttons. */
 .table { font-size: 14px; }
@@ -1685,12 +1688,12 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 /* Date picker and key/value rows: fields like the others. */
 .picker input, .kv-row input, .kv-row select, .kv-add select, .kv-add input { min-height: 44px; border: 1px solid var(--control); border-radius: var(--r-input); padding: 0 12px; font: inherit; color: var(--ink); background: var(--surface); }
 .picker input:focus, .kv-row input:focus, .kv-row select:focus, .kv-add select:focus, .kv-add input:focus { outline: none; border-color: var(--control-on); box-shadow: 0 0 0 1px var(--control-on); }
-.picker-pop { border: 0; border-radius: 12px; padding: 8px; box-shadow: 0 0 0 1px var(--pop-ring), 0 2px 4px rgba(0,0,0,.2), 0 12px 32px var(--shadow); transform-origin: top; animation: mistica-pop .12s var(--ease-out); }
+.picker-pop { border: 0; border-radius: 12px; padding: 8px; box-shadow: 0 0 0 1px var(--pop-ring), 0 2px 4px rgba(0,0,0,.2), 0 12px 32px var(--shadow); }
 .kv-custom { min-height: 44px; }
 .file-load label.btn { min-height: 40px; }
 @media (prefers-reduced-motion: reduce) {
   .step-circle, .step-tick, .step-bang, .step-bar i, .step-label, .step-progress-bar i { transition: none; }
-  .step.current .step-circle, .step.done .step-circle::before, .wizard-pane > .step-title, .wizard-pane > .step-help, .picker-pop { animation: none; }
+  .step.current .step-circle, .step.done .step-circle::before, .wizard-pane > .step-title, .wizard-pane > .step-help { animation: none; }
 }
 
 /* ---------- Section pages (Project › Compute…): Mística's DataCard ---------- */
@@ -1754,9 +1757,9 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 
 /* A risky checkbox (*Unrestricted*): red ring and fill, focused too. After the rules above, which
    would repaint it in the control colour. */
-.field.check.danger input[type=checkbox], .field.check.danger input[type=checkbox]:focus { border-color: transparent; box-shadow: inset 0 0 0 2px var(--danger); }
-.field.check.danger input[type=checkbox]:checked, .field.check.danger input[type=checkbox]:checked:focus { box-shadow: inset 0 0 0 12px var(--danger); }
-.field.check.danger input[type=checkbox]:focus-visible { outline-color: var(--danger); }
+.field.check.danger:not(.switch) input[type=checkbox], .field.check.danger:not(.switch) input[type=checkbox]:focus { border-color: transparent; box-shadow: inset 0 0 0 2px var(--danger); }
+.field.check.danger:not(.switch) input[type=checkbox]:checked, .field.check.danger:not(.switch) input[type=checkbox]:checked:focus { box-shadow: inset 0 0 0 12px var(--danger); }
+.field.check.danger:not(.switch) input[type=checkbox]:focus-visible { outline-color: var(--danger); }
 
 /* Prometheus alarms: the Query field's Wizard | Raw query switch and the wizard
    (components/promql_wizard.rs). The switch shares the label's row. */
@@ -1853,3 +1856,20 @@ details[open] .menu-list.sheet { animation: motion-fade .12s var(--ease-out); }
 .empty-refresh p { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .admin-search, .admin-search input { transition: none; } }
 .hint .az-pill { margin-right: 6px; }
+
+/* A field or block opening or closing (`components/reveal.rs`), which sets the sizes. */
+.reveal { display: flex; flex-direction: column; gap: inherit; }
+[data-reveal] { overflow: hidden; box-sizing: border-box; min-height: 0; }
+[data-reveal][data-run] { transition: height var(--motion-reveal) var(--ease), padding var(--motion-reveal) var(--ease), margin var(--motion-reveal) var(--ease), opacity var(--motion-reveal) var(--ease); }
+
+/* ---------- Pop-ups ----------
+   Menus, the custom dropdown and the date and time pickers drop and grow into place, and leave the
+   same way. A `<details>` menu keeps its content while it closes (`::details-content`; a browser
+   without it closes at once); the others stay mounted with `.closing` (`reveal::lingering`). */
+.menu-list, .combo-pop, .picker-pop { transform-origin: top; transition: opacity var(--motion-pop) var(--ease), transform var(--motion-pop) var(--ease); }
+details:not([open]) > .menu-list, .combo-pop.closing, .picker-pop.closing { opacity: 0; transform: translateY(-8px) scale(.95); pointer-events: none; }
+.combo-veil.closing { pointer-events: none; }
+details.menu::details-content, details.row-menu::details-content { transition: content-visibility var(--motion-pop) allow-discrete; }
+@starting-style {
+  details[open] > .menu-list, .combo-pop, .picker-pop { opacity: 0; transform: translateY(-8px) scale(.95); }
+}

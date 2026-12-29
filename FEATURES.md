@@ -540,6 +540,8 @@ Against the Horizon analysed; other Horizon installs may have plugins for some o
 - Key Manager: Secrets, Containers, Orders, ACLs
 - Monitoring: Alarms (Aodh) with PromQL and schedule wizards
 - Admin > Volume > Storage Pools
+- Edit Volume: *Enable Secure Boot* (the image properties that boot the volume with UEFI and
+  Secure Boot)
 - System Information > Detected capabilities
 - Admin > System > Stuck Resources (servers, volumes and snapshots stuck in a transient state)
 - Admin search by ID, IP, MAC or name across every project

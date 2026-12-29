@@ -4,6 +4,7 @@
 //! window means and the exact start and duration Aodh gets. The value is a JSON list of
 //! [`WindowRow`]; `WindowRow::constraint` turns each into Aodh's form on submit.
 
+use crate::components::reveal::Reveal;
 use leptos::prelude::*;
 
 use crate::components::datetime::TimePicker;
@@ -102,7 +103,7 @@ pub fn TimeWindows(id: String, labelled_by: String, initial: String, on_change: 
     let list_id = zones.clone();
     view! {
         <div class="time-windows" id=id.clone() role="group" aria-labelledby=labelled_by>
-            {move || rows.with(Vec::is_empty).then(|| view! { <p class="empty-note">{i18n.t(K::NoTimeWindows)}</p> })}
+            <Reveal open=Signal::derive(move || rows.with(Vec::is_empty))><p class="empty-note">{move || i18n.t(K::NoTimeWindows)}</p></Reveal>
             <For each=move || rows.get() key=|(i, _)| *i let:item>
                 <WindowCard item=item zones=zones.clone() sync=Callback::new(move |_| sync())
                     remove=Callback::new(move |i: usize| { rows.update(|r| r.retain(|(j, _)| *j != i)); sync(); })/>

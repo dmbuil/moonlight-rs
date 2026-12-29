@@ -23,6 +23,13 @@ pub struct Volume {
     pub availability_zone: Option<String>,
     pub bootable: bool,
     pub encrypted: bool,
+    /// The image metadata has `os_secure_boot=required`: Nova boots it with Secure Boot.
+    #[serde(default)]
+    pub secure_boot: bool,
+    /// Secure Boot also needs `hw_machine_type=q35` set: the disk is x86_64 (or doesn't say)
+    /// and its machine type isn't a q35 one already.
+    #[serde(default)]
+    pub needs_q35: bool,
     /// Cinder volume metadata.
     #[serde(default)]
     pub metadata: Vec<(String, String)>,
