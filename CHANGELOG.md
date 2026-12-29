@@ -6,6 +6,12 @@ are `ROADMAP.md` items; the version is shown at the bottom of the user menu.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.47] - 2026-12-29
+
+### Fixed
+
+- The build passes the lints of Rust 1.101.
+
 ## [1.0.46] - 2026-12-29
 
 ### Changed
